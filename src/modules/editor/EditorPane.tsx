@@ -87,6 +87,21 @@ export function EditorPane({ pane }: { pane: number }) {
         {active ? null : (
           <div className="editor-pane__empty">
             <p>Open a file from the Explorer, or press ⌘P to find one.</p>
+            <p className="editor-pane__hints" aria-hidden="true">
+              <span>
+                <kbd>⌘</kbd>
+                <kbd>P</kbd> Go to file
+              </span>
+              <span>
+                <kbd>⇧</kbd>
+                <kbd>⌘</kbd>
+                <kbd>F</kbd> Search
+              </span>
+              <span>
+                <kbd>⌃</kbd>
+                <kbd>`</kbd> Terminal
+              </span>
+            </p>
           </div>
         )}
       </div>

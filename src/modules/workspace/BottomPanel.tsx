@@ -38,6 +38,7 @@ export function BottomPanel({ hasWorkspace }: { hasWorkspace: boolean }) {
             key={id}
             type="button"
             role="tab"
+            data-view={id}
             aria-selected={view === id}
             className={`sidebar__tab ${view === id ? 'is-active' : ''}`}
             onClick={() => setBottomView(id)}

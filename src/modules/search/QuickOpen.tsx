@@ -3,6 +3,7 @@ import { searchService } from '../../services/search';
 import { notifyError } from '../../stores/notify';
 import { setQuickOpen } from '../../stores/ui';
 import type { QuickOpenItem } from '../../types/ipc';
+import { fileIconKey } from '../explorer/fileIcon';
 import { openFile } from '../editor/editorApi';
 
 const LIMIT = 50;
@@ -105,6 +106,7 @@ function Highlighted({ text, positions }: { text: string; positions: number[] })
   }
   return (
     <span className="quick-open__item">
+      <span className="tree-row__icon" data-icon={fileIconKey(text.slice(slash + 1), 'file', false)} aria-hidden="true" />
       <span className="quick-open__name">{parts.slice(slash + 1)}</span>
       <span className="quick-open__dir muted">{slash >= 0 ? parts.slice(0, slash) : null}</span>
     </span>

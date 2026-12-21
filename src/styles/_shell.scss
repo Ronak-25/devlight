@@ -269,8 +269,38 @@
 // ---- welcome ---------------------------------------------------------------------------------
 .welcome {
   max-width: 600px;
-  margin: 14vh auto 0;
+  margin: 12vh auto 0;
   padding: 0 28px 40px;
+  animation: dl-fade 200ms var(--ease);
+
+  &__tagline {
+    margin: 2px 0 0 58px;
+    font-size: 14px;
+    color: var(--fg-muted);
+  }
+  // Shortcut reference: two columns of label + keycaps.
+  &__keys {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2px 28px;
+    margin: 32px 0 0;
+    > div {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 32px;
+      border-bottom: 1px solid var(--border);
+    }
+    dt {
+      color: var(--fg-muted);
+      font-size: 12.5px;
+    }
+    dd {
+      display: flex;
+      gap: 3px;
+      margin: 0;
+    }
+  }
 
   &__title {
     display: flex;

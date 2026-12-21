@@ -2,6 +2,15 @@ import { useEffect } from 'react';
 import { useWorkspaceStore } from '../../stores/workspace';
 import { formatRelativeTime } from '../../utils/time';
 
+const SHORTCUTS: ReadonlyArray<readonly [string[], string]> = [
+  [['⌘', 'O'], 'Open folder'],
+  [['⌘', 'P'], 'Go to file'],
+  [['⇧', '⌘', 'F'], 'Search in files'],
+  [['⌃', '`'], 'Terminal'],
+  [['⌘', 'B'], 'Toggle sidebar'],
+  [['⌘', 'J'], 'Toggle panel'],
+];
+
 export function Welcome() {
   const recent = useWorkspaceStore((s) => s.recent);
   const busy = useWorkspaceStore((s) => s.busy);
@@ -17,9 +26,23 @@ export function Welcome() {
   return (
     <div className="welcome">
       <h1 className="welcome__title">DevLite</h1>
+      <p className="welcome__tagline">A fast, lightweight code editor.</p>
       <button type="button" className="btn btn--primary" onClick={() => void pick()} disabled={busy}>
         Open Folder…
       </button>
+      {/* Keyboard reference only (the shortcuts are registered in App.tsx). */}
+      <dl className="welcome__keys" aria-label="Keyboard shortcuts">
+        {SHORTCUTS.map(([keys, label]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>
+              {keys.map((k) => (
+                <kbd key={k}>{k}</kbd>
+              ))}
+            </dd>
+          </div>
+        ))}
+      </dl>
       <section className="welcome__recent" aria-label="Recent projects">
         <h2>Recent</h2>
         {recent.length === 0 ? (

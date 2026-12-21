@@ -1845,3 +1845,200 @@
     font-size: 11px;
   }
 }
+
+
+// ==== Polish pass: panel icons, overlays, empty states, motion ===================================
+
+// Bottom panel tabs carry an icon for their view.
+.shell__bottom .sidebar__tab[data-view] {
+  gap: 7px;
+  &::before {
+    @include icon($icon-terminal, 14px);
+    opacity: 0.8;
+  }
+  &.is-active::before {
+    opacity: 1;
+    color: var(--accent);
+  }
+  @each $view, $svg in $panel-icons {
+    &[data-view='#{$view}']::before {
+      -webkit-mask-image: url('data:image/svg+xml;utf8,#{$svg}');
+      mask-image: url('data:image/svg+xml;utf8,#{$svg}');
+    }
+  }
+}
+
+// No tabs open: the strip blends into the editor instead of showing an empty band.
+.tabbar--empty {
+  background: var(--bg);
+  box-shadow: none;
+}
+
+// Empty editor: brand mark, the hint, and keyboard shortcuts.
+.editor-pane__empty {
+  flex-direction: column;
+  gap: 14px;
+  text-align: center;
+  &::before {
+    content: '';
+    width: 72px;
+    height: 72px;
+    border-radius: 20px;
+    background: var(--bg-elev);
+    border: 1px solid var(--border);
+    -webkit-mask: none;
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 4%);
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23686b73' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M8.5 7.5L4 12l4.5 4.5M15.5 7.5L20 12l-4.5 4.5'/></svg>");
+    background-repeat: no-repeat;
+    background-position: center;
+    background-size: 34px;
+  }
+  p {
+    margin: 0;
+  }
+}
+.editor-pane__hints {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 22px;
+  font-size: 12px;
+  color: var(--fg-subtle);
+  span {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+  }
+  kbd {
+    margin-right: 1px;
+  }
+}
+
+// Keycaps used in hints across the app.
+.welcome kbd,
+.editor-pane__hints kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  font: 500 11px $font-ui;
+  color: var(--fg-muted);
+  background: var(--bg-elev);
+  border: 1px solid var(--border-strong);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+}
+
+// Quick Open, language and branch pickers: search glyph in the field, compact rows with icons.
+.quick-open {
+  position: relative;
+  &::before {
+    @include icon($icon-search, 15px);
+    position: absolute;
+    top: 19px;
+    left: 20px;
+    color: var(--fg-subtle);
+    pointer-events: none;
+    z-index: 1;
+  }
+  &:focus-within::before {
+    color: var(--accent);
+  }
+  > .input {
+    padding-left: 36px;
+  }
+  &__list {
+    li {
+      display: flex;
+      align-items: center;
+      min-height: 32px;
+      padding: 4px 10px;
+      transition: background-color 80ms var(--ease);
+    }
+    li.is-selected .quick-open__dir {
+      color: var(--fg-muted);
+    }
+  }
+  &__item {
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    .tree-row__icon {
+      margin: 0;
+    }
+  }
+}
+.modal-backdrop--top {
+  background: rgb(0 0 0 / 12%);
+}
+// Dialogs fade in. Opacity only: no blur (a full-window backdrop-filter is costly on weak GPUs).
+.modal-backdrop {
+  animation: dl-opacity 120ms var(--ease);
+}
+
+// Context menu: opens with the same pop as dialogs, compact rows.
+.context-menu {
+  animation: dl-pop 110ms var(--ease);
+  transform-origin: top left;
+  &__item {
+    height: 28px;
+    padding: 0 10px;
+    font-size: 12.5px;
+    line-height: 28px;
+    transition: background-color 80ms var(--ease);
+  }
+}
+
+// ---- motion ----------------------------------------------------------------------------------
+@keyframes dl-fade {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+}
+// Opacity-only fade: compositor-friendly and adds no transform (which would re-anchor fixed children).
+@keyframes dl-opacity {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes dl-slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+// Panel views fade in when switched (each view mounts fresh).
+.shell__bottom > .panel__body > *,
+.sidebar__card > .panel__body > *,
+.shell__right .panel__body > * {
+  animation: dl-opacity 120ms var(--ease);
+}
+.statusbar__notice {
+  animation: dl-slide-up 200ms var(--ease);
+}
+.icon-btn:active:not(:disabled),
+.toggle:active,
+.sidebar__tab:active {
+  transform: scale(0.94);
+}
+.icon-btn,
+.toggle,
+.sidebar__tab {
+  transition:
+    background-color 120ms var(--ease),
+    color 120ms var(--ease),
+    transform 80ms var(--ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+}
