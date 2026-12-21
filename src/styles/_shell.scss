@@ -118,9 +118,9 @@
       -webkit-mask-image: url('data:image/svg+xml;utf8,#{$icon-folder}');
       mask-image: url('data:image/svg+xml;utf8,#{$icon-folder}');
     }
-    &:not([title])::before {
-      -webkit-mask-image: url('data:image/svg+xml;utf8,#{$icon-close}');
-      mask-image: url('data:image/svg+xml;utf8,#{$icon-close}');
+    &.topbar__close-folder::before {
+      -webkit-mask-image: url('data:image/svg+xml;utf8,#{$icon-folder-close}');
+      mask-image: url('data:image/svg+xml;utf8,#{$icon-folder-close}');
     }
     &[title^='Toggle Sidebar']::before {
       -webkit-mask-image: url('data:image/svg+xml;utf8,#{$icon-sidebar}');

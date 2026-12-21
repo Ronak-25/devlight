@@ -29,7 +29,7 @@ export function TopBar() {
           Open…
         </button>
         {workspace ? (
-          <button type="button" className="btn" onClick={() => void close()} disabled={busy}>
+          <button type="button" className="btn topbar__close-folder" onClick={() => void close()} disabled={busy} title="Close Folder">
             Close Folder
           </button>
         ) : null}
