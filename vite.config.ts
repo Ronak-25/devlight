@@ -61,6 +61,9 @@ export default defineConfig({
     watch: { ignored: ['**/src-tauri/**'] },
   },
   envPrefix: ['VITE_', 'TAURI_ENV_'],
+  // The dev server pre-bundles dependencies with esbuild, which skips the transform above, so the
+  // patched modules are served unbundled in dev too (otherwise terminals fail to open in `tauri dev`).
+  optimizeDeps: { exclude: ['@xterm/xterm', '@codemirror/legacy-modes'] },
   // The bundled-Prettier worker loads each language's plugin as its own chunk.
   worker: { format: 'es' },
   build: {
