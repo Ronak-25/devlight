@@ -182,6 +182,29 @@
   border-bottom: 1px solid var(--border);
   background: var(--bg-elev);
   height: 34px;
+  min-width: 0;
+  overflow: hidden;
+}
+// A narrow bottom panel shows its view tabs as icons only (names stay as tooltips and for screen
+// readers), so the header actions never get pushed out.
+.shell__bottom {
+  container: bottom-panel / inline-size;
+}
+@container bottom-panel (max-width: 760px) {
+  .shell__bottom .sidebar__tab[data-view] {
+    gap: 0;
+    padding: 0 8px;
+    font-size: 0;
+    .count {
+      margin-left: 4px;
+      font-size: 10.5px;
+    }
+  }
+}
+@container bottom-panel (max-width: 940px) {
+  .terminal-actions__name {
+    display: none;
+  }
 }
 
 .explorer {
@@ -252,20 +275,63 @@
   }
 }
 
-// Indent guides: one hairline per level, under the parent's chevron (rows indent 14px a level).
-.tree-row::before {
-  content: '';
+// Tree connectors (├ └ │) from each folder's chevron to its children. Rows indent 14px a level,
+// so a folder's line sits under the centre of its chevron; each branch stops 3px short of the
+// child's chevron (folder) or icon (file). The selected item's folder line uses the accent.
+.tree-lines {
   position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 13px;
-  width: calc(var(--depth, 0) * 14px);
-  background: repeating-linear-gradient(to right, var(--guide) 0 1px, transparent 1px 14px);
+  inset: 0;
   pointer-events: none;
+  &__v,
+  &__elbow {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    border-left: 1px solid var(--tree-line);
+  }
+  // ├: a full vertical plus a branch at mid-height.
+  &__elbow::after {
+    content: '';
+    position: absolute;
+    top: calc(50% - 0.5px);
+    left: 0;
+    width: 17px;
+    border-top: 1px solid var(--tree-line);
+  }
+  &__elbow.is-dir::after {
+    width: 5px;
+  }
+  // └: one shape with a rounded corner.
+  &__elbow.is-last {
+    bottom: calc(50% - 0.5px);
+    width: 17px;
+    border-bottom: 1px solid var(--tree-line);
+    border-bottom-left-radius: 5px;
+    &::after {
+      content: none;
+    }
+    &.is-dir {
+      width: 5px;
+      border-bottom-left-radius: 3px;
+    }
+  }
+  .is-active {
+    --tree-line: var(--tree-line-active);
+  }
 }
-.explorer .vlist:hover .tree-row::before {
-  --guide: var(--guide-hover);
+.explorer .tree-lines {
+  transition: none;
 }
+:root,
+[data-theme='dark'] {
+  --tree-line: rgb(154 159 179 / 24%);
+  --tree-line-active: rgb(125 121 255 / 75%);
+}
+[data-theme='light'] {
+  --tree-line: rgb(90 96 120 / 24%);
+  --tree-line-active: rgb(90 79 230 / 60%);
+}
+
 .tree-row[aria-expanded] .tree-row__name {
   font-weight: 500;
 }
@@ -1056,59 +1122,191 @@
     min-width: 0;
     min-height: 0;
   }
+  // Terminal list (two or more terminals), like VS Code's tabs on the right.
   &__tabs {
     list-style: none;
     margin: 0;
     padding: 6px;
-    width: 170px;
+    width: 180px;
     flex: none;
     border-left: 1px solid var(--border);
-    background: var(--bg-elev);
+    background: var(--bg-side);
     overflow-y: auto;
     li {
+      position: relative;
       display: flex;
       align-items: center;
+      height: 28px;
+      margin-bottom: 2px;
       border-radius: var(--radius);
       color: var(--fg-muted);
-      transition: $transition;
+      transition: background-color 100ms var(--ease), color 100ms var(--ease);
       &:hover {
         background: var(--bg-hover);
         color: var(--fg);
       }
       &.is-active {
-        background: var(--bg-active);
+        background: var(--accent-soft);
         color: var(--fg);
+        .terminal-panel__icon {
+          color: var(--accent);
+        }
       }
-      &:hover .terminal-panel__close {
-        visibility: visible;
+      &.is-exited .terminal-panel__name {
+        color: var(--fg-subtle);
+      }
+      &:hover .terminal-panel__close,
+      &.is-active .terminal-panel__close,
+      .terminal-panel__close:focus-visible {
+        opacity: 1;
       }
     }
   }
   &__tab {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     flex: 1;
     min-width: 0;
-    text-align: left;
+    height: 100%;
+    padding: 0 4px 0 9px;
     border: 0;
     background: none;
     color: inherit;
     font: inherit;
-    padding: 5px 10px;
+    font-size: 12.5px;
+    text-align: left;
     cursor: pointer;
+  }
+  &__icon::before {
+    @include icon($icon-terminal, 14px);
+    display: block;
+  }
+  &__name {
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  &__state {
+    flex: none;
+    font-size: 10.5px;
+    color: var(--fg-subtle);
+  }
   &__close {
-    visibility: hidden;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 22px;
+    height: 22px;
+    margin-right: 3px;
     border: 0;
+    border-radius: var(--radius-sm);
     background: none;
     color: var(--fg-muted);
     cursor: pointer;
-    padding: 0 8px;
-    font-size: 14px;
-    &:hover {
-      color: var(--fg);
+    opacity: 0;
+    transition: opacity 100ms var(--ease), background-color 100ms var(--ease), color 100ms var(--ease);
+    &::before {
+      @include icon($icon-trash, 13px);
     }
+    &:hover {
+      background: var(--danger-soft);
+      color: var(--danger);
+    }
+  }
+}
+
+// Header actions for the terminal view: name (single terminal), New, Kill.
+// The name gives way first when the header is narrow; New and Kill always stay visible.
+.terminal-actions {
+  gap: 4px;
+  flex: 0 1 auto;
+  min-width: 0;
+  padding-left: 8px;
+  &__name {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 180px;
+    margin-right: 6px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12px;
+    color: var(--fg-muted);
+  }
+  .icon-btn {
+    flex: none;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    font-size: 0;
+  }
+  &__new::before {
+    @include icon($icon-plus, 15px);
+  }
+  &__kill::before {
+    @include icon($icon-trash, 14px);
+  }
+  &__kill:hover:not(:disabled) {
+    background: var(--danger-soft);
+    color: var(--danger);
+  }
+}
+
+// No terminal yet: a centred call to action.
+.terminal-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 100%;
+  padding: 16px;
+  text-align: center;
+  &__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    margin-bottom: 4px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: var(--bg-elev);
+    color: var(--fg-muted);
+    &::before {
+      @include icon($icon-terminal, 20px);
+    }
+  }
+  &__title {
+    margin: 0;
+    font-weight: 600;
+  }
+  &__hint {
+    margin: 0 0 8px;
+    font-size: 12.5px;
+    color: var(--fg-muted);
+  }
+  &__keys {
+    display: flex;
+    gap: 3px;
+    margin: 6px 0 0;
+  }
+  kbd {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 5px;
+    font: 500 11px $font-ui;
+    color: var(--fg-muted);
+    background: var(--bg-elev);
+    border: 1px solid var(--border-strong);
+    border-bottom-width: 2px;
+    border-radius: 5px;
   }
 }
 

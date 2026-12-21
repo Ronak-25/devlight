@@ -1,6 +1,7 @@
 import { setBottomView, useUiStore, type BottomView } from '../../stores/ui';
 import { TerminalPanel } from '../terminal/TerminalPanel';
-import { newTerminal } from '../terminal/terminalActions';
+import { closeTerminal, newTerminal } from '../terminal/terminalActions';
+import { useTerminalStore } from '../terminal/terminalStore';
 import { TasksView } from '../tasks/TasksView';
 import { RuntimesView } from '../runtimes/RuntimesView';
 import { lazy, Suspense } from 'react';
@@ -26,6 +27,9 @@ const VIEWS: ReadonlyArray<readonly [BottomView, string]> = [
 
 export function BottomPanel({ hasWorkspace }: { hasWorkspace: boolean }) {
   const view = useUiStore((s) => s.bottom);
+  const activeTerminal = useTerminalStore((s) => s.active);
+  const activeTitle = useTerminalStore((s) => s.tabs.find((t) => t.id === s.active)?.title ?? null);
+  const terminalCount = useTerminalStore((s) => s.tabs.length);
   const problemTotal = useLspStore((s) => {
     const c = problemCounts(s);
     return c.errors + c.warnings;
@@ -39,6 +43,7 @@ export function BottomPanel({ hasWorkspace }: { hasWorkspace: boolean }) {
             type="button"
             role="tab"
             data-view={id}
+            title={label}
             aria-selected={view === id}
             className={`sidebar__tab ${view === id ? 'is-active' : ''}`}
             onClick={() => setBottomView(id)}
@@ -48,10 +53,22 @@ export function BottomPanel({ hasWorkspace }: { hasWorkspace: boolean }) {
           </button>
         ))}
         {view === 'terminal' && hasWorkspace ? (
-          <div className="panel__actions">
-            <button type="button" className="icon-btn" title="New terminal" onClick={() => void newTerminal()}>
+          <div className="panel__actions terminal-actions">
+            {/* With one terminal there is no list, so its name shows here (as in VS Code). */}
+            {terminalCount === 1 && activeTitle ? <span className="terminal-actions__name">{activeTitle}</span> : null}
+            <button type="button" className="icon-btn terminal-actions__new" title="New terminal (⌃`)" onClick={() => void newTerminal()}>
               +
             </button>
+            <button
+              type="button"
+              className="icon-btn terminal-actions__kill"
+              title="Kill Terminal"
+              aria-label="Kill Terminal"
+              disabled={activeTerminal === null}
+              onClick={() => {
+                if (activeTerminal !== null) void closeTerminal(activeTerminal);
+              }}
+            />
           </div>
         ) : null}
       </header>

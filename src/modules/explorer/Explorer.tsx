@@ -8,6 +8,7 @@ import { flattenTree, type TreeRow } from './flatten';
 import { collapseAll, collapseDir, expandDir, loadDir, selectPath, toggleDir, useExplorerStore } from './explorerStore';
 import { createEntry, renameEntry, trashEntry } from './fileActions';
 import { fileIconKey } from './fileIcon';
+import { treeGuides, type RowGuides } from './treeGuides';
 
 const ROW_HEIGHT = 22;
 
@@ -17,6 +18,13 @@ export function Explorer({ root }: { root: string }) {
   const selected = useExplorerStore((s) => s.selected);
 
   const rows = useMemo(() => flattenTree(root, children, expanded), [root, children, expanded]);
+  const guides = useMemo(() => treeGuides(rows), [rows]);
+  // The selected item's folder: its line is drawn in the accent colour (as in VS Code).
+  const activeFolder = useMemo(() => {
+    const row = rows.find((r) => r.entry.path === selected);
+    if (!row || row.depth === 0) return null;
+    return { path: row.entry.path.slice(0, row.entry.path.lastIndexOf('/')), column: row.depth - 1 };
+  }, [rows, selected]);
   const selectedIndex = useMemo(() => rows.findIndex((r) => r.entry.path === selected), [rows, selected]);
 
   const activate = useCallback((row: TreeRow) => {
@@ -126,7 +134,7 @@ export function Explorer({ root }: { root: string }) {
         className="explorer__list"
         onKeyDown={onKeyDown}
         onContextMenu={onBackgroundMenu}
-        renderRow={(row) => (
+        renderRow={(row, index) => (
           <div
             className={`tree-row ${row.entry.path === selected ? 'is-selected' : ''}`}
             style={{ paddingLeft: 6 + row.depth * 14, '--depth': row.depth } as CSSProperties}
@@ -142,6 +150,14 @@ export function Explorer({ root }: { root: string }) {
               openContextMenu(e.clientX, e.clientY, menuFor(row));
             }}
           >
+            {row.depth > 0 ? (
+              <TreeLines
+                depth={row.depth}
+                guides={guides[index]}
+                dir={row.entry.kind === 'dir'}
+                active={activeFolder && row.entry.path.startsWith(`${activeFolder.path}/`) ? activeFolder.column : -1}
+              />
+            ) : null}
             <span
               className="tree-row__chevron"
               data-open={row.entry.kind === 'dir' ? String(row.expanded) : undefined}
@@ -167,4 +183,32 @@ async function copy(text: string): Promise<void> {
   } catch {
     notify('Could not access the clipboard', 'error');
   }
+}
+
+/** ├ └ │ connectors: one vertical per continuing ancestor, an elbow into this row. */
+function TreeLines({
+  depth,
+  guides,
+  dir,
+  active,
+}: {
+  depth: number;
+  guides: RowGuides | undefined;
+  dir: boolean;
+  /** Column of the selected item's folder when this row is inside it, else -1. */
+  active: number;
+}) {
+  const x = (level: number): number => 13 + level * 14;
+  const own = depth - 1;
+  return (
+    <span className="tree-lines" aria-hidden="true">
+      {guides?.through.map((k) => (
+        <i key={k} className={`tree-lines__v ${k === active ? 'is-active' : ''}`} style={{ left: x(k) }} />
+      ))}
+      <i
+        className={`tree-lines__elbow ${guides?.last ? 'is-last' : ''} ${dir ? 'is-dir' : ''} ${own === active ? 'is-active' : ''}`}
+        style={{ left: x(own) }}
+      />
+    </span>
+  );
 }

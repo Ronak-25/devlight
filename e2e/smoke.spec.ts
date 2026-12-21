@@ -203,3 +203,23 @@ test('formats with the bundled Prettier when the project has none', async ({ pag
   await expect(page.locator('.statusbar__notice')).toContainText('Format failed');
   await expect(editor(page)).toContainText('const = ;');
 });
+
+test('adds and kills terminals like VS Code', async ({ page }) => {
+  await openFolder(page);
+  await page.keyboard.press('Control+`');
+  await expect(page.locator('.xterm')).toBeVisible();
+  // One terminal: no list; New and Kill sit in the panel header.
+  await expect(page.locator('.terminal-panel__tabs')).toHaveCount(0);
+  await page.locator('.terminal-actions__new').click();
+  const list = page.getByRole('tablist', { name: 'Terminals' });
+  await expect(list.getByRole('tab')).toHaveCount(2);
+  await expect(list.getByRole('tab', { name: /Terminal 2/, selected: true })).toBeVisible();
+  // Kill from the list, then from the header.
+  await page.getByRole('button', { name: 'Close Terminal 1' }).click();
+  await expect(page.locator('.terminal-panel__tabs')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Kill Terminal' }).click();
+  await expect(page.getByText('No terminal open')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Kill Terminal' })).toBeDisabled();
+  await page.getByRole('button', { name: 'New Terminal', exact: true }).click();
+  await expect(page.locator('.xterm')).toBeVisible();
+});
