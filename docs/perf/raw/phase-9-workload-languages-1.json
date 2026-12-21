@@ -1,0 +1,516 @@
+{
+  "scenario": "languages",
+  "opened": "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/languages",
+  "spec": {
+    "files": [
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/languages/warm.txt",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/languages/sample.js",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/languages/sample.jsx",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/languages/sample.ts",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/languages/sample.tsx",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/languages/sample.json",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/languages/sample.html",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/languages/sample.css",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/languages/sample.scss",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/languages/sample.sass",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/languages/sample.vue",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/languages/sample.svelte",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/languages/sample.py",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/languages/Sample.java",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/languages/sample.php",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/languages/sample.go",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/languages/sample.rs",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/languages/sample.c",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/languages/sample.cpp",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/languages/sample.rb",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/languages/sample.cs",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/languages/sample.sql",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/languages/sample.pgsql",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/languages/sample.mysql",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/languages/sample.mongodb",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/languages/sample.yaml",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/languages/sample.xml",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/languages/sample.md",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/languages/Dockerfile",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/languages/sample.sh",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/languages/sample.ps1",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/languages/sample.toml",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/languages/sample.graphql",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/languages/sample.ini",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/languages/sample.diff"
+    ],
+    "scenario": "languages",
+    "holdSeconds": 15
+  },
+  "events": [
+    {
+      "event": "start",
+      "scenario": "languages"
+    },
+    {
+      "event": "checkpoint",
+      "label": "before-languages",
+      "holdSeconds": 15,
+      "inside": {
+        "totalMb": 97.3,
+        "cpuPercent": null,
+        "byKindMb": {
+          "app": 28.8,
+          "webView": 68.4
+        },
+        "entries": [
+          {
+            "kind": "app",
+            "label": "DevLite",
+            "mb": 28.8,
+            "cpu": null
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit GPU",
+            "mb": 11.5,
+            "cpu": null
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit WebContent",
+            "mb": 51.1,
+            "cpu": null
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit Networking",
+            "mb": 5.8,
+            "cpu": null
+          }
+        ]
+      },
+      "outside": {
+        "processes": [
+          {
+            "pid": 81958,
+            "name": "devlite",
+            "rss_mb": 107.0,
+            "footprint_mb": 28.0,
+            "cpu_pct": 0.0
+          },
+          {
+            "pid": 81971,
+            "name": "com.apple.WebKit.GPU",
+            "rss_mb": 23.2,
+            "footprint_mb": 11.0,
+            "cpu_pct": 0.0
+          },
+          {
+            "pid": 81972,
+            "name": "com.apple.WebKit.WebContent",
+            "rss_mb": 57.9,
+            "footprint_mb": 48.0,
+            "cpu_pct": 0.0
+          },
+          {
+            "pid": 81973,
+            "name": "com.apple.WebKit.Networking",
+            "rss_mb": 10.5,
+            "footprint_mb": 5.703125,
+            "cpu_pct": 0.0
+          }
+        ],
+        "totals": {
+          "rss_mb": 198.6,
+          "footprint_mb": 92.7,
+          "cpu_pct": 0
+        },
+        "cpu_window_s": 10
+      }
+    },
+    {
+      "event": "checkpoint-end",
+      "label": "before-languages",
+      "insideAfter": {
+        "totalMb": 93.3,
+        "cpuPercent": 0.2,
+        "byKindMb": {
+          "app": 28.5,
+          "webView": 64.9
+        },
+        "entries": [
+          {
+            "kind": "app",
+            "label": "DevLite",
+            "mb": 28.5,
+            "cpu": 0.1
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit GPU",
+            "mb": 11.3,
+            "cpu": 0
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit WebContent",
+            "mb": 47.9,
+            "cpu": 0.1
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit Networking",
+            "mb": 5.7,
+            "cpu": 0
+          }
+        ]
+      }
+    },
+    {
+      "event": "result",
+      "kind": "languages",
+      "results": [
+        {
+          "file": "sample.js",
+          "firstMs": 56,
+          "secondMs": 43,
+          "highlighting": "on"
+        },
+        {
+          "file": "sample.jsx",
+          "firstMs": 18,
+          "secondMs": 14,
+          "highlighting": "on"
+        },
+        {
+          "file": "sample.ts",
+          "firstMs": 15,
+          "secondMs": 16,
+          "highlighting": "on"
+        },
+        {
+          "file": "sample.tsx",
+          "firstMs": 15,
+          "secondMs": 14,
+          "highlighting": "on"
+        },
+        {
+          "file": "sample.json",
+          "firstMs": 13,
+          "secondMs": 11,
+          "highlighting": "on"
+        },
+        {
+          "file": "sample.html",
+          "firstMs": 30,
+          "secondMs": 25,
+          "highlighting": "on"
+        },
+        {
+          "file": "sample.css",
+          "firstMs": 19,
+          "secondMs": 21,
+          "highlighting": "on"
+        },
+        {
+          "file": "sample.scss",
+          "firstMs": 15,
+          "secondMs": 13,
+          "highlighting": "on"
+        },
+        {
+          "file": "sample.sass",
+          "firstMs": 13,
+          "secondMs": 18,
+          "highlighting": "on"
+        },
+        {
+          "file": "sample.vue",
+          "firstMs": 22,
+          "secondMs": 18,
+          "highlighting": "on"
+        },
+        {
+          "file": "sample.svelte",
+          "firstMs": 28,
+          "secondMs": 18,
+          "highlighting": "on"
+        },
+        {
+          "file": "sample.py",
+          "firstMs": 36,
+          "secondMs": 15,
+          "highlighting": "on"
+        },
+        {
+          "file": "Sample.java",
+          "firstMs": 17,
+          "secondMs": 14,
+          "highlighting": "on"
+        },
+        {
+          "file": "sample.php",
+          "firstMs": 27,
+          "secondMs": 29,
+          "highlighting": "on"
+        },
+        {
+          "file": "sample.go",
+          "firstMs": 25,
+          "secondMs": 14,
+          "highlighting": "on"
+        },
+        {
+          "file": "sample.rs",
+          "firstMs": 16,
+          "secondMs": 15,
+          "highlighting": "on"
+        },
+        {
+          "file": "sample.c",
+          "firstMs": 30,
+          "secondMs": 16,
+          "highlighting": "on"
+        },
+        {
+          "file": "sample.cpp",
+          "firstMs": 15,
+          "secondMs": 15,
+          "highlighting": "on"
+        },
+        {
+          "file": "sample.rb",
+          "firstMs": 14,
+          "secondMs": 15,
+          "highlighting": "on"
+        },
+        {
+          "file": "sample.cs",
+          "firstMs": 30,
+          "secondMs": 18,
+          "highlighting": "failed"
+        },
+        {
+          "file": "sample.sql",
+          "firstMs": 16,
+          "secondMs": 14,
+          "highlighting": "on"
+        },
+        {
+          "file": "sample.pgsql",
+          "firstMs": 18,
+          "secondMs": 13,
+          "highlighting": "on"
+        },
+        {
+          "file": "sample.mysql",
+          "firstMs": 16,
+          "secondMs": 17,
+          "highlighting": "on"
+        },
+        {
+          "file": "sample.mongodb",
+          "firstMs": 13,
+          "secondMs": 15,
+          "highlighting": "on"
+        },
+        {
+          "file": "sample.yaml",
+          "firstMs": 14,
+          "secondMs": 20,
+          "highlighting": "on"
+        },
+        {
+          "file": "sample.xml",
+          "firstMs": 13,
+          "secondMs": 18,
+          "highlighting": "on"
+        },
+        {
+          "file": "sample.md",
+          "firstMs": 17,
+          "secondMs": 14,
+          "highlighting": "on"
+        },
+        {
+          "file": "Dockerfile",
+          "firstMs": 12,
+          "secondMs": 16,
+          "highlighting": "on"
+        },
+        {
+          "file": "sample.sh",
+          "firstMs": 18,
+          "secondMs": 12,
+          "highlighting": "on"
+        },
+        {
+          "file": "sample.ps1",
+          "firstMs": 16,
+          "secondMs": 15,
+          "highlighting": "on"
+        },
+        {
+          "file": "sample.toml",
+          "firstMs": 16,
+          "secondMs": 16,
+          "highlighting": "on"
+        },
+        {
+          "file": "sample.graphql",
+          "firstMs": 20,
+          "secondMs": 14,
+          "highlighting": "on"
+        },
+        {
+          "file": "sample.ini",
+          "firstMs": 14,
+          "secondMs": 13,
+          "highlighting": "on"
+        },
+        {
+          "file": "sample.diff",
+          "firstMs": 18,
+          "secondMs": 13,
+          "highlighting": "on"
+        }
+      ]
+    },
+    {
+      "event": "checkpoint",
+      "label": "after-languages",
+      "holdSeconds": 15,
+      "inside": {
+        "totalMb": 216.5,
+        "cpuPercent": null,
+        "byKindMb": {
+          "app": 29.2,
+          "webView": 185.3,
+          "languageServer": 2
+        },
+        "entries": [
+          {
+            "kind": "app",
+            "label": "DevLite",
+            "mb": 29.2,
+            "cpu": 4.3
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit GPU",
+            "mb": 17.9,
+            "cpu": 5.9
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit WebContent",
+            "mb": 160.8,
+            "cpu": 35.8
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit Networking",
+            "mb": 6.6,
+            "cpu": 0.1
+          },
+          {
+            "kind": "languageServer",
+            "label": "clangd (languages)",
+            "mb": 2,
+            "cpu": null
+          }
+        ]
+      },
+      "count": 34,
+      "outside": {
+        "processes": [
+          {
+            "pid": 81958,
+            "name": "devlite",
+            "rss_mb": 97.1,
+            "footprint_mb": 29.0,
+            "cpu_pct": 0.0
+          },
+          {
+            "pid": 82282,
+            "name": "clangd",
+            "rss_mb": 6.0,
+            "footprint_mb": 2.015625,
+            "cpu_pct": 0.0
+          },
+          {
+            "pid": 81971,
+            "name": "com.apple.WebKit.GPU",
+            "rss_mb": 29.1,
+            "footprint_mb": 18.0,
+            "cpu_pct": 0.0
+          },
+          {
+            "pid": 81972,
+            "name": "com.apple.WebKit.WebContent",
+            "rss_mb": 176.9,
+            "footprint_mb": 157.0,
+            "cpu_pct": 0.1
+          },
+          {
+            "pid": 81973,
+            "name": "com.apple.WebKit.Networking",
+            "rss_mb": 6.9,
+            "footprint_mb": 6.53125,
+            "cpu_pct": 0.0
+          }
+        ],
+        "totals": {
+          "rss_mb": 316.0,
+          "footprint_mb": 212.5,
+          "cpu_pct": 0.1
+        },
+        "cpu_window_s": 10
+      }
+    },
+    {
+      "event": "checkpoint-end",
+      "label": "after-languages",
+      "insideAfter": {
+        "totalMb": 212.2,
+        "cpuPercent": 0.2,
+        "byKindMb": {
+          "app": 29.2,
+          "webView": 181,
+          "languageServer": 2
+        },
+        "entries": [
+          {
+            "kind": "app",
+            "label": "DevLite",
+            "mb": 29.2,
+            "cpu": 0.1
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit GPU",
+            "mb": 17.8,
+            "cpu": 0
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit WebContent",
+            "mb": 156.6,
+            "cpu": 0.1
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit Networking",
+            "mb": 6.5,
+            "cpu": 0
+          },
+          {
+            "kind": "languageServer",
+            "label": "clangd (languages)",
+            "mb": 2,
+            "cpu": 0
+          }
+        ]
+      }
+    },
+    {
+      "event": "done"
+    }
+  ]
+}

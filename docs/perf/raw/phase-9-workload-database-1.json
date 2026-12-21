@@ -1,0 +1,274 @@
+{
+  "scenario": "database",
+  "opened": "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/database",
+  "spec": {
+    "sqlitePath": "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/database/bench.sqlite",
+    "rows": 10000,
+    "scenario": "database",
+    "holdSeconds": 15
+  },
+  "events": [
+    {
+      "event": "start",
+      "scenario": "database"
+    },
+    {
+      "event": "checkpoint",
+      "label": "no-database",
+      "holdSeconds": 15,
+      "inside": {
+        "totalMb": 112.2,
+        "cpuPercent": null,
+        "byKindMb": {
+          "app": 28.9,
+          "webView": 83.3
+        },
+        "entries": [
+          {
+            "kind": "app",
+            "label": "DevLite",
+            "mb": 28.9,
+            "cpu": null
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit GPU",
+            "mb": 16.2,
+            "cpu": null
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit WebContent",
+            "mb": 60.3,
+            "cpu": null
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit Networking",
+            "mb": 6.8,
+            "cpu": null
+          }
+        ]
+      },
+      "outside": {
+        "processes": [
+          {
+            "pid": 93927,
+            "name": "devlite",
+            "rss_mb": 99.8,
+            "footprint_mb": 31.0,
+            "cpu_pct": 4.2
+          },
+          {
+            "pid": 93931,
+            "name": "com.apple.WebKit.GPU",
+            "rss_mb": 20.0,
+            "footprint_mb": 13.0,
+            "cpu_pct": 0.5
+          },
+          {
+            "pid": 93932,
+            "name": "com.apple.WebKit.WebContent",
+            "rss_mb": 51.3,
+            "footprint_mb": 63.0,
+            "cpu_pct": 2.0
+          },
+          {
+            "pid": 93933,
+            "name": "com.apple.WebKit.Networking",
+            "rss_mb": 8.4,
+            "footprint_mb": 6.734375,
+            "cpu_pct": 0.0
+          }
+        ],
+        "totals": {
+          "rss_mb": 179.5,
+          "footprint_mb": 113.7,
+          "cpu_pct": 6.7
+        },
+        "cpu_window_s": 10
+      }
+    },
+    {
+      "event": "checkpoint-end",
+      "label": "no-database",
+      "insideAfter": {
+        "totalMb": 96.7,
+        "cpuPercent": 5,
+        "byKindMb": {
+          "app": 30.8,
+          "webView": 66
+        },
+        "entries": [
+          {
+            "kind": "app",
+            "label": "DevLite",
+            "mb": 30.8,
+            "cpu": 3.1
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit GPU",
+            "mb": 12.8,
+            "cpu": 0.4
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit WebContent",
+            "mb": 46.4,
+            "cpu": 1.5
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit Networking",
+            "mb": 6.7,
+            "cpu": 0
+          }
+        ]
+      }
+    },
+    {
+      "event": "result",
+      "kind": "database-grid",
+      "rowsKept": 10000,
+      "totalRows": 10000,
+      "columns": 50,
+      "backendMs": 48,
+      "toGridMs": 164,
+      "domRows": 14
+    },
+    {
+      "event": "checkpoint",
+      "label": "grid-open",
+      "holdSeconds": 15,
+      "inside": {
+        "totalMb": 204.4,
+        "cpuPercent": 1.6,
+        "byKindMb": {
+          "app": 44.3,
+          "webView": 160.2,
+          "database": 0
+        },
+        "entries": [
+          {
+            "kind": "app",
+            "label": "DevLite",
+            "mb": 44.3,
+            "cpu": 0.4
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit GPU",
+            "mb": 32.4,
+            "cpu": 0.2
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit WebContent",
+            "mb": 121,
+            "cpu": 1
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit Networking",
+            "mb": 6.8,
+            "cpu": 0
+          },
+          {
+            "kind": "database",
+            "label": "Database connection 1",
+            "mb": 0,
+            "cpu": null
+          }
+        ]
+      },
+      "rows": 10000,
+      "outside": {
+        "processes": [
+          {
+            "pid": 93927,
+            "name": "devlite",
+            "rss_mb": 80.6,
+            "footprint_mb": 44.0,
+            "cpu_pct": 0.0
+          },
+          {
+            "pid": 93931,
+            "name": "com.apple.WebKit.GPU",
+            "rss_mb": 13.9,
+            "footprint_mb": 16.0,
+            "cpu_pct": 0.0
+          },
+          {
+            "pid": 93932,
+            "name": "com.apple.WebKit.WebContent",
+            "rss_mb": 76.5,
+            "footprint_mb": 119.0,
+            "cpu_pct": 0.0
+          },
+          {
+            "pid": 93933,
+            "name": "com.apple.WebKit.Networking",
+            "rss_mb": 3.8,
+            "footprint_mb": 6.65625,
+            "cpu_pct": 0.0
+          }
+        ],
+        "totals": {
+          "rss_mb": 174.8,
+          "footprint_mb": 185.7,
+          "cpu_pct": 0
+        },
+        "cpu_window_s": 10
+      }
+    },
+    {
+      "event": "checkpoint-end",
+      "label": "grid-open",
+      "insideAfter": {
+        "totalMb": 185.6,
+        "cpuPercent": 0.8,
+        "byKindMb": {
+          "app": 44.3,
+          "webView": 141.3,
+          "database": 0
+        },
+        "entries": [
+          {
+            "kind": "app",
+            "label": "DevLite",
+            "mb": 44.3,
+            "cpu": 0.5
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit GPU",
+            "mb": 15.6,
+            "cpu": 0.1
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit WebContent",
+            "mb": 119.1,
+            "cpu": 0.2
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit Networking",
+            "mb": 6.7,
+            "cpu": 0
+          },
+          {
+            "kind": "database",
+            "label": "Database connection 1",
+            "mb": 0,
+            "cpu": null
+          }
+        ]
+      }
+    },
+    {
+      "event": "done"
+    }
+  ]
+}

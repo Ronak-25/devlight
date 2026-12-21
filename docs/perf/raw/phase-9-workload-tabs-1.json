@@ -1,0 +1,638 @@
+{
+  "scenario": "tabs",
+  "opened": "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/project",
+  "spec": {
+    "files": [
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/project/src/modules/editor/editorActions.ts",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/project/src/modules/lsp/lspActions.ts",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/project/src-tauri/src/database/mod.rs",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/project/src/styles/_workbench.scss",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/project/src-tauri/src/terminal/mod.rs",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/project/src-tauri/src/lsp/mod.rs",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/project/src-tauri/src/git/mod.rs",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/project/src-tauri/src/database/mongo.rs",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/project/src/bench/workload.ts",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/project/src-tauri/src/git/tests.rs",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/project/src-tauri/src/database/tests.rs",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/project/src-tauri/src/runtimes/mod.rs",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/project/src-tauri/src/commands/checks.rs",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/project/src-tauri/src/lsp/registry.rs",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/project/src/types/ipc.ts",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/project/src-tauri/src/markdown/mod.rs",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/project/src/modules/lsp/client.ts",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/project/src/modules/languages/registry.ts",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/project/src-tauri/src/filesystem/search.rs",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/project/src-tauri/src/filesystem/files.rs",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/project/src-tauri/src/commands/database.rs",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/project/src/modules/database/dbActions.ts",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/project/src-tauri/src/workspace/db.rs",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/project/src-tauri/src/tasks/mod.rs",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/project/src-tauri/src/resources/mod.rs",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/project/src-tauri/src/git/parse.rs",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/project/src/modules/lsp/lspActions.test.ts",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/project/src/modules/resources/ResourcesView.tsx",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/project/src/modules/database/DatabaseView.tsx",
+      "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/project/src-tauri/src/filesystem/path_guard.rs"
+    ],
+    "scenario": "tabs",
+    "holdSeconds": 15
+  },
+  "events": [
+    {
+      "event": "start",
+      "scenario": "tabs"
+    },
+    {
+      "event": "checkpoint",
+      "label": "folder-open",
+      "holdSeconds": 15,
+      "inside": {
+        "totalMb": 90.4,
+        "cpuPercent": null,
+        "byKindMb": {
+          "app": 28.7,
+          "webView": 61.7
+        },
+        "entries": [
+          {
+            "kind": "app",
+            "label": "DevLite",
+            "mb": 28.7,
+            "cpu": null
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit GPU",
+            "mb": 11.3,
+            "cpu": null
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit WebContent",
+            "mb": 44.5,
+            "cpu": null
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit Networking",
+            "mb": 5.9,
+            "cpu": null
+          }
+        ]
+      },
+      "outside": {
+        "processes": [
+          {
+            "pid": 81301,
+            "name": "devlite",
+            "rss_mb": 105.8,
+            "footprint_mb": 28.0,
+            "cpu_pct": 0.0
+          },
+          {
+            "pid": 81306,
+            "name": "com.apple.WebKit.GPU",
+            "rss_mb": 22.7,
+            "footprint_mb": 11.0,
+            "cpu_pct": 0.0
+          },
+          {
+            "pid": 81307,
+            "name": "com.apple.WebKit.WebContent",
+            "rss_mb": 53.6,
+            "footprint_mb": 42.0,
+            "cpu_pct": 0.0
+          },
+          {
+            "pid": 81309,
+            "name": "com.apple.WebKit.Networking",
+            "rss_mb": 10.7,
+            "footprint_mb": 5.78125,
+            "cpu_pct": 0.0
+          }
+        ],
+        "totals": {
+          "rss_mb": 192.8,
+          "footprint_mb": 86.8,
+          "cpu_pct": 0
+        },
+        "cpu_window_s": 10
+      }
+    },
+    {
+      "event": "checkpoint-end",
+      "label": "folder-open",
+      "insideAfter": {
+        "totalMb": 87,
+        "cpuPercent": 0.2,
+        "byKindMb": {
+          "app": 28.5,
+          "webView": 58.5
+        },
+        "entries": [
+          {
+            "kind": "app",
+            "label": "DevLite",
+            "mb": 28.5,
+            "cpu": 0.1
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit GPU",
+            "mb": 11.2,
+            "cpu": 0
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit WebContent",
+            "mb": 41.6,
+            "cpu": 0.1
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit Networking",
+            "mb": 5.8,
+            "cpu": 0
+          }
+        ]
+      }
+    },
+    {
+      "event": "checkpoint",
+      "label": "tabs-10",
+      "holdSeconds": 15,
+      "inside": {
+        "totalMb": 161.5,
+        "cpuPercent": 13.1,
+        "byKindMb": {
+          "app": 28.9,
+          "webView": 132.6
+        },
+        "entries": [
+          {
+            "kind": "app",
+            "label": "DevLite",
+            "mb": 28.9,
+            "cpu": 1.1
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit GPU",
+            "mb": 16,
+            "cpu": 1.4
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit WebContent",
+            "mb": 110.8,
+            "cpu": 10.6
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit Networking",
+            "mb": 5.8,
+            "cpu": 0
+          }
+        ]
+      },
+      "openMs": {
+        "n": 10,
+        "median": 16.5,
+        "p95": 73,
+        "max": 73,
+        "min": 16
+      },
+      "outside": {
+        "processes": [
+          {
+            "pid": 81301,
+            "name": "devlite",
+            "rss_mb": 106.7,
+            "footprint_mb": 29.0,
+            "cpu_pct": 0.0
+          },
+          {
+            "pid": 81306,
+            "name": "com.apple.WebKit.GPU",
+            "rss_mb": 28.2,
+            "footprint_mb": 12.0,
+            "cpu_pct": 0.0
+          },
+          {
+            "pid": 81307,
+            "name": "com.apple.WebKit.WebContent",
+            "rss_mb": 112.4,
+            "footprint_mb": 109.0,
+            "cpu_pct": 0.0
+          },
+          {
+            "pid": 81309,
+            "name": "com.apple.WebKit.Networking",
+            "rss_mb": 10.6,
+            "footprint_mb": 5.734375,
+            "cpu_pct": 0.0
+          }
+        ],
+        "totals": {
+          "rss_mb": 257.9,
+          "footprint_mb": 155.7,
+          "cpu_pct": 0
+        },
+        "cpu_window_s": 10
+      }
+    },
+    {
+      "event": "checkpoint-end",
+      "label": "tabs-10",
+      "insideAfter": {
+        "totalMb": 156.4,
+        "cpuPercent": 0.2,
+        "byKindMb": {
+          "app": 28.9,
+          "webView": 127.5
+        },
+        "entries": [
+          {
+            "kind": "app",
+            "label": "DevLite",
+            "mb": 28.9,
+            "cpu": 0.1
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit GPU",
+            "mb": 12.5,
+            "cpu": 0
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit WebContent",
+            "mb": 109.3,
+            "cpu": 0.1
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit Networking",
+            "mb": 5.7,
+            "cpu": 0
+          }
+        ]
+      }
+    },
+    {
+      "event": "checkpoint",
+      "label": "tabs-30",
+      "holdSeconds": 15,
+      "inside": {
+        "totalMb": 201.4,
+        "cpuPercent": 13.8,
+        "byKindMb": {
+          "app": 27.6,
+          "webView": 173.8
+        },
+        "entries": [
+          {
+            "kind": "app",
+            "label": "DevLite",
+            "mb": 27.6,
+            "cpu": 1.4
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit GPU",
+            "mb": 15.9,
+            "cpu": 1.7
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit WebContent",
+            "mb": 152.2,
+            "cpu": 10.7
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit Networking",
+            "mb": 5.8,
+            "cpu": 0
+          }
+        ]
+      },
+      "openMs": {
+        "n": 30,
+        "median": 16,
+        "p95": 35,
+        "max": 73,
+        "min": 14
+      },
+      "outside": {
+        "processes": [
+          {
+            "pid": 81301,
+            "name": "devlite",
+            "rss_mb": 106.9,
+            "footprint_mb": 28.0,
+            "cpu_pct": 0.0
+          },
+          {
+            "pid": 81306,
+            "name": "com.apple.WebKit.GPU",
+            "rss_mb": 30.6,
+            "footprint_mb": 16.0,
+            "cpu_pct": 0.0
+          },
+          {
+            "pid": 81307,
+            "name": "com.apple.WebKit.WebContent",
+            "rss_mb": 133.5,
+            "footprint_mb": 152.0,
+            "cpu_pct": 0.0
+          },
+          {
+            "pid": 81309,
+            "name": "com.apple.WebKit.Networking",
+            "rss_mb": 10.6,
+            "footprint_mb": 5.734375,
+            "cpu_pct": 0.0
+          }
+        ],
+        "totals": {
+          "rss_mb": 281.6,
+          "footprint_mb": 201.7,
+          "cpu_pct": 0
+        },
+        "cpu_window_s": 10
+      }
+    },
+    {
+      "event": "checkpoint-end",
+      "label": "tabs-30",
+      "insideAfter": {
+        "totalMb": 200.8,
+        "cpuPercent": 0.2,
+        "byKindMb": {
+          "app": 27.6,
+          "webView": 173.2
+        },
+        "entries": [
+          {
+            "kind": "app",
+            "label": "DevLite",
+            "mb": 27.6,
+            "cpu": 0.1
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit GPU",
+            "mb": 15.8,
+            "cpu": 0
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit WebContent",
+            "mb": 151.7,
+            "cpu": 0.1
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit Networking",
+            "mb": 5.7,
+            "cpu": 0
+          }
+        ]
+      }
+    },
+    {
+      "event": "checkpoint",
+      "label": "tabs-closed",
+      "holdSeconds": 15,
+      "inside": {
+        "totalMb": 161.6,
+        "cpuPercent": 6,
+        "byKindMb": {
+          "app": 27.5,
+          "webView": 134
+        },
+        "entries": [
+          {
+            "kind": "app",
+            "label": "DevLite",
+            "mb": 27.5,
+            "cpu": 0.4
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit GPU",
+            "mb": 17.3,
+            "cpu": 0.2
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit WebContent",
+            "mb": 111,
+            "cpu": 5.4
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit Networking",
+            "mb": 5.7,
+            "cpu": 0
+          }
+        ]
+      },
+      "outside": {
+        "processes": [
+          {
+            "pid": 81301,
+            "name": "devlite",
+            "rss_mb": 106.9,
+            "footprint_mb": 28.0,
+            "cpu_pct": 0.0
+          },
+          {
+            "pid": 81306,
+            "name": "com.apple.WebKit.GPU",
+            "rss_mb": 30.5,
+            "footprint_mb": 15.0,
+            "cpu_pct": 0.0
+          },
+          {
+            "pid": 81307,
+            "name": "com.apple.WebKit.WebContent",
+            "rss_mb": 149.3,
+            "footprint_mb": 111.0,
+            "cpu_pct": 0.0
+          },
+          {
+            "pid": 81309,
+            "name": "com.apple.WebKit.Networking",
+            "rss_mb": 10.6,
+            "footprint_mb": 5.734375,
+            "cpu_pct": 0.0
+          }
+        ],
+        "totals": {
+          "rss_mb": 297.3,
+          "footprint_mb": 159.7,
+          "cpu_pct": 0
+        },
+        "cpu_window_s": 10
+      }
+    },
+    {
+      "event": "checkpoint-end",
+      "label": "tabs-closed",
+      "insideAfter": {
+        "totalMb": 159.4,
+        "cpuPercent": 0.2,
+        "byKindMb": {
+          "app": 27.5,
+          "webView": 131.8
+        },
+        "entries": [
+          {
+            "kind": "app",
+            "label": "DevLite",
+            "mb": 27.5,
+            "cpu": 0.1
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit GPU",
+            "mb": 15.3,
+            "cpu": 0
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit WebContent",
+            "mb": 110.8,
+            "cpu": 0.1
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit Networking",
+            "mb": 5.7,
+            "cpu": 0
+          }
+        ]
+      }
+    },
+    {
+      "event": "checkpoint",
+      "label": "tabs-closed-30s",
+      "holdSeconds": 15,
+      "inside": {
+        "totalMb": 154.3,
+        "cpuPercent": 0.2,
+        "byKindMb": {
+          "app": 27.5,
+          "webView": 126.8
+        },
+        "entries": [
+          {
+            "kind": "app",
+            "label": "DevLite",
+            "mb": 27.5,
+            "cpu": 0.1
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit GPU",
+            "mb": 15.3,
+            "cpu": 0
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit WebContent",
+            "mb": 105.8,
+            "cpu": 0.1
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit Networking",
+            "mb": 5.7,
+            "cpu": 0
+          }
+        ]
+      },
+      "outside": {
+        "processes": [
+          {
+            "pid": 81301,
+            "name": "devlite",
+            "rss_mb": 106.9,
+            "footprint_mb": 28.0,
+            "cpu_pct": 0.0
+          },
+          {
+            "pid": 81306,
+            "name": "com.apple.WebKit.GPU",
+            "rss_mb": 30.5,
+            "footprint_mb": 15.0,
+            "cpu_pct": 0.0
+          },
+          {
+            "pid": 81307,
+            "name": "com.apple.WebKit.WebContent",
+            "rss_mb": 149.2,
+            "footprint_mb": 106.0,
+            "cpu_pct": 0.0
+          },
+          {
+            "pid": 81309,
+            "name": "com.apple.WebKit.Networking",
+            "rss_mb": 10.6,
+            "footprint_mb": 5.734375,
+            "cpu_pct": 0.0
+          }
+        ],
+        "totals": {
+          "rss_mb": 297.2,
+          "footprint_mb": 154.7,
+          "cpu_pct": 0
+        },
+        "cpu_window_s": 10
+      }
+    },
+    {
+      "event": "checkpoint-end",
+      "label": "tabs-closed-30s",
+      "insideAfter": {
+        "totalMb": 156.6,
+        "cpuPercent": 0.1,
+        "byKindMb": {
+          "app": 27.6,
+          "webView": 129
+        },
+        "entries": [
+          {
+            "kind": "app",
+            "label": "DevLite",
+            "mb": 27.6,
+            "cpu": 0.1
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit GPU",
+            "mb": 15.8,
+            "cpu": 0
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit WebContent",
+            "mb": 107.4,
+            "cpu": 0
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit Networking",
+            "mb": 5.7,
+            "cpu": 0
+          }
+        ]
+      }
+    },
+    {
+      "event": "done"
+    }
+  ]
+}

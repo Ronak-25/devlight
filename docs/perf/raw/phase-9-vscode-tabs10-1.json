@@ -1,0 +1,116 @@
+{
+  "settle_s": 60,
+  "cpu_window_s": 30,
+  "opened": "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/project",
+  "files": [
+    "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/project/src/modules/editor/editorActions.ts",
+    "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/project/src/modules/lsp/lspActions.ts",
+    "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/project/src-tauri/src/database/mod.rs",
+    "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/project/src/styles/_workbench.scss",
+    "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/project/src-tauri/src/terminal/mod.rs",
+    "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/project/src-tauri/src/lsp/mod.rs",
+    "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/project/src-tauri/src/git/mod.rs",
+    "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/project/src-tauri/src/database/mongo.rs",
+    "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/project/src/bench/workload.ts",
+    "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/project/src-tauri/src/git/tests.rs"
+  ],
+  "version": "1.151.1",
+  "processes": [
+    {
+      "pid": 71116,
+      "name": "Code",
+      "rss_mb": 117.1,
+      "footprint_mb": 81.0,
+      "cpu_pct": 0.1
+    },
+    {
+      "pid": 71119,
+      "name": "Code Helper",
+      "rss_mb": 51.1,
+      "footprint_mb": 142.0,
+      "cpu_pct": 0.0
+    },
+    {
+      "pid": 71120,
+      "name": "Code Helper",
+      "rss_mb": 39.1,
+      "footprint_mb": 7.7978515625,
+      "cpu_pct": 0.0
+    },
+    {
+      "pid": 71125,
+      "name": "Code Helper (Renderer)",
+      "rss_mb": 197.1,
+      "footprint_mb": 322.0,
+      "cpu_pct": 0.1
+    },
+    {
+      "pid": 71383,
+      "name": "Code Helper",
+      "rss_mb": 112.5,
+      "footprint_mb": 126.0,
+      "cpu_pct": 0.2
+    },
+    {
+      "pid": 71385,
+      "name": "Code Helper (Plugin)",
+      "rss_mb": 86.8,
+      "footprint_mb": 115.0,
+      "cpu_pct": 0.0
+    },
+    {
+      "pid": 71386,
+      "name": "Code Helper",
+      "rss_mb": 77.3,
+      "footprint_mb": 64.0,
+      "cpu_pct": 0.0
+    },
+    {
+      "pid": 71387,
+      "name": "Code Helper",
+      "rss_mb": 64.7,
+      "footprint_mb": 28.0,
+      "cpu_pct": 0.0
+    },
+    {
+      "pid": 71388,
+      "name": "copilot-runtime",
+      "rss_mb": 17.2,
+      "footprint_mb": 19.0,
+      "cpu_pct": 0.0
+    },
+    {
+      "pid": 71420,
+      "name": "Code Helper (Plugin)",
+      "rss_mb": 60.6,
+      "footprint_mb": 94.0,
+      "cpu_pct": 0.0
+    },
+    {
+      "pid": 71423,
+      "name": "Code Helper (Plugin)",
+      "rss_mb": 60.5,
+      "footprint_mb": 152.0,
+      "cpu_pct": 0.0
+    },
+    {
+      "pid": 71484,
+      "name": "Code Helper (Plugin)",
+      "rss_mb": 54.1,
+      "footprint_mb": 36.0,
+      "cpu_pct": 0.0
+    },
+    {
+      "pid": 71671,
+      "name": "Code Helper (Plugin)",
+      "rss_mb": 56.8,
+      "footprint_mb": 19.0,
+      "cpu_pct": 0.0
+    }
+  ],
+  "totals": {
+    "rss_mb": 994.9,
+    "footprint_mb": 1205.8,
+    "cpu_pct": 0.4
+  }
+}

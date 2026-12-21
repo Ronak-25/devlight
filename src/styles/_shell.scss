@@ -1,0 +1,372 @@
+@use 'tokens' as *;
+
+.shell {
+  display: grid;
+  grid-template-rows: $topbar-h minmax(0, 1fr) $statusbar-h;
+  // minmax(0, 1fr): without it the column grows to its content's min width, so a long row of
+  // editor tabs widened the whole window past the screen and pushed the top bar's buttons off.
+  grid-template-columns: minmax(0, 1fr);
+  height: 100%;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--frame);
+
+  // Floating cards on the frame. The resize handles are the gaps between them.
+  &__main {
+    display: flex;
+    min-height: 0;
+    padding: 0 $gap 0 0;
+  }
+  &__explorer {
+    // The activity bar sits beside the sidebar card, outside the stored sidebar width.
+    width: calc(var(--explorer-w) + #{$activity-w});
+    flex: none;
+    min-width: 0;
+  }
+  &__right {
+    width: var(--right-w);
+    flex: none;
+  }
+  &__center {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  &__editor {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+  }
+  &__bottom {
+    height: var(--bottom-h);
+    flex: none;
+  }
+  &__editor,
+  &__bottom,
+  &__right {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--bg);
+    overflow: hidden;
+  }
+}
+
+// Without a sidebar, the editor card still keeps its distance from the window edge.
+.shell__main > .shell__center:first-child {
+  margin-left: $gap;
+}
+
+// ---- top bar ---------------------------------------------------------------------------------
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 10px 0 84px; // leave room for macOS traffic lights
+  background: var(--frame);
+
+  &__left,
+  &__right {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+  }
+  &__left {
+    flex: 1;
+    height: 100%;
+  }
+  &__right {
+    flex: none;
+  }
+  &__workspace {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    font-weight: 600;
+    font-size: 13px;
+    letter-spacing: -0.005em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    &::before {
+      @include icon($icon-folder, 15px);
+      color: var(--accent);
+    }
+  }
+
+  // Quiet, icon-led controls: the bar stays calm until you reach for it.
+  &__right .btn {
+    height: 28px;
+    padding: 0 10px;
+    border-color: transparent;
+    background: transparent;
+    box-shadow: none;
+    color: var(--fg-muted);
+    font-weight: 500;
+    &::before {
+      @include icon($icon-folder);
+    }
+    &:hover:not(:disabled) {
+      background: var(--bg-hover);
+      border-color: transparent;
+      color: var(--fg);
+    }
+    &[title^='Open Folder']::before {
+      -webkit-mask-image: url('data:image/svg+xml;utf8,#{$icon-folder}');
+      mask-image: url('data:image/svg+xml;utf8,#{$icon-folder}');
+    }
+    &:not([title])::before {
+      -webkit-mask-image: url('data:image/svg+xml;utf8,#{$icon-close}');
+      mask-image: url('data:image/svg+xml;utf8,#{$icon-close}');
+    }
+    &[title^='Toggle Sidebar']::before {
+      -webkit-mask-image: url('data:image/svg+xml;utf8,#{$icon-sidebar}');
+      mask-image: url('data:image/svg+xml;utf8,#{$icon-sidebar}');
+    }
+    &[title^='Toggle Panel']::before {
+      -webkit-mask-image: url('data:image/svg+xml;utf8,#{$icon-panel}');
+      mask-image: url('data:image/svg+xml;utf8,#{$icon-panel}');
+    }
+    &[title^='Toggle Side']::before {
+      -webkit-mask-image: url('data:image/svg+xml;utf8,#{$icon-side}');
+      mask-image: url('data:image/svg+xml;utf8,#{$icon-side}');
+    }
+    &[title^='Toggle light']::before {
+      -webkit-mask-image: url('data:image/svg+xml;utf8,#{$icon-sun}');
+      mask-image: url('data:image/svg+xml;utf8,#{$icon-sun}');
+    }
+    &.btn--toggle.is-on {
+      background: var(--accent-soft);
+      color: var(--fg);
+      &::before {
+        color: var(--accent);
+      }
+    }
+  }
+  // Layout toggles read as one segmented group; the theme switch sits apart.
+  &__right .btn--toggle:first-of-type {
+    margin-left: 8px;
+  }
+  &__right .btn[title^='Toggle light'] {
+    margin-left: 8px;
+  }
+}
+
+// Narrower windows: icon-only controls before the labels crowd the bar (the text stays as the
+// accessible name; titles give tooltips).
+@media (max-width: 1100px) {
+  .topbar__right .btn {
+    font-size: 0;
+    gap: 0;
+    padding: 0 8px;
+  }
+  .topbar__right .btn--toggle:first-of-type,
+  .topbar__right .btn[title^='Toggle light'] {
+    margin-left: 4px;
+  }
+}
+
+[data-theme='light'] .topbar__right .btn[title^='Toggle light']::before {
+  -webkit-mask-image: url('data:image/svg+xml;utf8,#{$icon-moon}');
+  mask-image: url('data:image/svg+xml;utf8,#{$icon-moon}');
+}
+
+// ---- status bar ------------------------------------------------------------------------------
+.statusbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 8px;
+  font-size: 11.5px;
+  background: var(--frame);
+  color: var(--fg-muted);
+  white-space: nowrap;
+  overflow: hidden;
+
+  &__left {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+    > span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  }
+}
+
+// ---- panels ----------------------------------------------------------------------------------
+.panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg);
+
+  &__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    height: 36px;
+    padding: 0 12px;
+    flex: none;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--fg-muted);
+  }
+  &__title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  &__body {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+  }
+}
+
+
+.resize-handle {
+  flex: none;
+  position: relative;
+  z-index: 2;
+  border-radius: 999px;
+  transition: background-color 120ms var(--ease);
+  &--x {
+    width: $gap;
+    cursor: col-resize;
+  }
+  &--y {
+    height: $gap;
+    cursor: row-resize;
+  }
+  // A short accent line in the middle of the gap while hovering or dragging.
+  &:hover,
+  &:active {
+    background: linear-gradient(var(--accent), var(--accent)) center / 2px 100% no-repeat;
+  }
+  &--y:hover,
+  &--y:active {
+    background: linear-gradient(var(--accent), var(--accent)) center / 100% 2px no-repeat;
+  }
+}
+
+.pending-feature {
+  padding: 14px;
+  color: var(--fg-muted);
+}
+
+// ---- welcome ---------------------------------------------------------------------------------
+.welcome {
+  max-width: 600px;
+  margin: 14vh auto 0;
+  padding: 0 28px 40px;
+
+  &__title {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin: 0 0 10px;
+    font-size: 34px;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    line-height: 1.1;
+    // Brand mark: a rounded tile with a code glyph, drawn in CSS.
+    &::before {
+      content: '';
+      width: 44px;
+      height: 44px;
+      flex: none;
+      border-radius: 12px;
+      background:
+        url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M8.5 7.5L4 12l4.5 4.5M15.5 7.5L20 12l-4.5 4.5'/></svg>")
+          center / 24px no-repeat,
+        linear-gradient(135deg, #7aa0ff, #4f6ff0 55%, #7b5cf0);
+      box-shadow: 0 8px 20px rgb(79 111 240 / 35%), inset 0 1px 0 rgb(255 255 255 / 25%);
+    }
+  }
+  > .btn--primary {
+    margin-top: 24px;
+    height: 36px;
+    padding: 0 18px;
+    font-size: 13.5px;
+    border-radius: 8px;
+    box-shadow: 0 6px 16px rgb(79 111 240 / 28%);
+    &::before {
+      @include icon($icon-folder, 16px);
+    }
+  }
+  &__recent {
+    margin-top: 40px;
+    h2 {
+      margin: 0 0 8px;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--fg-muted);
+      font-weight: 600;
+    }
+    > p {
+      margin: 0;
+      padding: 18px;
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius-lg);
+      text-align: center;
+    }
+    ul {
+      list-style: none;
+      padding: 4px;
+      margin: 0;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      background: var(--bg-elev);
+    }
+    li {
+      display: grid;
+      grid-template-columns: auto 1fr auto auto;
+      gap: 12px;
+      align-items: center;
+      min-height: 36px;
+      padding: 4px 6px 4px 12px;
+      border-radius: var(--radius);
+      transition: background-color 120ms var(--ease);
+      &:hover {
+        background: var(--bg-hover);
+      }
+      &:not(:hover) .icon-btn {
+        opacity: 0;
+      }
+      .icon-btn:focus-visible {
+        opacity: 1;
+      }
+    }
+    .link {
+      color: var(--fg);
+      font-weight: 600;
+      &:hover:not(:disabled) {
+        color: var(--accent);
+      }
+    }
+    .path {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      direction: rtl;
+      text-align: left;
+      font-size: 12px;
+    }
+    .path + .muted {
+      font-size: 12px;
+    }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "runs": 5,
+  "ready_ms": {
+    "median": 505,
+    "min": 489,
+    "max": 542,
+    "all": [
+      542,
+      495,
+      489,
+      512,
+      505
+    ]
+  },
+  "launch_to_exit_ms": {
+    "median": 537,
+    "min": 521,
+    "max": 558
+  }
+}

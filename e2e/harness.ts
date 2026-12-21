@@ -1,0 +1,177 @@
+/**
+ * Dev-only harness: the real DevLite frontend against an in-memory backend (Tauri IPC mock),
+ * for end-to-end checks in a browser. Not part of the app build (vite builds index.html only).
+ *   npm run dev, then open http://localhost:1420/e2e/
+ * State for assertions: window.__e2e (calls, writes, files).
+ */
+import { mockIPC, mockWindows } from '@tauri-apps/api/mocks';
+
+// The app runs with Tauri's `freezePrototype: true`; do the same here so code that breaks under a
+// frozen Object.prototype (e.g. assigning `obj.toString`) fails these tests too.
+Object.freeze(Object.prototype);
+
+const ROOT = '/work/demo';
+const files = new Map<string, string>([
+  [`${ROOT}/README.md`, '# Demo\n\nHello from the harness.\n'],
+  [`${ROOT}/package.json`, '{\n  "name": "demo",\n  "version": "1.0.0"\n}\n'],
+  [`${ROOT}/src/app.ts`, 'export function add(a: number, b: number): number {\n  return a + b;\n}\n'],
+  [`${ROOT}/src/util.py`, 'def greet(name):\n    return f"hi {name}"\n'],
+  [`${ROOT}/src/query.sql`, 'SELECT 1;\n'],
+  [`${ROOT}/src/Program.cs`, 'public class Program {\n  static void Main() { }\n}\n'],
+]);
+const mtimes = new Map<string, number>([...files.keys()].map((p) => [p, 1_700_000_000_000]));
+const kv = new Map<string, string>();
+const calls: string[] = [];
+const writes: { path: string; content: string }[] = [];
+const unknown = new Set<string>();
+let terminals = 0;
+
+function dirs(): Set<string> {
+  const out = new Set<string>([ROOT]);
+  for (const f of files.keys()) {
+    let d = f.slice(0, f.lastIndexOf('/'));
+    while (d.length >= ROOT.length) {
+      out.add(d);
+      d = d.slice(0, d.lastIndexOf('/'));
+    }
+  }
+  return out;
+}
+
+function fail(kind: string, message: string): never {
+  throw { kind, message };
+}
+
+function handle(cmd: string, a: Record<string, unknown>): unknown {
+  calls.push(cmd);
+  const path = typeof a.path === 'string' ? a.path : '';
+  switch (cmd) {
+    case 'app_info':
+      return { version: 'e2e', platform: 'macos', arch: 'aarch64' };
+    case 'mark_ready':
+    case 'close_workspace':
+    case 'cancel_search':
+    case 'remove_recent_project':
+      return null;
+    case 'kv_get':
+      return kv.get(String(a.key)) ?? null;
+    case 'kv_set':
+      kv.set(String(a.key), String(a.value));
+      return null;
+    case 'list_recent_projects':
+      return [];
+    case 'open_initial_folder':
+      return null;
+    case 'pick_workspace':
+      return { id: 1, root: ROOT, name: 'demo' };
+    case 'list_dir': {
+      if (!dirs().has(path)) fail('NotFound', path);
+      const names = new Map<string, 'file' | 'dir'>();
+      for (const d of dirs()) if (d !== path && d.slice(0, d.lastIndexOf('/')) === path) names.set(d.slice(path.length + 1), 'dir');
+      for (const f of files.keys()) if (f.slice(0, f.lastIndexOf('/')) === path) names.set(f.slice(path.length + 1), 'file');
+      return [...names]
+        .sort(([an, ak], [bn, bk]) => (ak === bk ? an.localeCompare(bn) : ak === 'dir' ? -1 : 1))
+        .map(([name, kind]) => ({ name, path: `${path}/${name}`, kind, isSymlink: false }));
+    }
+    case 'read_text_file': {
+      const content = files.get(path) ?? fail('NotFound', path);
+      return { path, content, mtimeMs: mtimes.get(path) ?? 0, size: content.length, readonly: false, lineEnding: 'lf', bom: false };
+    }
+    case 'write_text_file': {
+      const content = String(a.content);
+      files.set(path, content);
+      const m = (mtimes.get(path) ?? 0) + 1000;
+      mtimes.set(path, m);
+      writes.push({ path, content });
+      return { exists: true, isDir: false, mtimeMs: m, size: content.length };
+    }
+    case 'stat_path':
+      if (files.has(path)) return { exists: true, isDir: false, mtimeMs: mtimes.get(path) ?? 0, size: files.get(path)?.length ?? 0 };
+      if (dirs().has(path)) return { exists: true, isDir: true, mtimeMs: 0, size: 0 };
+      return { exists: false, isDir: false, mtimeMs: 0, size: 0 };
+    case 'quick_open': {
+      const q = String(a.query).toLowerCase();
+      return [...files.keys()]
+        .map((p) => ({ path: p, relPath: p.slice(ROOT.length + 1), score: 1, positions: [] }))
+        .filter((i) => i.relPath.toLowerCase().includes(q))
+        .slice(0, Number(a.limit) || 50);
+    }
+    case 'git_status':
+      return { kind: 'noRepo' };
+    case 'task_list':
+      return [];
+    case 'runtime_list':
+      return { runtimes: [], scannedMs: 0 };
+    case 'resources_snapshot': {
+      const proc = (pid: number, name: string, mb: number) => ({ pid, name, footprintBytes: mb * 1048576, cpuPercent: 0.5 });
+      const entry = (kind: string, id: number | null, label: string, detail: string, ps: ReturnType<typeof proc>[], idle = false) => ({
+        kind, id, label, detail, processes: ps, idle,
+        footprintBytes: ps.reduce((n, x) => n + x.footprintBytes, 0),
+        cpuPercent: ps.length ? ps.length * 0.5 : null,
+      });
+      const entries = [
+        entry('app', null, 'DevLite', 'devlite', [proc(100, 'devlite', 28)]),
+        entry('webView', null, 'WebKit WebContent', 'com.apple.WebKit.WebContent', [proc(101, 'com.apple.WebKit.WebContent', 44)]),
+        entry('languageServer', 7, 'typescript (demo)', 'node → tsserver', [proc(130, 'node', 60), proc(131, 'tsserver', 140)], true),
+        entry('database', 3, 'Database connection 3', 'in-process', []),
+      ];
+      return {
+        supported: true, webviewAttributed: true, entries, sampleMs: 4,
+        totalFootprintBytes: entries.reduce((n, e) => n + e.footprintBytes, 0), totalCpuPercent: 2,
+      };
+    }
+    case 'lsp_stop':
+      return null;
+    case 'terminal_create':
+      terminals += 1;
+      return terminals;
+    case 'terminal_write':
+    case 'terminal_resize':
+    case 'terminal_close':
+      return null;
+    case 'terminal_busy':
+      return false;
+    case 'lsp_resolve':
+      // No language server in the harness: the editor works without one.
+      return { serverId: null, root: null, available: false, reason: null, initializationOptions: null, configFile: '/e2e/language_servers.json' };
+    case 'search_text': {
+      // Plain substring search over the mock files; results and the end arrive on the channel.
+      const ch = a.onEvent as { onmessage?: (e: unknown) => void };
+      const q = String((a.options as { query: string }).query);
+      const items = [...files.entries()].flatMap(([path, text]) =>
+        text.split('\n').flatMap((line, i) => {
+          const c = line.indexOf(q);
+          return c < 0 ? [] : [{ path, relPath: path.slice(ROOT.length + 1), line: i + 1, column: c, length: q.length, preview: line, previewOffset: c }];
+        }),
+      );
+      setTimeout(() => {
+        ch.onmessage?.({ type: 'matches', items });
+        ch.onmessage?.({ type: 'done', filesSearched: files.size, matches: items.length, truncated: false, cancelled: false, error: null });
+      }, 10);
+      return null;
+    }
+    case 'markdown_render': {
+      // Enough Markdown for smoke tests: headings and paragraphs, escaped.
+      const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const html = String(a.text)
+        .split('\n')
+        .filter((l) => l.trim())
+        .map((l) => {
+          const h = /^(#{1,6})\s+(.*)$/.exec(l);
+          return h ? `<h${h[1]?.length}>${esc(h[2] ?? '')}</h${h[1]?.length}>` : `<p>${esc(l)}</p>`;
+        })
+        .join('');
+      return { html, renderMs: 1 };
+    }
+    default:
+      unknown.add(cmd);
+      return fail('Unsupported', `e2e mock: ${cmd} is not mocked`);
+  }
+}
+
+(globalThis as { isTauri?: boolean }).isTauri = true;
+mockWindows('main');
+mockIPC((cmd, payload) => handle(cmd, (payload ?? {}) as Record<string, unknown>), { shouldMockEvents: true });
+(window as unknown as { __e2e: unknown }).__e2e = { calls, writes, files, unknown };
+
+await import('../src/main');

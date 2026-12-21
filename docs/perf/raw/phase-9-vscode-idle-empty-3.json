@@ -1,0 +1,84 @@
+{
+  "settle_s": 60,
+  "cpu_window_s": 30,
+  "opened": "none",
+  "files": [],
+  "version": "1.151.1",
+  "processes": [
+    {
+      "pid": 77751,
+      "name": "Code",
+      "rss_mb": 128.1,
+      "footprint_mb": 80.0,
+      "cpu_pct": 0.0
+    },
+    {
+      "pid": 77752,
+      "name": "Code Helper",
+      "rss_mb": 52.4,
+      "footprint_mb": 41.0,
+      "cpu_pct": 0.0
+    },
+    {
+      "pid": 77753,
+      "name": "Code Helper",
+      "rss_mb": 40.5,
+      "footprint_mb": 7.7509765625,
+      "cpu_pct": 0.0
+    },
+    {
+      "pid": 77774,
+      "name": "Code Helper (Renderer)",
+      "rss_mb": 136.8,
+      "footprint_mb": 237.0,
+      "cpu_pct": 0.0
+    },
+    {
+      "pid": 78032,
+      "name": "Code Helper",
+      "rss_mb": 96.2,
+      "footprint_mb": 122.0,
+      "cpu_pct": 0.2
+    },
+    {
+      "pid": 78033,
+      "name": "Code Helper",
+      "rss_mb": 74.8,
+      "footprint_mb": 75.0,
+      "cpu_pct": 0.0
+    },
+    {
+      "pid": 78034,
+      "name": "Code Helper",
+      "rss_mb": 64.6,
+      "footprint_mb": 24.0,
+      "cpu_pct": 0.0
+    },
+    {
+      "pid": 78035,
+      "name": "Code Helper (Plugin)",
+      "rss_mb": 112.4,
+      "footprint_mb": 93.0,
+      "cpu_pct": 0.0
+    },
+    {
+      "pid": 78037,
+      "name": "copilot-runtime",
+      "rss_mb": 29.2,
+      "footprint_mb": 19.0,
+      "cpu_pct": 0.0
+    },
+    {
+      "pid": 78302,
+      "name": "Code Helper (Plugin)",
+      "rss_mb": 57.5,
+      "footprint_mb": 19.0,
+      "cpu_pct": 0.0
+    }
+  ],
+  "totals": {
+    "rss_mb": 792.5,
+    "footprint_mb": 717.8,
+    "cpu_pct": 0.2
+  }
+}

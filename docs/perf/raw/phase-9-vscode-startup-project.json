@@ -1,0 +1,32 @@
+{
+  "runs": 5,
+  "opened": "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/project",
+  "version": "1.151.1",
+  "ellapsed_ms": {
+    "median": 902,
+    "min": 816,
+    "max": 1779,
+    "all": [
+      1779,
+      902,
+      816,
+      829,
+      932
+    ]
+  },
+  "launch_to_timers_written_ms": {
+    "median": 18976,
+    "min": 18953,
+    "max": 20027,
+    "all": [
+      20027,
+      18958,
+      18953,
+      19628,
+      18976
+    ]
+  },
+  "notes": [
+    "NO_standard_start : Expected text editor count : 1, Actual : 0"
+  ]
+}

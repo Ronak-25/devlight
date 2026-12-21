@@ -1,0 +1,170 @@
+import { useCallback, useMemo, type CSSProperties, type KeyboardEvent, type MouseEvent } from 'react';
+import { VirtualList } from '../../components/VirtualList';
+import { openContextMenu, type MenuItem } from '../../components/ContextMenu';
+import { notify } from '../../stores/notify';
+import { parentPath, relativeTo } from '../../utils/path';
+import { openFile } from '../editor/editorApi';
+import { flattenTree, type TreeRow } from './flatten';
+import { collapseAll, collapseDir, expandDir, loadDir, selectPath, toggleDir, useExplorerStore } from './explorerStore';
+import { createEntry, renameEntry, trashEntry } from './fileActions';
+import { fileIconKey } from './fileIcon';
+
+const ROW_HEIGHT = 22;
+
+export function Explorer({ root }: { root: string }) {
+  const children = useExplorerStore((s) => s.children);
+  const expanded = useExplorerStore((s) => s.expanded);
+  const selected = useExplorerStore((s) => s.selected);
+
+  const rows = useMemo(() => flattenTree(root, children, expanded), [root, children, expanded]);
+  const selectedIndex = useMemo(() => rows.findIndex((r) => r.entry.path === selected), [rows, selected]);
+
+  const activate = useCallback((row: TreeRow) => {
+    selectPath(row.entry.path);
+    if (row.entry.kind === 'dir') toggleDir(row.entry.path);
+    else void openFile(row.entry.path);
+  }, []);
+
+  const menuFor = useCallback(
+    (row: TreeRow | null): MenuItem[] => {
+      const target = row ? (row.entry.kind === 'dir' ? row.entry.path : parentPath(row.entry.path)) : root;
+      const items: MenuItem[] = [
+        { label: 'New File…', run: () => void createEntry('file', target) },
+        { label: 'New Folder…', run: () => void createEntry('dir', target) },
+      ];
+      if (row) {
+        const path = row.entry.path;
+        items.push(
+          'separator',
+          { label: 'Rename…', run: () => void renameEntry(path) },
+          { label: 'Move to Trash', danger: true, run: () => void trashEntry(path) },
+          'separator',
+          { label: 'Copy Path', run: () => void copy(path) },
+          { label: 'Copy Relative Path', run: () => void copy(relativeTo(path, root)) },
+        );
+      }
+      return items;
+    },
+    [root],
+  );
+
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>): void => {
+    const row = rows[selectedIndex];
+    const move = (to: number): void => {
+      const r = rows[Math.max(0, Math.min(rows.length - 1, to))];
+      if (r) selectPath(r.entry.path);
+    };
+    switch (e.key) {
+      case 'ArrowDown':
+        move(selectedIndex + 1);
+        break;
+      case 'ArrowUp':
+        move(selectedIndex < 0 ? 0 : selectedIndex - 1);
+        break;
+      case 'ArrowRight':
+        if (row?.entry.kind === 'dir') {
+          if (!row.expanded) void expandDir(row.entry.path);
+          else move(selectedIndex + 1);
+        }
+        break;
+      case 'ArrowLeft':
+        if (row?.expanded) collapseDir(row.entry.path);
+        else if (row) {
+          const parent = parentPath(row.entry.path);
+          if (parent !== root) selectPath(parent);
+        }
+        break;
+      case 'Enter':
+        if (row) activate(row);
+        break;
+      case 'F2':
+        if (row) void renameEntry(row.entry.path);
+        break;
+      case 'Backspace':
+      case 'Delete':
+        if (row && (e.key === 'Delete' || e.metaKey)) void trashEntry(row.entry.path);
+        break;
+      default:
+        return;
+    }
+    e.preventDefault();
+  };
+
+  const onBackgroundMenu = (e: MouseEvent<HTMLDivElement>): void => {
+    e.preventDefault();
+    openContextMenu(e.clientX, e.clientY, menuFor(null));
+  };
+
+  return (
+    <div className="explorer">
+      <div className="explorer__toolbar">
+        <button type="button" className="icon-btn" title="New File" onClick={() => void createEntry('file', root)}>
+          +
+        </button>
+        <button type="button" className="icon-btn" title="New Folder" onClick={() => void createEntry('dir', root)}>
+          ⊞
+        </button>
+        <button
+          type="button"
+          className="icon-btn"
+          title="Refresh"
+          onClick={() => Object.keys(useExplorerStore.getState().children).forEach((d) => void loadDir(d))}
+        >
+          ↻
+        </button>
+        <button type="button" className="icon-btn" title="Collapse All" onClick={collapseAll}>
+          ⊟
+        </button>
+      </div>
+      <VirtualList
+        items={rows}
+        rowHeight={ROW_HEIGHT}
+        getKey={(r) => r.entry.path}
+        revealIndex={selectedIndex}
+        ariaLabel="Files"
+        role="tree"
+        className="explorer__list"
+        onKeyDown={onKeyDown}
+        onContextMenu={onBackgroundMenu}
+        renderRow={(row) => (
+          <div
+            className={`tree-row ${row.entry.path === selected ? 'is-selected' : ''}`}
+            style={{ paddingLeft: 6 + row.depth * 14, '--depth': row.depth } as CSSProperties}
+            role="treeitem"
+            aria-expanded={row.entry.kind === 'dir' ? row.expanded : undefined}
+            aria-selected={row.entry.path === selected}
+            title={row.entry.path}
+            onClick={() => activate(row)}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              selectPath(row.entry.path);
+              openContextMenu(e.clientX, e.clientY, menuFor(row));
+            }}
+          >
+            <span
+              className="tree-row__chevron"
+              data-open={row.entry.kind === 'dir' ? String(row.expanded) : undefined}
+              aria-hidden="true"
+            />
+            <span
+              className="tree-row__icon"
+              data-icon={fileIconKey(row.entry.name, row.entry.kind, row.expanded)}
+              aria-hidden="true"
+            />
+            <span className={`tree-row__name ${row.entry.isSymlink ? 'is-link' : ''}`}>{row.entry.name}</span>
+          </div>
+        )}
+      />
+    </div>
+  );
+}
+
+async function copy(text: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(text);
+    notify('Copied to clipboard');
+  } catch {
+    notify('Could not access the clipboard', 'error');
+  }
+}

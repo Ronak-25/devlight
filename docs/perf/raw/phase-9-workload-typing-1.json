@@ -1,0 +1,115 @@
+{
+  "scenario": "typing",
+  "opened": "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/typing",
+  "spec": {
+    "file": "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/typing/big.ts",
+    "plainFile": "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/typing/big.txt",
+    "scenario": "typing",
+    "holdSeconds": 15
+  },
+  "events": [
+    {
+      "event": "start",
+      "scenario": "typing"
+    },
+    {
+      "event": "result",
+      "kind": "typing",
+      "label": "plain",
+      "file": "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/typing/big.txt",
+      "lines": 5002,
+      "openMs": 10,
+      "highlighting": "none",
+      "chars": 300,
+      "intervalMs": 50,
+      "seconds": 20,
+      "latencyMs": {
+        "n": 300,
+        "median": 16,
+        "p95": 18,
+        "max": 21,
+        "min": 7
+      },
+      "cpuWhileTyping": {
+        "totalPercent": 41.4,
+        "entries": [
+          {
+            "kind": "app",
+            "label": "DevLite",
+            "mb": 29.2,
+            "cpu": 5.9
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit GPU",
+            "mb": 20.7,
+            "cpu": 9.8
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit WebContent",
+            "mb": 261.3,
+            "cpu": 25.5
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit Networking",
+            "mb": 6.7,
+            "cpu": 0.2
+          }
+        ]
+      }
+    },
+    {
+      "event": "result",
+      "kind": "typing",
+      "label": "highlighted",
+      "file": "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/typing/big.ts",
+      "lines": 5002,
+      "openMs": 58,
+      "highlighting": "on",
+      "chars": 300,
+      "intervalMs": 50,
+      "seconds": 20,
+      "latencyMs": {
+        "n": 300,
+        "median": 16,
+        "p95": 19,
+        "max": 21,
+        "min": 5
+      },
+      "cpuWhileTyping": {
+        "totalPercent": 47.5,
+        "entries": [
+          {
+            "kind": "app",
+            "label": "DevLite",
+            "mb": 29.7,
+            "cpu": 5.3
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit GPU",
+            "mb": 21.9,
+            "cpu": 12.2
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit WebContent",
+            "mb": 276.6,
+            "cpu": 29.8
+          },
+          {
+            "kind": "webView",
+            "label": "WebKit Networking",
+            "mb": 7,
+            "cpu": 0.2
+          }
+        ]
+      }
+    },
+    {
+      "event": "done"
+    }
+  ]
+}

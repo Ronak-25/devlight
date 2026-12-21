@@ -1,0 +1,572 @@
+//! Git through the `git` CLI (ARCHITECTURE.md §2: respects the user's config, hooks, credential
+//! helpers and SSH agent). Every call is argv-only (no shell), uses `--literal-pathspecs` so file
+//! names are never pathspec magic, `GIT_TERMINAL_PROMPT=0` so it can never wait for input, a
+//! timeout, and its own process group so a timeout also stops ssh / credential helpers.
+
+pub mod parse;
+
+use std::io::{Read, Write};
+use std::path::{Component, Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+use serde::Serialize;
+
+use crate::error::{AppError, AppResult};
+pub use parse::{Branch, BranchInfo, StatusEntry};
+
+pub const STATUS_TIMEOUT: Duration = Duration::from_secs(30);
+pub const LOCAL_TIMEOUT: Duration = Duration::from_secs(60);
+/// Push/pull/fetch: network, hooks.
+pub const REMOTE_TIMEOUT: Duration = Duration::from_secs(180);
+const MAX_OUTPUT: u64 = 64 * 1024 * 1024;
+/// Largest file version returned for the diff view.
+pub const MAX_DIFF_FILE_BYTES: usize = 5 * 1024 * 1024;
+/// Status entries beyond this are dropped (the UI says so).
+pub const MAX_STATUS_ENTRIES: usize = 10_000;
+
+pub struct Output {
+    pub code: Option<i32>,
+    pub stdout: Vec<u8>,
+    pub stderr: String,
+}
+
+/// The `git` program and the PATH it runs with.
+#[derive(Clone)]
+pub struct Git {
+    pub program: PathBuf,
+    pub path_env: String,
+}
+
+impl Git {
+    pub fn find(path_env: &str) -> AppResult<Self> {
+        let program = crate::shell_env::which("git", path_env)
+            .ok_or_else(|| AppError::NotFound("`git` on PATH".into()))?;
+        Ok(Self {
+            program,
+            path_env: path_env.to_string(),
+        })
+    }
+
+    pub fn run(
+        &self,
+        cwd: &Path,
+        args: &[&str],
+        stdin: Option<&[u8]>,
+        timeout: Duration,
+    ) -> AppResult<Output> {
+        let mut cmd = Command::new(&self.program);
+        cmd.arg("--literal-pathspecs")
+            .args(["-c", "core.quotepath=false", "-c", "color.ui=false"])
+            .args(args)
+            .current_dir(cwd)
+            .env("PATH", &self.path_env)
+            .env("GIT_TERMINAL_PROMPT", "0")
+            // No ssh passphrase / host-key prompts either: they would wait forever without a TTY.
+            .env("SSH_ASKPASS_REQUIRE", "never")
+            .env("GCM_INTERACTIVE", "never")
+            .env_remove("GIT_DIR")
+            .env_remove("GIT_WORK_TREE")
+            .stdin(if stdin.is_some() {
+                Stdio::piped()
+            } else {
+                Stdio::null()
+            })
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt;
+            cmd.process_group(0);
+        }
+        let mut child = cmd.spawn()?;
+        if let (Some(data), Some(mut w)) = (stdin, child.stdin.take()) {
+            let data = data.to_vec();
+            std::thread::spawn(move || {
+                let _ = w.write_all(&data);
+            });
+        }
+        let out = child.stdout.take().map(|s| {
+            std::thread::spawn(move || {
+                let mut buf = Vec::new();
+                let _ = s.take(MAX_OUTPUT).read_to_end(&mut buf);
+                buf
+            })
+        });
+        let err = child.stderr.take().map(|s| {
+            std::thread::spawn(move || {
+                let mut buf = Vec::new();
+                let _ = s.take(1024 * 1024).read_to_end(&mut buf);
+                String::from_utf8_lossy(&buf).into_owned()
+            })
+        });
+        let deadline = Instant::now() + timeout;
+        let status = loop {
+            if let Some(s) = child.try_wait()? {
+                break s;
+            }
+            if Instant::now() >= deadline {
+                kill_group(child.id());
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(AppError::Git(format!(
+                    "git {} did not finish within {} s and was stopped",
+                    args.first().unwrap_or(&""),
+                    timeout.as_secs()
+                )));
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        };
+        Ok(Output {
+            code: status.code(),
+            stdout: out.and_then(|h| h.join().ok()).unwrap_or_default(),
+            stderr: err.and_then(|h| h.join().ok()).unwrap_or_default(),
+        })
+    }
+
+    /// Runs and turns a non-zero exit into `AppError::Git` with git's message.
+    pub fn ok(
+        &self,
+        cwd: &Path,
+        args: &[&str],
+        stdin: Option<&[u8]>,
+        timeout: Duration,
+    ) -> AppResult<Output> {
+        let out = self.run(cwd, args, stdin, timeout)?;
+        if out.code == Some(0) {
+            Ok(out)
+        } else {
+            Err(AppError::Git(git_message(&out)))
+        }
+    }
+}
+
+fn kill_group(pid: u32) {
+    #[cfg(unix)]
+    if let Ok(pgid) = libc::pid_t::try_from(pid) {
+        if pgid > 1 {
+            // SAFETY: plain syscall on the process group created for this git command.
+            unsafe { libc::killpg(pgid, libc::SIGKILL) };
+        }
+    }
+}
+
+/// git's error text: stderr (or stdout when stderr is empty), trimmed to a readable size.
+pub fn git_message(out: &Output) -> String {
+    let mut msg = out.stderr.trim().to_string();
+    if msg.is_empty() {
+        msg = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    }
+    if msg.is_empty() {
+        msg = format!(
+            "git exited with code {}",
+            out.code.map_or("?".into(), |c| c.to_string())
+        );
+    }
+    if msg.len() > 4000 {
+        let mut cut = 4000;
+        while !msg.is_char_boundary(cut) {
+            cut -= 1;
+        }
+        msg.truncate(cut);
+        msg.push('…');
+    }
+    msg
+}
+
+/// Repository containing `dir`, or None when it is not in a work tree.
+pub fn repo_root(git: &Git, dir: &Path) -> AppResult<Option<PathBuf>> {
+    let out = git.run(dir, &["rev-parse", "--show-toplevel"], None, LOCAL_TIMEOUT)?;
+    if out.code != Some(0) {
+        return Ok(None);
+    }
+    let top = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if top.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(
+        dunce::canonicalize(&top).unwrap_or_else(|_| PathBuf::from(top)),
+    ))
+}
+
+/// A path relative to the repository root, as status reports it. Rejects anything that could
+/// leave the repository or the workspace.
+pub fn checked_rel(repo: &Path, workspace: &Path, rel: &str) -> AppResult<PathBuf> {
+    let p = Path::new(rel);
+    if rel.is_empty()
+        || rel.contains('\0')
+        || !p.components().all(|c| matches!(c, Component::Normal(_)))
+    {
+        return Err(AppError::InvalidPath(rel.to_string()));
+    }
+    let abs = repo.join(p);
+    if !abs.starts_with(workspace) {
+        return Err(AppError::PathOutsideWorkspace);
+    }
+    Ok(abs)
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Status {
+    pub repo_root: String,
+    pub branch: BranchInfo,
+    pub entries: Vec<StatusEntry>,
+    pub truncated: bool,
+    /// An operation in progress: "merge", "rebase", "cherry-pick", "revert".
+    pub operation: Option<&'static str>,
+    pub elapsed_ms: u64,
+}
+
+pub fn status(git: &Git, repo: &Path, workspace: &Path) -> AppResult<Status> {
+    let started = Instant::now();
+    // Limit to the workspace when it is a sub-folder of the repository.
+    let scope = workspace
+        .strip_prefix(repo)
+        .ok()
+        .filter(|r| !r.as_os_str().is_empty())
+        .map(|r| r.to_string_lossy().into_owned());
+    let mut args = vec![
+        "--no-optional-locks",
+        "status",
+        "--porcelain=v2",
+        "-z",
+        "--branch",
+        "--untracked-files=all",
+    ];
+    if let Some(s) = scope.as_deref() {
+        args.extend(["--", s]);
+    }
+    let out = git.ok(repo, &args, None, STATUS_TIMEOUT)?;
+    let (branch, mut entries) = parse::status_v2(&out.stdout);
+    let truncated = entries.len() > MAX_STATUS_ENTRIES;
+    entries.truncate(MAX_STATUS_ENTRIES);
+    let git_dir = git_dir(git, repo)?;
+    let operation = [
+        ("MERGE_HEAD", "merge"),
+        ("rebase-merge", "rebase"),
+        ("rebase-apply", "rebase"),
+        ("CHERRY_PICK_HEAD", "cherry-pick"),
+        ("REVERT_HEAD", "revert"),
+    ]
+    .into_iter()
+    .find(|(f, _)| git_dir.join(f).exists())
+    .map(|(_, op)| op);
+    Ok(Status {
+        repo_root: repo.to_string_lossy().into_owned(),
+        branch,
+        entries,
+        truncated,
+        operation,
+        elapsed_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+    })
+}
+
+pub fn git_dir(git: &Git, repo: &Path) -> AppResult<PathBuf> {
+    let out = git.ok(
+        repo,
+        &["rev-parse", "--absolute-git-dir"],
+        None,
+        LOCAL_TIMEOUT,
+    )?;
+    Ok(PathBuf::from(String::from_utf8_lossy(&out.stdout).trim()))
+}
+
+fn has_head(git: &Git, repo: &Path) -> AppResult<bool> {
+    Ok(git
+        .run(
+            repo,
+            &["rev-parse", "--verify", "--quiet", "HEAD"],
+            None,
+            LOCAL_TIMEOUT,
+        )?
+        .code
+        == Some(0))
+}
+
+pub fn stage(git: &Git, repo: &Path, rels: &[String]) -> AppResult<()> {
+    let mut args = vec!["add", "-A", "--"];
+    args.extend(rels.iter().map(String::as_str));
+    git.ok(repo, &args, None, LOCAL_TIMEOUT)?;
+    Ok(())
+}
+
+pub fn unstage(git: &Git, repo: &Path, rels: &[String]) -> AppResult<()> {
+    let mut args: Vec<&str> = if has_head(git, repo)? {
+        vec!["restore", "--staged", "--"]
+    } else {
+        vec!["rm", "--cached", "-r", "-q", "--"]
+    };
+    args.extend(rels.iter().map(String::as_str));
+    git.ok(repo, &args, None, LOCAL_TIMEOUT)?;
+    Ok(())
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommitResult {
+    pub oid: String,
+    pub summary: String,
+}
+
+pub fn commit(git: &Git, repo: &Path, message: &str, amend: bool) -> AppResult<CommitResult> {
+    if message.trim().is_empty() {
+        return Err(AppError::Git("Enter a commit message.".into()));
+    }
+    let mut args = vec!["commit", "--file=-", "--cleanup=strip"];
+    if amend {
+        args.push("--amend");
+    }
+    // Hooks run as with the CLI (pre-commit, commit-msg); this is an explicit user action.
+    git.ok(repo, &args, Some(message.as_bytes()), REMOTE_TIMEOUT)?;
+    let out = git.ok(
+        repo,
+        &["log", "-1", "--format=%h%x00%s"],
+        None,
+        LOCAL_TIMEOUT,
+    )?;
+    let text = String::from_utf8_lossy(&out.stdout).trim_end().to_string();
+    let (oid, summary) = text.split_once('\0').unwrap_or((&text, ""));
+    Ok(CommitResult {
+        oid: oid.into(),
+        summary: summary.into(),
+    })
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteResult {
+    /// git's progress/summary output (stderr), for the UI.
+    pub message: String,
+}
+
+fn remote_op(git: &Git, repo: &Path, args: &[&str]) -> AppResult<RemoteResult> {
+    let out = git.run(repo, args, None, REMOTE_TIMEOUT)?;
+    if out.code == Some(0) {
+        let mut message = format!(
+            "{}\n{}",
+            String::from_utf8_lossy(&out.stdout).trim(),
+            out.stderr.trim()
+        )
+        .trim()
+        .to_string();
+        if message.is_empty() {
+            message = "Done.".into();
+        }
+        return Ok(RemoteResult { message });
+    }
+    let msg = git_message(&out);
+    let lower = msg.to_lowercase();
+    let auth = [
+        "terminal prompts disabled",
+        "authentication failed",
+        "could not read username",
+        "permission denied",
+        "host key verification failed",
+        "passphrase",
+    ];
+    if auth.iter().any(|a| lower.contains(a)) {
+        return Err(AppError::Git(format!(
+            "{msg}\n\nGit needs credentials that DevLite cannot ask for. Run `git {}` once in the terminal to sign in (or set up a credential helper / SSH agent), then try again.",
+            args.first().unwrap_or(&"")
+        )));
+    }
+    Err(AppError::Git(msg))
+}
+
+pub fn push(git: &Git, repo: &Path, branch: &BranchInfo) -> AppResult<RemoteResult> {
+    if branch.upstream.is_some() {
+        return remote_op(git, repo, &["push"]);
+    }
+    let head = branch
+        .head
+        .as_deref()
+        .ok_or_else(|| AppError::Git("Not on a branch (detached HEAD).".into()))?;
+    let remotes = remotes(git, repo)?;
+    let remote = if remotes.iter().any(|r| r == "origin") {
+        "origin".to_string()
+    } else {
+        match remotes.as_slice() {
+            [only] => only.clone(),
+            [] => return Err(AppError::Git("This repository has no remote. Add one with `git remote add origin <url>`.".into())),
+            _ => return Err(AppError::Git("Several remotes and no upstream: run `git push -u <remote> <branch>` in the terminal.".into())),
+        }
+    };
+    remote_op(git, repo, &["push", "--set-upstream", &remote, head])
+}
+
+pub fn pull(git: &Git, repo: &Path) -> AppResult<RemoteResult> {
+    remote_op(git, repo, &["pull"])
+}
+
+pub fn fetch(git: &Git, repo: &Path) -> AppResult<RemoteResult> {
+    remote_op(git, repo, &["fetch", "--prune"])
+}
+
+pub fn remotes(git: &Git, repo: &Path) -> AppResult<Vec<String>> {
+    let out = git.ok(repo, &["remote"], None, LOCAL_TIMEOUT)?;
+    Ok(String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(str::to_string)
+        .filter(|s| !s.is_empty())
+        .collect())
+}
+
+pub fn branches(git: &Git, repo: &Path) -> AppResult<Vec<Branch>> {
+    let out = git.ok(
+        repo,
+        &[
+            "for-each-ref",
+            "--sort=-committerdate",
+            "--format=%(refname)%00%(objectname:short)%00%(upstream:short)%00%(HEAD)%00%(committerdate:unix)",
+            "refs/heads",
+            "refs/remotes",
+        ],
+        None,
+        LOCAL_TIMEOUT,
+    )?;
+    Ok(parse::branches(&String::from_utf8_lossy(&out.stdout)))
+}
+
+/// Branch names go through `git check-ref-format --branch`; a leading `-` is refused so a name
+/// can never be read as an option.
+fn check_branch_name(git: &Git, repo: &Path, name: &str) -> AppResult<()> {
+    if name.is_empty() || name.starts_with('-') || name.chars().any(char::is_control) {
+        return Err(AppError::Git(format!("Invalid branch name: {name}")));
+    }
+    let out = git.run(
+        repo,
+        &["check-ref-format", "--branch", name],
+        None,
+        LOCAL_TIMEOUT,
+    )?;
+    if out.code != Some(0) {
+        return Err(AppError::Git(format!("Invalid branch name: {name}")));
+    }
+    Ok(())
+}
+
+/// Switches to a local branch, or creates a tracking branch for a remote one (`origin/x` → `x`).
+pub fn checkout(git: &Git, repo: &Path, name: &str, remote: bool) -> AppResult<()> {
+    check_branch_name(git, repo, name)?;
+    if remote {
+        git.ok(
+            repo,
+            &["switch", "--track", &format!("refs/remotes/{name}")],
+            None,
+            LOCAL_TIMEOUT,
+        )?;
+    } else {
+        git.ok(repo, &["switch", name], None, LOCAL_TIMEOUT)?;
+    }
+    Ok(())
+}
+
+pub fn create_branch(git: &Git, repo: &Path, name: &str, start: Option<&str>) -> AppResult<()> {
+    check_branch_name(git, repo, name)?;
+    let mut args = vec!["switch", "-c", name];
+    if let Some(s) = start {
+        check_branch_name(git, repo, s)?;
+        args.push(s);
+    }
+    git.ok(repo, &args, None, LOCAL_TIMEOUT)?;
+    Ok(())
+}
+
+#[derive(Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum DiffSide {
+    /// File does not exist on this side.
+    Missing,
+    Text(String),
+    Binary,
+    TooLarge,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiffContents {
+    pub original: DiffSide,
+    pub modified: DiffSide,
+    pub original_label: String,
+    pub modified_label: String,
+}
+
+fn side_from_bytes(bytes: Vec<u8>) -> DiffSide {
+    if bytes.len() > MAX_DIFF_FILE_BYTES {
+        return DiffSide::TooLarge;
+    }
+    if bytes[..bytes.len().min(8000)].contains(&0) {
+        return DiffSide::Binary;
+    }
+    match String::from_utf8(bytes) {
+        Ok(s) => DiffSide::Text(s),
+        Err(_) => DiffSide::Binary,
+    }
+}
+
+fn object(git: &Git, repo: &Path, spec: &str) -> AppResult<DiffSide> {
+    // `cat-file -s` first so a huge blob is never read into memory.
+    let size = git.run(repo, &["cat-file", "-s", spec], None, LOCAL_TIMEOUT)?;
+    if size.code != Some(0) {
+        return Ok(DiffSide::Missing);
+    }
+    let n: usize = String::from_utf8_lossy(&size.stdout)
+        .trim()
+        .parse()
+        .unwrap_or(usize::MAX);
+    if n > MAX_DIFF_FILE_BYTES {
+        return Ok(DiffSide::TooLarge);
+    }
+    let out = git.ok(repo, &["cat-file", "blob", spec], None, LOCAL_TIMEOUT)?;
+    Ok(side_from_bytes(out.stdout))
+}
+
+fn worktree(abs: &Path) -> AppResult<DiffSide> {
+    match std::fs::metadata(abs) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(DiffSide::Missing),
+        Err(e) => Err(e.into()),
+        Ok(m) if m.len() > MAX_DIFF_FILE_BYTES as u64 => Ok(DiffSide::TooLarge),
+        Ok(_) => Ok(side_from_bytes(std::fs::read(abs)?)),
+    }
+}
+
+/// `staged`: HEAD ↔ index. Otherwise index ↔ working tree (for a conflict: ours ↔ working tree).
+pub fn diff_contents(
+    git: &Git,
+    repo: &Path,
+    abs: &Path,
+    rel: &str,
+    orig_rel: Option<&str>,
+    staged: bool,
+    conflicted: bool,
+) -> AppResult<DiffContents> {
+    let git_rel = rel.replace('\\', "/");
+    let git_orig = orig_rel.map_or_else(|| git_rel.clone(), |o| o.replace('\\', "/"));
+    if staged {
+        Ok(DiffContents {
+            original: object(git, repo, &format!("HEAD:{git_orig}"))?,
+            modified: object(git, repo, &format!(":0:{git_rel}"))?,
+            original_label: "HEAD".into(),
+            modified_label: "Staged".into(),
+        })
+    } else if conflicted {
+        Ok(DiffContents {
+            original: object(git, repo, &format!(":2:{git_rel}"))?,
+            modified: worktree(abs)?,
+            original_label: "Ours".into(),
+            modified_label: "Working tree (with conflict markers)".into(),
+        })
+    } else {
+        // Untracked files have no index entry: compare with nothing.
+        Ok(DiffContents {
+            original: object(git, repo, &format!(":0:{git_rel}"))?,
+            modified: worktree(abs)?,
+            original_label: "Index".into(),
+            modified_label: "Working tree".into(),
+        })
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests;

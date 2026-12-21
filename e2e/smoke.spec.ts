@@ -1,0 +1,156 @@
+import { expect, test, type Page } from '@playwright/test';
+
+interface E2eState {
+  calls: string[];
+  writes: { path: string; content: string }[];
+  unknown: Set<string>;
+}
+
+const state = (page: Page) =>
+  page.evaluate(() => {
+    const s = (window as unknown as { __e2e: E2eState }).__e2e;
+    return { calls: [...s.calls], writes: [...s.writes], unknown: [...s.unknown] };
+  });
+
+const errors: string[] = [];
+
+test.beforeEach(async ({ page }) => {
+  errors.length = 0;
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text());
+  });
+  await page.goto('./');
+});
+
+test.afterEach(async ({ page }) => {
+  // Every backend command the UI used is mocked, and nothing failed in the page.
+  expect((await state(page)).unknown).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+async function openFolder(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Open Folder…' }).click();
+  await expect(page.getByRole('treeitem', { name: 'src' })).toBeVisible();
+}
+
+async function openFromExplorer(page: Page, ...names: string[]): Promise<void> {
+  for (const name of names) {
+    // A folder row's accessible name includes its chevron ("▸src"), so match the name element.
+    const exact = new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`);
+    await page.locator('.tree-row', { has: page.locator('.tree-row__name', { hasText: exact }) }).click();
+  }
+  await expect(page.getByRole('tab', { name: names[names.length - 1], selected: true })).toBeVisible();
+}
+
+const editor = (page: Page) => page.locator('.cm-content').first();
+
+test('boots to the welcome screen and reports first paint', async ({ page }) => {
+  await expect(page.getByRole('heading', { name: 'DevLite' })).toBeVisible();
+  await expect.poll(async () => (await state(page)).calls).toContain('mark_ready');
+  // The editor (CodeMirror) is a lazy chunk: the welcome screen does not load it.
+  await expect(page.locator('.cm-editor')).toHaveCount(0);
+});
+
+test('opens a folder and shows a highlighted file', async ({ page }) => {
+  await openFolder(page);
+  await expect(page.getByRole('treeitem', { name: 'README.md' })).toBeVisible();
+  await openFromExplorer(page, 'src', 'app.ts');
+  await expect(editor(page)).toContainText('export function add(a: number, b: number): number');
+  // Highlighting applied: the keyword sits in a styled span.
+  await expect(editor(page).locator('span', { hasText: 'export' }).first()).toBeVisible();
+});
+
+test('edits and saves a file', async ({ page }) => {
+  await openFolder(page);
+  await openFromExplorer(page, 'src', 'app.ts');
+  await editor(page).click();
+  await page.keyboard.press('ControlOrMeta+End');
+  await page.keyboard.type('// edited in e2e');
+  await expect(page.locator('.tab.is-active.is-dirty')).toBeVisible();
+  await page.keyboard.press('ControlOrMeta+s');
+  await expect
+    .poll(async () => (await state(page)).writes.find((w) => w.path.endsWith('/src/app.ts'))?.content ?? '')
+    .toContain('// edited in e2e');
+  await expect(page.locator('.tab.is-active.is-dirty')).toHaveCount(0);
+});
+
+test('quick open finds and opens a file', async ({ page }) => {
+  await openFolder(page);
+  await page.keyboard.press('ControlOrMeta+p');
+  const box = page.getByRole('dialog', { name: 'Go to file' });
+  await box.getByPlaceholder('Go to file…').fill('util');
+  await expect(box.getByRole('option').first()).toContainText('util.py');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('tab', { name: 'util.py', selected: true })).toBeVisible();
+  await expect(editor(page)).toContainText('def greet(name):');
+});
+
+test('closing an edited tab asks first and can discard', async ({ page }) => {
+  await openFolder(page);
+  await openFromExplorer(page, 'README.md');
+  await editor(page).click();
+  await page.keyboard.type('unsaved ');
+  await page.getByRole('button', { name: 'Close README.md' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Do you want to save the changes you made to README.md?' });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: "Don't Save" }).click();
+  await expect(page.getByRole('tab', { name: 'README.md' })).toHaveCount(0);
+  expect((await state(page)).writes).toEqual([]);
+});
+
+test('split view shows the file in two panes', async ({ page }) => {
+  await openFolder(page);
+  await openFromExplorer(page, 'package.json');
+  await page.keyboard.press('ControlOrMeta+\\');
+  await expect(page.locator('.cm-editor')).toHaveCount(2);
+});
+
+test('markdown preview renders the open document', async ({ page }) => {
+  await openFolder(page);
+  await openFromExplorer(page, 'README.md');
+  await page.keyboard.press('ControlOrMeta+Shift+v');
+  await expect(page.locator('.md-preview h1')).toHaveText('Demo');
+  await expect.poll(async () => (await state(page)).calls).toContain('markdown_render');
+});
+
+test('resources panel lists usage and stops idle language servers', async ({ page }) => {
+  await openFolder(page);
+  await page.keyboard.press('ControlOrMeta+j');
+  await page.getByRole('tab', { name: 'Resources' }).click();
+  await expect(page.locator('.resources__table')).toContainText('typescript (demo)');
+  await expect(page.locator('.resources__table')).toContainText('DevLite');
+  await page.getByRole('button', { name: 'Stop idle language servers (1)' }).click();
+  await expect.poll(async () => (await state(page)).calls).toContain('lsp_stop');
+});
+
+test('opens a terminal (xterm loads under the frozen prototype)', async ({ page }) => {
+  await openFolder(page);
+  await page.keyboard.press('Control+`');
+  await expect(page.locator('.xterm')).toBeVisible();
+  await expect.poll(async () => (await state(page)).calls).toContain('terminal_create');
+});
+
+test('highlights C# (its grammar loads under the frozen prototype)', async ({ page }) => {
+  await openFolder(page);
+  await openFromExplorer(page, 'src', 'Program.cs');
+  await expect(editor(page)).toContainText('public class Program');
+  // The status bar names the language and does not report a failed grammar.
+  await expect(page.locator('.statusbar')).toContainText('C#');
+  await expect(page.locator('.statusbar')).not.toContainText('failed to load');
+  await expect(editor(page).locator('span', { hasText: /^class$/ }).first()).toBeVisible();
+});
+
+test('searches the workspace as you type', async ({ page }) => {
+  await openFolder(page);
+  await page.getByRole('tab', { name: 'Search' }).click();
+  const box = page.getByLabel('Search text');
+  await box.fill('return');
+  // No Enter: the search starts once typing pauses.
+  await expect(page.locator('.search-view__summary')).toHaveText('2 results in 2 files');
+  await expect(page.locator('.search-row--file')).toHaveCount(2);
+  await page.locator('.search-row--match').first().click();
+  await expect(editor(page)).toContainText('return');
+  await box.fill('zzz-not-there');
+  await expect(page.locator('.search-view__summary')).toHaveText('No results');
+});

@@ -1,0 +1,32 @@
+{
+  "runs": 5,
+  "opened": "none",
+  "version": "1.151.1",
+  "ellapsed_ms": {
+    "median": 1027,
+    "min": 889,
+    "max": 1544,
+    "all": [
+      1544,
+      1027,
+      1131,
+      998,
+      889
+    ]
+  },
+  "launch_to_timers_written_ms": {
+    "median": 19033,
+    "min": 18818,
+    "max": 21254,
+    "all": [
+      21254,
+      18999,
+      19518,
+      19033,
+      18818
+    ]
+  },
+  "notes": [
+    "NO_standard_start : Explorer viewlet not visible"
+  ]
+}

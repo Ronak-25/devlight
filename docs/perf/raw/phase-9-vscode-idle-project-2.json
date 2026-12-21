@@ -1,0 +1,84 @@
+{
+  "settle_s": 60,
+  "cpu_window_s": 30,
+  "opened": "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/project",
+  "files": [],
+  "version": "1.151.1",
+  "processes": [
+    {
+      "pid": 75315,
+      "name": "Code",
+      "rss_mb": 46.7,
+      "footprint_mb": 85.0,
+      "cpu_pct": 2.6
+    },
+    {
+      "pid": 75317,
+      "name": "Code Helper",
+      "rss_mb": 24.3,
+      "footprint_mb": 24.0,
+      "cpu_pct": 1.2
+    },
+    {
+      "pid": 75318,
+      "name": "Code Helper",
+      "rss_mb": 18.4,
+      "footprint_mb": 7.6416015625,
+      "cpu_pct": 0.0
+    },
+    {
+      "pid": 75324,
+      "name": "Code Helper (Renderer)",
+      "rss_mb": 64.7,
+      "footprint_mb": null,
+      "cpu_pct": null
+    },
+    {
+      "pid": 75583,
+      "name": "Code Helper",
+      "rss_mb": 88.2,
+      "footprint_mb": 126.0,
+      "cpu_pct": 0.3
+    },
+    {
+      "pid": 75584,
+      "name": "Code Helper",
+      "rss_mb": 48.4,
+      "footprint_mb": 77.0,
+      "cpu_pct": 0.0
+    },
+    {
+      "pid": 75585,
+      "name": "Code Helper",
+      "rss_mb": 36.7,
+      "footprint_mb": null,
+      "cpu_pct": null
+    },
+    {
+      "pid": 75587,
+      "name": "Code Helper (Plugin)",
+      "rss_mb": 73.2,
+      "footprint_mb": null,
+      "cpu_pct": null
+    },
+    {
+      "pid": 75590,
+      "name": "copilot-runtime",
+      "rss_mb": 5.0,
+      "footprint_mb": 18.0,
+      "cpu_pct": 0.0
+    },
+    {
+      "pid": 75868,
+      "name": "Code Helper (Plugin)",
+      "rss_mb": 31.1,
+      "footprint_mb": null,
+      "cpu_pct": null
+    }
+  ],
+  "totals": {
+    "rss_mb": 436.7,
+    "footprint_mb": 337.6,
+    "cpu_pct": 4.1
+  }
+}

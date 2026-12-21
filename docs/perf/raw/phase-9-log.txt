@@ -1,0 +1,81 @@
+run 3: VS Code wrote no startup timers within 120 s
+checkpoint folder-open: 86.8 MB outside, 90.4 MB inside
+checkpoint tabs-10: 155.7 MB outside, 161.5 MB inside
+checkpoint tabs-30: 201.7 MB outside, 201.4 MB inside
+checkpoint tabs-closed: 159.7 MB outside, 161.6 MB inside
+checkpoint tabs-closed-30s: 154.7 MB outside, 154.3 MB inside
+usage: measure.py [-h] {startup,idle,vscode,vscode-startup,workload} ...
+measure.py: error: unrecognized arguments: 
+checkpoint before-languages: 92.7 MB outside, 97.3 MB inside
+result languages 
+checkpoint after-languages: 212.5 MB outside, 216.5 MB inside
+usage: measure.py [-h] {startup,idle,vscode,vscode-startup,workload} ...
+measure.py: error: unrecognized arguments:  
+checkpoint md-open-no-preview: 145.8 MB outside, 149.6 MB inside
+result markdown-preview 
+checkpoint md-preview-open: 241.7 MB outside, 242.2 MB inside
+checkpoint md-preview-closed: 191.7 MB outside, 193.1 MB inside
+checkpoint repo-open: 89.8 MB outside, 93 MB inside
+result source-control 
+checkpoint source-control-open: 154.8 MB outside, 155.8 MB inside
+usage: measure.py [-h] {startup,idle,vscode,vscode-startup,workload} ...
+measure.py: error: unrecognized arguments: 
+checkpoint folder-open: 87.9 MB outside, 91.6 MB inside
+checkpoint tabs-10: 155.7 MB outside, 151.8 MB inside
+checkpoint tabs-30: 185.7 MB outside, 187.8 MB inside
+checkpoint tabs-closed: 164.7 MB outside, 171 MB inside
+checkpoint tabs-closed-30s: 167.7 MB outside, 168.3 MB inside
+usage: measure.py [-h] {startup,idle,vscode,vscode-startup,workload} ...
+measure.py: error: unrecognized arguments: 
+checkpoint before-languages: 93.8 MB outside, 97.1 MB inside
+result languages 
+checkpoint after-languages: 273.7 MB outside, 316.6 MB inside
+usage: measure.py [-h] {startup,idle,vscode,vscode-startup,workload} ...
+measure.py: error: unrecognized arguments:  
+checkpoint md-open-no-preview: 146.8 MB outside, 150.4 MB inside
+result markdown-preview 
+checkpoint md-preview-open: 244.7 MB outside, 247.6 MB inside
+checkpoint md-preview-closed: 186.7 MB outside, 195.7 MB inside
+checkpoint repo-open: 90.7 MB outside, 93.3 MB inside
+result source-control 
+checkpoint source-control-open: 158.7 MB outside, 175.1 MB inside
+usage: measure.py [-h] {startup,idle,vscode,vscode-startup,workload} ...
+measure.py: error: unrecognized arguments: 
+checkpoint folder-open: 87.7 MB outside, 90.8 MB inside
+checkpoint tabs-10: 157.6 MB outside, 162.7 MB inside
+checkpoint tabs-30: 221.6 MB outside, 218.9 MB inside
+checkpoint tabs-closed: 160.6 MB outside, 163.7 MB inside
+checkpoint tabs-closed-30s: 160.6 MB outside, 161.5 MB inside
+usage: measure.py [-h] {startup,idle,vscode,vscode-startup,workload} ...
+measure.py: error: unrecognized arguments: 
+checkpoint before-languages: 92.9 MB outside, 96.8 MB inside
+result languages 
+checkpoint after-languages: 319.7 MB outside, 294 MB inside
+usage: measure.py [-h] {startup,idle,vscode,vscode-startup,workload} ...
+measure.py: error: unrecognized arguments:  
+checkpoint md-open-no-preview: 147.0 MB outside, 151.9 MB inside
+result markdown-preview 
+checkpoint md-preview-open: 248.6 MB outside, 254.8 MB inside
+checkpoint md-preview-closed: 196.6 MB outside, 198.8 MB inside
+checkpoint repo-open: 88.8 MB outside, 91.8 MB inside
+result source-control 
+checkpoint source-control-open: 154.8 MB outside, 155.6 MB inside
+usage: measure.py [-h] {startup,idle,vscode,vscode-startup,workload} ...
+measure.py: error: unrecognized arguments: 
+usage: measure.py [-h] {startup,idle,vscode,vscode-startup,workload} ...
+measure.py: error: unrecognized arguments: 
+usage: measure.py [-h] {startup,idle,vscode,vscode-startup,workload} ...
+measure.py: error: unrecognized arguments: 
+usage: measure.py [-h] {startup,idle,vscode,vscode-startup,workload} ...
+measure.py: error: unrecognized arguments: 
+result typing plain
+result typing highlighted
+checkpoint no-terminal: 87.6 MB outside, 91.2 MB inside
+checkpoint terminal-1: 112.5 MB outside, 114.8 MB inside
+checkpoint terminal-5: 139.3 MB outside, 139 MB inside
+result terminal-throughput 
+checkpoint after-large-output: 230.2 MB outside, 232 MB inside
+checkpoint terminal-1-after-closing-others: 210.5 MB outside, 210.6 MB inside
+checkpoint no-database: 113.7 MB outside, 112.2 MB inside
+result database-grid 
+checkpoint grid-open: 185.7 MB outside, 204.4 MB inside

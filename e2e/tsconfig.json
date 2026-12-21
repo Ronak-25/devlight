@@ -1,0 +1,15 @@
+{
+  // Type-checks the Playwright tests (the harness itself is checked with the app sources).
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "types": ["node"]
+  },
+  "include": ["*.spec.ts", "playwright.config.ts"]
+}

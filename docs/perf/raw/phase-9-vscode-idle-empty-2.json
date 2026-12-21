@@ -1,0 +1,63 @@
+{
+  "settle_s": 60,
+  "cpu_window_s": 30,
+  "opened": "none",
+  "files": [],
+  "version": "1.151.1",
+  "processes": [
+    {
+      "pid": 73902,
+      "name": "Code",
+      "rss_mb": 83.0,
+      "footprint_mb": 86.0,
+      "cpu_pct": 0.1
+    },
+    {
+      "pid": 73904,
+      "name": "Code Helper",
+      "rss_mb": 41.4,
+      "footprint_mb": 24.0,
+      "cpu_pct": 0.0
+    },
+    {
+      "pid": 73905,
+      "name": "Code Helper",
+      "rss_mb": 33.0,
+      "footprint_mb": 7.6728515625,
+      "cpu_pct": 0.0
+    },
+    {
+      "pid": 74169,
+      "name": "Code Helper",
+      "rss_mb": 60.8,
+      "footprint_mb": 127.0,
+      "cpu_pct": 0.2
+    },
+    {
+      "pid": 74170,
+      "name": "Code Helper",
+      "rss_mb": 53.6,
+      "footprint_mb": 81.0,
+      "cpu_pct": 0.0
+    },
+    {
+      "pid": 74173,
+      "name": "copilot-runtime",
+      "rss_mb": 5.2,
+      "footprint_mb": 19.0,
+      "cpu_pct": 0.0
+    },
+    {
+      "pid": 74444,
+      "name": "Code Helper",
+      "rss_mb": 57.2,
+      "footprint_mb": 27.0,
+      "cpu_pct": 0.0
+    }
+  ],
+  "totals": {
+    "rss_mb": 334.2,
+    "footprint_mb": 371.7,
+    "cpu_pct": 0.3
+  }
+}

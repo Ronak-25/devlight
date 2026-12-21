@@ -1,0 +1,691 @@
+import { Annotation, countColumn, EditorState, Text, Transaction, type TransactionSpec } from '@codemirror/state';
+import { EditorView } from '@codemirror/view';
+import { fsService } from '../../services/fs';
+import { toIpcError } from '../../services/ipc';
+import { askChoice } from '../../stores/dialog';
+import { notify, notifyError } from '../../stores/notify';
+import { baseName, isWithin } from '../../utils/path';
+import { useSettingsStore } from '../settings/settingsStore';
+import { detectIndent } from './indent';
+import { indentFolding } from './indentFold';
+import { detectLanguageId } from '../languages/detect';
+import { loadLanguage } from '../languages/loader';
+import { languageById, PLAINTEXT_ID } from '../languages/registry';
+import type { Extension } from '@codemirror/state';
+import { docs, emitDocChange, emitDocEvent, pendingFocus, pendingReveal, shown, views, type DocRecord } from './registry';
+
+/** Marks transactions that mirror an edit from another pane (or a reload), so they aren't re-propagated. */
+export const syncAnnotation = Annotation.define<boolean>();
+import { buildExtensions, languageCompartment, LARGE_FILE_BYTES, lspCompartment, wrapCompartment } from './setup';
+import { EMPTY_PANE, patchMeta, useEditorStore, type CursorInfo, type PaneState } from './editorStore';
+
+export interface OpenOptions {
+  pane?: number;
+  /** 1-based line to reveal. */
+  line?: number;
+  /** 0-based UTF-16 column. */
+  column?: number;
+  /** Selection length from `column`. */
+  length?: number;
+  /** Move keyboard focus into the editor (default true). */
+  focus?: boolean;
+}
+
+const loading = new Map<string, Promise<DocRecord | null>>();
+const dirtyTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const autoSaveTimers = new Map<string, ReturnType<typeof setTimeout>>();
+let cursorTimer: ReturnType<typeof setTimeout> | undefined;
+
+// ---------------------------------------------------------------------------------------------
+// Opening
+
+export async function openFile(path: string, opts: OpenOptions = {}): Promise<void> {
+  const rec = docs.get(path) ?? (await loadDoc(path));
+  if (!rec) return;
+  const st = useEditorStore.getState();
+  const pane = Math.min(opts.pane ?? st.focused, st.panes.length - 1);
+  ensurePaneState(rec, pane);
+  if (opts.focus !== false) pendingFocus.add(pane);
+  useEditorStore.setState((s) => ({
+    panes: s.panes.map((p, i) => (i === pane ? withTab(p, path) : p)),
+    focused: pane,
+  }));
+  if (opts.line !== undefined) reveal(pane, path, opts.line, opts.column ?? 0, opts.length ?? 0);
+  else if (opts.focus !== false && shown.get(pane) === path) {
+    // Already displayed: no re-render will happen, so focus now.
+    pendingFocus.delete(pane);
+    views.get(pane)?.focus();
+  }
+}
+
+function withTab(p: PaneState, path: string): PaneState {
+  if (p.tabs.includes(path)) return { ...p, active: path };
+  const at = p.active ? p.tabs.indexOf(p.active) + 1 : p.tabs.length;
+  return { tabs: [...p.tabs.slice(0, at), path, ...p.tabs.slice(at)], active: path };
+}
+
+function ensurePaneState(rec: DocRecord, pane: number): void {
+  if (!rec.states.has(pane)) {
+    rec.states.set(pane, EditorState.create({ doc: rec.latest.doc, selection: rec.latest.selection, extensions: rec.extensions }));
+  }
+}
+
+function firstLineOf(text: string): string {
+  const nl = text.indexOf('\n');
+  return (nl === -1 ? text : text.slice(0, nl)).slice(0, 200);
+}
+
+function loadDoc(path: string): Promise<DocRecord | null> {
+  const pending = loading.get(path);
+  if (pending) return pending;
+  // Start fetching the likely grammar while the file is read.
+  const guess = detectLanguageId(path);
+  if (guess !== PLAINTEXT_ID) void loadLanguage(guess).catch(() => undefined);
+
+  const task = (async (): Promise<DocRecord | null> => {
+    try {
+      const file = await fsService.read(path);
+      const languageId = detectLanguageId(path, firstLineOf(file.content));
+      const config = {
+        languageId,
+        readonly: file.readonly,
+        large: file.size > LARGE_FILE_BYTES,
+        indent: detectIndent(file.content),
+        wordWrap: useSettingsStore.getState().wordWrap,
+      };
+      const languageExt: Extension = indentFolding;
+      const extensions = buildExtensions(config, languageExt);
+      const state = EditorState.create({ doc: file.content, extensions });
+      const rec: DocRecord = {
+        path,
+        saved: state.doc,
+        latest: state,
+        states: new Map(),
+        scroll: new Map(),
+        config,
+        languageExt,
+        lspExt: [],
+        extensions,
+        mtimeMs: file.mtimeMs,
+        lineEnding: file.lineEnding,
+        bom: file.bom,
+        saving: false,
+      };
+      docs.set(path, rec);
+      const hasGrammar = languageId !== PLAINTEXT_ID;
+      useEditorStore.setState((s) => ({
+        meta: {
+          ...s.meta,
+          [path]: {
+            path,
+            name: baseName(path),
+            dirty: false,
+            readonly: config.readonly,
+            large: config.large,
+            lineEnding: file.lineEnding,
+            bom: file.bom,
+            indent: config.indent,
+            conflict: 'none',
+            languageId,
+            languageName: languageById(languageId)?.name ?? 'Plain Text',
+            highlighting: !hasGrammar ? 'none' : config.large ? 'off' : 'loading',
+          },
+        },
+      }));
+      if (config.readonly) notify(`${baseName(path)} opened read-only`);
+      // Large files start without a grammar (parsing cost); the status bar offers to enable it.
+      if (hasGrammar && !config.large) void applyLanguage(path, languageId);
+      emitDocEvent({ type: 'opened', path });
+      return rec;
+    } catch (e) {
+      notifyError(`Could not open ${baseName(path)}`, e);
+      return null;
+    } finally {
+      loading.delete(path);
+    }
+  })();
+  loading.set(path, task);
+  return task;
+}
+
+/** Applies a document's extension change to every pane state (live view or stored state). */
+function reconfigureDoc(rec: DocRecord, spec: TransactionSpec): void {
+  for (const [pane, st] of rec.states) {
+    const view = views.get(pane);
+    if (view && shown.get(pane) === rec.path) view.dispatch(spec);
+    else rec.states.set(pane, st.update(spec).state);
+  }
+  // A document still loading into its first pane has no pane states yet.
+  if (rec.states.size === 0) rec.latest = rec.latest.update(spec).state;
+}
+
+/** Loads the grammar for `languageId` and swaps it into the document's language compartment. */
+async function applyLanguage(path: string, languageId: string): Promise<void> {
+  const desc = languageById(languageId);
+  if (!desc?.load) {
+    setLanguageExt(path, indentFolding);
+    patchMeta(path, { highlighting: 'none' });
+    return;
+  }
+  patchMeta(path, { highlighting: 'loading' });
+  let support;
+  try {
+    support = await loadLanguage(languageId);
+  } catch (e) {
+    patchMeta(path, { highlighting: 'failed' });
+    notifyError(`Could not load ${desc.name} support`, e);
+    return;
+  }
+  const rec = docs.get(path);
+  // The document was closed, or its language changed again, while the grammar loaded.
+  if (!rec || rec.config.languageId !== languageId || !support) return;
+  setLanguageExt(path, desc.syntaxFolding ? support : [support, indentFolding]);
+  patchMeta(path, { highlighting: 'on' });
+}
+
+function setLanguageExt(path: string, ext: Extension): void {
+  const rec = docs.get(path);
+  if (!rec) return;
+  rec.languageExt = ext;
+  rec.extensions = buildExtensions(rec.config, ext, rec.lspExt);
+  reconfigureDoc(rec, { effects: languageCompartment.reconfigure(ext) });
+}
+
+/** "Change Language Mode": also enables highlighting on large files. */
+export async function setDocLanguage(path: string, languageId: string): Promise<void> {
+  const rec = docs.get(path);
+  const desc = languageById(languageId);
+  if (!rec || !desc) return;
+  rec.config = { ...rec.config, languageId };
+  patchMeta(path, { languageId, languageName: desc.name });
+  emitDocEvent({ type: 'language', path });
+  await applyLanguage(path, languageId);
+}
+
+/** Turns on syntax highlighting for a large file (off by default above 2 MB). */
+export function enableHighlighting(path: string): void {
+  const rec = docs.get(path);
+  if (rec) void applyLanguage(path, rec.config.languageId);
+}
+
+function reveal(pane: number, path: string, line: number, column: number, length: number): void {
+  const st = docs.get(path)?.states.get(pane);
+  if (!st) return;
+  const ln = st.doc.line(Math.max(1, Math.min(line, st.doc.lines)));
+  const anchor = ln.from + Math.min(column, ln.length);
+  const head = Math.min(anchor + length, ln.to);
+  const view = views.get(pane);
+  if (view && shown.get(pane) === path) {
+    view.dispatch({ selection: { anchor, head }, effects: EditorView.scrollIntoView(anchor, { y: 'center' }) });
+    view.focus();
+  } else {
+    pendingReveal.set(pane, { path, anchor, head });
+  }
+}
+
+export function activateTab(pane: number, path: string): void {
+  useEditorStore.setState((s) => ({
+    panes: s.panes.map((p, i) => (i === pane ? { ...p, active: path } : p)),
+    focused: pane,
+  }));
+}
+
+export function focusPane(pane: number): void {
+  if (useEditorStore.getState().focused !== pane && pane < useEditorStore.getState().panes.length) {
+    useEditorStore.setState({ focused: pane });
+  }
+}
+
+/** Focus the pane's editor (keyboard shortcut ⌘1/⌘2). */
+export function focusPaneEditor(pane: number): void {
+  if (pane >= useEditorStore.getState().panes.length) return;
+  focusPane(pane);
+  views.get(pane)?.focus();
+}
+
+export function cycleTab(delta: number): void {
+  const s = useEditorStore.getState();
+  const p = s.panes[s.focused];
+  if (!p || p.tabs.length < 2 || !p.active) return;
+  const i = p.tabs.indexOf(p.active);
+  const next = p.tabs[(i + delta + p.tabs.length) % p.tabs.length];
+  if (next) {
+    pendingFocus.add(s.focused);
+    activateTab(s.focused, next);
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Edits (called by EditorPane for every transaction batch)
+
+export function onViewTransactions(pane: number, view: EditorView, trs: readonly Transaction[]): void {
+  const path = shown.get(pane);
+  if (!path) return;
+  const rec = docs.get(path);
+  if (!rec) return;
+  rec.states.set(pane, view.state);
+  rec.latest = view.state;
+
+  const local = trs.filter((tr) => tr.docChanged && !tr.annotation(syncAnnotation));
+  if (local.length > 0) {
+    // Mirror the edit into every other pane showing (or holding) the same document.
+    for (const [other, otherState] of rec.states) {
+      if (other === pane) continue;
+      const specs: TransactionSpec[] = local.map((tr) => ({
+        changes: tr.changes,
+        annotations: [syncAnnotation.of(true), Transaction.addToHistory.of(false)],
+      }));
+      const otherView = views.get(other);
+      if (otherView && shown.get(other) === path) {
+        for (const spec of specs) otherView.dispatch(spec);
+      } else {
+        let s = otherState;
+        for (const spec of specs) s = s.update(spec).state;
+        rec.states.set(other, s);
+      }
+    }
+    rec.latest = view.state;
+    for (const tr of local) emitDocEvent({ type: 'edited', path, changes: tr.changes, before: tr.startState.doc });
+    scheduleDirtyCheck(path);
+    scheduleAutoSave(path);
+  }
+  // Includes reloads from disk and edits mirrored from the other pane.
+  if (trs.some((tr) => tr.docChanged)) emitDocChange(path);
+  if (pane === useEditorStore.getState().focused && trs.some((tr) => tr.docChanged || tr.selection)) scheduleCursor();
+}
+
+export function cursorInfo(state: EditorState): CursorInfo {
+  const main = state.selection.main;
+  const line = state.doc.lineAt(main.head);
+  return {
+    line: line.number,
+    col: countColumn(line.text.slice(0, main.head - line.from), state.tabSize) + 1,
+    selections: state.selection.ranges.length,
+    selectedChars: state.selection.ranges.reduce((n, r) => n + (r.to - r.from), 0),
+  };
+}
+
+/** Status-bar cursor updates are throttled: typing never re-renders React on every keystroke. */
+export function scheduleCursor(): void {
+  if (cursorTimer !== undefined) return;
+  cursorTimer = setTimeout(() => {
+    cursorTimer = undefined;
+    const s = useEditorStore.getState();
+    const path = s.panes[s.focused]?.active;
+    const view = views.get(s.focused);
+    const cursor = path && view && shown.get(s.focused) === path ? cursorInfo(view.state) : null;
+    const prev = s.cursor;
+    if (
+      prev?.line !== cursor?.line ||
+      prev?.col !== cursor?.col ||
+      prev?.selections !== cursor?.selections ||
+      prev?.selectedChars !== cursor?.selectedChars
+    ) {
+      useEditorStore.setState({ cursor });
+    }
+  }, 50);
+}
+
+function isDirty(path: string): boolean {
+  const rec = docs.get(path);
+  return rec ? !rec.latest.doc.eq(rec.saved) : false;
+}
+
+function scheduleDirtyCheck(path: string): void {
+  if (dirtyTimers.has(path)) return;
+  dirtyTimers.set(
+    path,
+    setTimeout(() => {
+      dirtyTimers.delete(path);
+      patchMeta(path, { dirty: isDirty(path) });
+    }, 100),
+  );
+}
+
+function scheduleAutoSave(path: string): void {
+  const { autoSave, autoSaveDelayMs } = useSettingsStore.getState();
+  if (autoSave !== 'afterDelay') return;
+  clearTimeout(autoSaveTimers.get(path));
+  autoSaveTimers.set(
+    path,
+    setTimeout(() => {
+      autoSaveTimers.delete(path);
+      const m = useEditorStore.getState().meta[path];
+      if (m && !m.readonly && m.conflict === 'none' && isDirty(path)) void saveDoc(path);
+    }, autoSaveDelayMs),
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Saving / reloading
+
+export async function saveDoc(path: string, opts: { force?: boolean } = {}): Promise<boolean> {
+  const rec = docs.get(path);
+  const meta = useEditorStore.getState().meta[path];
+  if (!rec || !meta) return false;
+  if (meta.readonly) {
+    notify(`${meta.name} is read-only`, 'error');
+    return false;
+  }
+  if (meta.conflict === 'changed' && !opts.force) {
+    notify(`${meta.name} changed on disk. Reload it or overwrite it.`, 'error');
+    return false;
+  }
+  if (rec.saving) return false;
+  rec.saving = true;
+  const doc = rec.latest.doc;
+  try {
+    const stat = await fsService.write({
+      path,
+      content: doc.toString(),
+      lineEnding: rec.lineEnding,
+      bom: rec.bom,
+      expectedMtimeMs: opts.force || meta.conflict === 'deleted' ? null : rec.mtimeMs,
+    });
+    rec.mtimeMs = stat.mtimeMs;
+    rec.saved = doc;
+    patchMeta(path, { conflict: 'none', dirty: !rec.latest.doc.eq(doc) });
+    emitDocEvent({ type: 'saved', path });
+    return true;
+  } catch (e) {
+    const err = toIpcError(e);
+    if (err.kind === 'Conflict') {
+      patchMeta(path, { conflict: 'changed' });
+      notify(`${meta.name} changed on disk. Reload it or overwrite it.`, 'error');
+    } else {
+      notifyError(`Could not save ${meta.name}`, err);
+    }
+    return false;
+  } finally {
+    rec.saving = false;
+  }
+}
+
+export async function saveActive(): Promise<void> {
+  const s = useEditorStore.getState();
+  const path = s.panes[s.focused]?.active;
+  if (path) await saveDoc(path);
+}
+
+export async function saveAll(): Promise<boolean> {
+  let ok = true;
+  for (const path of [...docs.keys()]) {
+    if (isDirty(path)) ok = (await saveDoc(path)) && ok;
+  }
+  return ok;
+}
+
+/** Replaces the document with the file on disk in every pane, keeping cursors in range. */
+export async function reloadDoc(path: string): Promise<void> {
+  const rec = docs.get(path);
+  if (!rec) return;
+  try {
+    const file = await fsService.read(path);
+    const text = Text.of(file.content.split(/\r\n|\r|\n/));
+    const spec = (s: EditorState): TransactionSpec => ({
+      changes: { from: 0, to: s.doc.length, insert: text },
+      selection: { anchor: Math.min(s.selection.main.head, text.length) },
+      annotations: [syncAnnotation.of(true), Transaction.addToHistory.of(false)],
+    });
+    for (const [pane, st] of rec.states) {
+      const view = views.get(pane);
+      if (view && shown.get(pane) === path) view.dispatch(spec(view.state));
+      else rec.states.set(pane, st.update(spec(st)).state);
+    }
+    const any = rec.states.values().next().value;
+    if (any) rec.latest = any;
+    rec.saved = rec.latest.doc;
+    emitDocEvent({ type: 'replaced', path });
+    rec.mtimeMs = file.mtimeMs;
+    rec.lineEnding = file.lineEnding;
+    rec.bom = file.bom;
+    patchMeta(path, { dirty: false, conflict: 'none', lineEnding: file.lineEnding, bom: file.bom });
+  } catch (e) {
+    notifyError(`Could not reload ${baseName(path)}`, e);
+  }
+}
+
+/** Reacts to watcher events for open documents: reload clean files, flag conflicts for dirty ones. */
+export function handleFsChanged(paths: readonly string[]): void {
+  for (const [path, rec] of docs) {
+    if (rec.saving || !paths.some((p) => isWithin(path, p))) continue;
+    void checkDisk(path);
+  }
+}
+
+async function checkDisk(path: string): Promise<void> {
+  const rec = docs.get(path);
+  if (!rec) return;
+  let stat;
+  try {
+    stat = await fsService.stat(path);
+  } catch {
+    return;
+  }
+  const meta = useEditorStore.getState().meta[path];
+  if (!meta || rec.saving) return;
+  if (!stat.exists) {
+    patchMeta(path, { conflict: 'deleted' });
+  } else if (stat.mtimeMs === rec.mtimeMs) {
+    if (meta.conflict === 'deleted') patchMeta(path, { conflict: 'none' });
+  } else if (isDirty(path)) {
+    patchMeta(path, { conflict: 'changed' });
+  } else {
+    await reloadDoc(path);
+  }
+}
+
+/** Keeps open tabs pointing at the right file after a rename in the explorer. */
+export function renameOpenDocuments(oldPath: string, newPath: string): void {
+  const moved = new Map<string, string>();
+  for (const path of [...docs.keys()]) {
+    if (!isWithin(path, oldPath)) continue;
+    const next = newPath + path.slice(oldPath.length);
+    const rec = docs.get(path);
+    if (!rec) continue;
+    docs.delete(path);
+    rec.path = next;
+    docs.set(next, rec);
+    moved.set(path, next);
+  }
+  if (moved.size === 0) return;
+  for (const [pane, p] of shown) if (p && moved.has(p)) shown.set(pane, moved.get(p) ?? p);
+  const map = (p: string): string => moved.get(p) ?? p;
+  useEditorStore.setState((s) => {
+    const meta = { ...s.meta };
+    for (const [from, to] of moved) {
+      const m = meta[from];
+      if (!m) continue;
+      delete meta[from];
+      meta[to] = { ...m, path: to, name: baseName(to) };
+    }
+    return {
+      meta,
+      panes: s.panes.map((p) => ({ tabs: p.tabs.map(map), active: p.active ? map(p.active) : null })),
+    };
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Closing
+
+/** Closes a tab, asking about unsaved changes when this is the document's last tab. */
+export async function closeTab(pane: number, path: string): Promise<boolean> {
+  const s = useEditorStore.getState();
+  if (!s.panes[pane]?.tabs.includes(path)) return true;
+  const elsewhere = s.panes.some((p, i) => i !== pane && p.tabs.includes(path));
+  if (!elsewhere && isDirty(path)) {
+    const name = baseName(path);
+    const choice = await askChoice({
+      title: `Do you want to save the changes you made to ${name}?`,
+      message: "Your changes will be lost if you don't save them.",
+      choices: [
+        { id: 'discard', label: "Don't Save", danger: true },
+        { id: 'cancel', label: 'Cancel' },
+        { id: 'save', label: 'Save', primary: true },
+      ],
+    });
+    if (choice === 'save') {
+      if (!(await saveDoc(path))) return false;
+    } else if (choice !== 'discard') {
+      return false;
+    }
+  }
+
+  const rec = docs.get(path);
+  rec?.states.delete(pane);
+  rec?.scroll.delete(pane);
+  if (pendingReveal.get(pane)?.path === path) pendingReveal.delete(pane);
+  if (rec && rec.states.size === 0) disposeDoc(path);
+
+  useEditorStore.setState((st) => {
+    let panes = st.panes.map((p, i) => {
+      if (i !== pane) return p;
+      const idx = p.tabs.indexOf(path);
+      const tabs = p.tabs.filter((t) => t !== path);
+      const active = p.active === path ? (tabs[Math.min(idx, tabs.length - 1)] ?? null) : p.active;
+      return { tabs, active };
+    });
+    let focused = st.focused;
+    if (panes.length === 2 && panes[1]?.tabs.length === 0) {
+      panes = [panes[0] ?? EMPTY_PANE];
+      focused = 0;
+    } else if (panes.length === 2 && panes[0]?.tabs.length === 0) {
+      // The left pane emptied: the right pane becomes the only pane.
+      movePaneStates(1, 0);
+      panes = [panes[1] ?? EMPTY_PANE];
+      focused = 0;
+    }
+    return { panes, focused };
+  });
+  if (pane === useEditorStore.getState().focused) pendingFocus.add(pane);
+  scheduleCursor();
+  return true;
+}
+
+function movePaneStates(from: number, to: number): void {
+  for (const rec of docs.values()) {
+    const st = rec.states.get(from);
+    if (st) {
+      rec.states.set(to, st);
+      rec.states.delete(from);
+    }
+    const sc = rec.scroll.get(from);
+    if (sc) {
+      rec.scroll.set(to, sc);
+      rec.scroll.delete(from);
+    }
+  }
+}
+
+/** Releases everything held for a document (text, states, history, timers, meta). */
+function disposeDoc(path: string): void {
+  if (docs.has(path)) emitDocEvent({ type: 'closed', path });
+  docs.delete(path);
+  clearTimeout(dirtyTimers.get(path));
+  dirtyTimers.delete(path);
+  clearTimeout(autoSaveTimers.get(path));
+  autoSaveTimers.delete(path);
+  useEditorStore.setState((s) => {
+    const meta = { ...s.meta };
+    delete meta[path];
+    return { meta };
+  });
+}
+
+export async function closeActiveTab(): Promise<void> {
+  const s = useEditorStore.getState();
+  const path = s.panes[s.focused]?.active;
+  if (path) await closeTab(s.focused, path);
+}
+
+export async function toggleSplit(): Promise<void> {
+  const s = useEditorStore.getState();
+  if (s.panes.length === 1) {
+    const active = s.panes[0]?.active ?? null;
+    const rec = active ? docs.get(active) : undefined;
+    if (rec) ensurePaneState(rec, 1);
+    pendingFocus.add(1);
+    useEditorStore.setState({ panes: [s.panes[0] ?? EMPTY_PANE, { tabs: active ? [active] : [], active }], focused: 1 });
+    return;
+  }
+  for (const path of [...(s.panes[1]?.tabs ?? [])]) {
+    if (!(await closeTab(1, path))) return;
+  }
+}
+
+export function dirtyPaths(): string[] {
+  return [...docs.keys()].filter(isDirty);
+}
+
+/** Asks about unsaved changes, then closes every document. Returns false if the user cancelled. */
+export async function closeAllDocuments(): Promise<boolean> {
+  const dirty = dirtyPaths();
+  if (dirty.length > 0) {
+    const first = dirty[0] ?? '';
+    const choice = await askChoice({
+      title: dirty.length === 1 ? `Save changes to ${baseName(first)}?` : `Save changes to ${dirty.length} files?`,
+      message: "Your changes will be lost if you don't save them.",
+      choices: [
+        { id: 'discard', label: "Don't Save", danger: true },
+        { id: 'cancel', label: 'Cancel' },
+        { id: 'save', label: dirty.length === 1 ? 'Save' : 'Save All', primary: true },
+      ],
+    });
+    if (choice === 'save') {
+      if (!(await saveAll())) return false;
+    } else if (choice !== 'discard') {
+      return false;
+    }
+  }
+  resetEditor();
+  return true;
+}
+
+export function resetEditor(): void {
+  docs.clear();
+  pendingReveal.clear();
+  pendingFocus.clear();
+  for (const t of dirtyTimers.values()) clearTimeout(t);
+  for (const t of autoSaveTimers.values()) clearTimeout(t);
+  dirtyTimers.clear();
+  autoSaveTimers.clear();
+  useEditorStore.setState({ panes: [EMPTY_PANE], focused: 0, meta: {}, cursor: null });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Settings that affect open editors
+
+export function applyWordWrap(on: boolean): void {
+  for (const rec of docs.values()) {
+    rec.config = { ...rec.config, wordWrap: on };
+    rec.extensions = buildExtensions(rec.config, rec.languageExt, rec.lspExt);
+    reconfigureDoc(rec, { effects: wrapCompartment.reconfigure(on ? EditorView.lineWrapping : []) });
+  }
+}
+
+export function remeasureEditors(): void {
+  for (const v of views.values()) v.requestMeasure();
+}
+
+/** Swaps the language-server extensions of a document in every pane. */
+export function setDocLspExtension(path: string, ext: Extension): void {
+  const rec = docs.get(path);
+  if (!rec) return;
+  rec.lspExt = ext;
+  rec.extensions = buildExtensions(rec.config, rec.languageExt, ext);
+  reconfigureDoc(rec, { effects: lspCompartment.reconfigure(ext) });
+}
+
+/** Applies a transaction spec (e.g. diagnostics) to every pane state of a document. */
+export function updateDocPanes(path: string, spec: (state: EditorState) => TransactionSpec): void {
+  const rec = docs.get(path);
+  if (!rec) return;
+  for (const [pane, st] of rec.states) {
+    const view = views.get(pane);
+    if (view && shown.get(pane) === path) view.dispatch(spec(view.state));
+    else rec.states.set(pane, st.update(spec(st)).state);
+  }
+  const any = rec.states.values().next().value;
+  rec.latest = any ?? rec.latest.update(spec(rec.latest)).state;
+}

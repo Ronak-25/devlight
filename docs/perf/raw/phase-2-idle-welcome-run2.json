@@ -1,0 +1,40 @@
+{
+  "settle_s": 60,
+  "cpu_window_s": 30,
+  "opened": null,
+  "processes": [
+    {
+      "pid": 38739,
+      "name": "devlite",
+      "rss_mb": 91.7,
+      "footprint_mb": 28.0,
+      "cpu_pct": 0.0
+    },
+    {
+      "pid": 38741,
+      "name": "com.apple.WebKit.GPU",
+      "rss_mb": 16.3,
+      "footprint_mb": 13.0,
+      "cpu_pct": 0.0
+    },
+    {
+      "pid": 38742,
+      "name": "com.apple.WebKit.WebContent",
+      "rss_mb": 32.8,
+      "footprint_mb": 39.0,
+      "cpu_pct": 0.0
+    },
+    {
+      "pid": 38743,
+      "name": "com.apple.WebKit.Networking",
+      "rss_mb": 7.7,
+      "footprint_mb": 6.359375,
+      "cpu_pct": 0.0
+    }
+  ],
+  "totals": {
+    "rss_mb": 148.5,
+    "footprint_mb": 86.4,
+    "cpu_pct": 0
+  }
+}

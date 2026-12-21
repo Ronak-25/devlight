@@ -1,0 +1,40 @@
+{
+  "settle_s": 60,
+  "cpu_window_s": 30,
+  "opened": "/private/tmp/claude-501/s/366083040258/scratchpad/bench-repo",
+  "processes": [
+    {
+      "pid": 60379,
+      "name": "devlite",
+      "rss_mb": 87.5,
+      "footprint_mb": 29.0,
+      "cpu_pct": 0.0
+    },
+    {
+      "pid": 60382,
+      "name": "com.apple.WebKit.GPU",
+      "rss_mb": 17.5,
+      "footprint_mb": 13.0,
+      "cpu_pct": 0.0
+    },
+    {
+      "pid": 60383,
+      "name": "com.apple.WebKit.WebContent",
+      "rss_mb": 42.5,
+      "footprint_mb": 44.0,
+      "cpu_pct": 0.0
+    },
+    {
+      "pid": 60384,
+      "name": "com.apple.WebKit.Networking",
+      "rss_mb": 8.3,
+      "footprint_mb": 6.59375,
+      "cpu_pct": 0.0
+    }
+  ],
+  "totals": {
+    "rss_mb": 155.8,
+    "footprint_mb": 92.6,
+    "cpu_pct": 0
+  }
+}

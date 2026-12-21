@@ -1,0 +1,230 @@
+use super::*;
+use std::path::PathBuf;
+
+fn md(s: &str) -> String {
+    render(s, &NoImages)
+}
+
+/// Lowercased output with whitespace collapsed, for robust `contains` checks.
+fn norm(s: &str) -> String {
+    s.to_ascii_lowercase()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+// ---------- GFM rendering
+
+#[test]
+fn tables_with_alignment() {
+    let out = md("| a | b |\n|:--|--:|\n| 1 | 2 |\n");
+    assert!(out.contains("<table>"), "{out}");
+    assert!(
+        out.contains("<th style=\"text-align:left\">a</th>")
+            || out.contains("<th style=\"text-align: left\">a</th>"),
+        "{out}"
+    );
+    assert!(
+        out.contains("<td style=\"text-align:right\">2</td>")
+            || out.contains("<td style=\"text-align: right\">2</td>"),
+        "{out}"
+    );
+}
+
+#[test]
+fn task_lists_are_disabled_checkboxes() {
+    let out = md("- [x] done\n- [ ] todo\n");
+    let n = norm(&out);
+    assert_eq!(n.matches("type=\"checkbox\"").count(), 2, "{out}");
+    assert_eq!(n.matches("disabled").count(), 2, "{out}");
+    assert_eq!(n.matches("checked").count(), 1, "{out}");
+}
+
+#[test]
+fn fenced_code_keeps_language_class_and_escapes() {
+    let out = md("```rust\nfn main() { let a = 1 < 2; }\n```\n");
+    assert!(out.contains("<pre><code class=\"language-rust\">"), "{out}");
+    assert!(out.contains("1 &lt; 2"), "{out}");
+}
+
+#[test]
+fn strikethrough_footnotes_alerts() {
+    let out = md("~~gone~~ text[^1]\n\n[^1]: the note\n\n> [!NOTE]\n> careful\n");
+    assert!(out.contains("<del>gone</del>"), "{out}");
+    assert!(out.contains("href=\"#fn-1\""), "{out}");
+    assert!(out.contains("id=\"md-fn-1\""), "{out}");
+    assert!(out.contains("class=\"markdown-alert-note\""), "{out}");
+}
+
+#[test]
+fn headings_get_prefixed_unique_ids() {
+    let out = md("# Hello, World!\n\n## Hello, World!\n\n### `code` Title\n");
+    assert!(out.contains("<h1 id=\"md-hello-world\">"), "{out}");
+    assert!(out.contains("<h2 id=\"md-hello-world-1\">"), "{out}");
+    assert!(out.contains("<h3 id=\"md-code-title\">"), "{out}");
+}
+
+#[test]
+fn line_markers_for_top_level_blocks() {
+    let out = md("# Title\n\npara one\n\n- a\n- b\n\n---\n\n```\ncode\n```\n");
+    for line in [0, 2, 4, 7, 9] {
+        assert!(
+            out.contains(&format!("<span data-line=\"{line}\"></span>")),
+            "line {line}: {out}"
+        );
+    }
+    // Not inside list items.
+    assert!(!out.contains("data-line=\"5\""), "{out}");
+}
+
+#[test]
+fn email_autolinks_get_mailto() {
+    let out = md("<me@example.com>");
+    assert!(out.contains("href=\"mailto:me@example.com\""), "{out}");
+}
+
+// ---------- XSS (the exit criterion): none of these may survive sanitisation.
+
+const XSS: &[&str] = &[
+    "<script>alert(1)</script>",
+    "<SCRIPT SRC=//evil.example/x.js></SCRIPT>",
+    "<img src=x onerror=alert(1)>",
+    "<img src=\"javascript:alert(1)\">",
+    "<a href=\"javascript:alert(1)\">x</a>",
+    "<a href=\"JaVaScRiPt:alert(1)\">x</a>",
+    "<a href=\"&#106;avascript:alert(1)\">x</a>",
+    "<a href=\" javascript:alert(1)\">x</a>",
+    "[x](javascript:alert(1))",
+    "[x](vbscript:msgbox(1))",
+    "[x](data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==)",
+    "![x](javascript:alert(1))",
+    "<iframe src=\"https://evil.example\"></iframe>",
+    "<object data=\"x.swf\"></object><embed src=\"x.swf\">",
+    "<svg onload=alert(1)><circle/></svg>",
+    "<svg><script>alert(1)</script></svg>",
+    "<math><mtext><table><mglyph><style><img src=x onerror=alert(1)>",
+    "<div style=\"background:url(javascript:alert(1))\">x</div>",
+    "<style>body{display:none}</style>",
+    "<link rel=stylesheet href=//evil.example/x.css>",
+    "<meta http-equiv=\"refresh\" content=\"0;url=javascript:alert(1)\">",
+    "<base href=\"https://evil.example/\">",
+    "<form action=\"https://evil.example\"><input name=p type=password></form>",
+    "<button formaction=\"javascript:alert(1)\">x</button>",
+    "<details open ontoggle=alert(1)>x</details>",
+    "<a href=\"#\" onclick=\"alert(1)\">x</a>",
+    "<p onmouseover=alert(1)>x</p>",
+    "<input type=\"text\" autofocus onfocus=alert(1)>",
+    "<textarea><script>alert(1)</script></textarea>",
+    "<noscript><p title=\"</noscript><img src=x onerror=alert(1)>\">",
+    "<template><script>alert(1)</script></template>",
+    "<span data-line=\"1\" onmouseenter=alert(1)>x</span>",
+    "<code class=\"language-x\" onclick=alert(1)>x</code>",
+    "<h1 id=\"__proto__\">x</h1>",
+    "```js\n</code></pre><script>alert(1)</script>\n```",
+    "`<script>alert(1)</script>`",
+    "<img src=\"data:text/html;base64,PHNjcmlwdD4=\">",
+    "<a href=\"data:text/html,<script>alert(1)</script>\">x</a>",
+];
+
+#[test]
+fn xss_vectors_are_neutralised() {
+    for (i, input) in XSS.iter().enumerate() {
+        let out = norm(&md(input));
+        let bad = [
+            "<script",
+            "javascript:",
+            "vbscript:",
+            "onerror",
+            "onload",
+            "onclick",
+            "onmouse",
+            "onfocus",
+            "ontoggle",
+            "<iframe",
+            "<object",
+            "<embed",
+            "<style",
+            "<link",
+            "<meta",
+            "<base",
+            "<form",
+            "formaction",
+            "<template",
+            "<svg",
+            "<math",
+            "data:text",
+            "type=\"password\"",
+            "type=\"text\"",
+            "id=\"__proto__\"",
+        ];
+        for b in bad {
+            // Escaped text (e.g. `&lt;script`) is harmless; only live markup counts.
+            assert!(
+                !out.contains(b),
+                "vector {i} {input:?} left {b:?} in output:\n{out}"
+            );
+        }
+    }
+}
+
+#[test]
+fn raw_html_ids_are_prefixed() {
+    let out = md("<div id=\"ipc\">x</div>");
+    assert!(out.contains("id=\"md-ipc\""), "{out}");
+}
+
+#[test]
+fn safe_raw_html_is_kept() {
+    let out = md("<details><summary>More</summary>\n\nHidden <kbd>⌘</kbd>\n\n</details>");
+    assert!(
+        out.contains("<details>")
+            && out.contains("<summary>More</summary>")
+            && out.contains("<kbd>⌘</kbd>"),
+        "{out}"
+    );
+}
+
+// ---------- Images
+
+struct Dir(PathBuf);
+impl ImageResolver for Dir {
+    fn resolve(&self, url: &str) -> Option<PathBuf> {
+        let p = self.0.join(url);
+        p.starts_with(&self.0).then_some(p).filter(|p| p.is_file())
+    }
+}
+
+#[test]
+fn local_images_are_inlined_remote_left_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("pic.png"), [0x89, b'P', b'N', b'G']).unwrap();
+    std::fs::write(dir.path().join("my pic.gif"), b"GIF89a").unwrap();
+    let r = Dir(dir.path().to_path_buf());
+    let out = render("![a](pic.png) ![b](my%20pic.gif) ![c](https://x.example/t.png) ![d](missing.png) ![e](notes.txt)", &r);
+    assert!(
+        out.contains("src=\"data:image/png;base64,iVBORw==\""),
+        "{out}"
+    );
+    assert!(
+        out.contains("src=\"data:image/gif;base64,R0lGODlh\""),
+        "{out}"
+    );
+    assert!(out.contains("src=\"https://x.example/t.png\""), "{out}");
+    assert!(out.contains("src=\"missing.png\""), "{out}");
+}
+
+#[test]
+fn base64_matches_reference() {
+    assert_eq!(base64(b""), "");
+    assert_eq!(base64(b"f"), "Zg==");
+    assert_eq!(base64(b"fo"), "Zm8=");
+    assert_eq!(base64(b"foo"), "Zm9v");
+    assert_eq!(base64(b"foobar"), "Zm9vYmFy");
+}
+
+#[test]
+fn slugs() {
+    assert_eq!(slugify("Hello, World!"), "hello-world");
+    assert_eq!(slugify("Über café"), "über-café");
+    assert_eq!(slugify("a_b-c"), "a_b-c");
+}

@@ -1,0 +1,11 @@
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/
+.DS_Store
+*.log
+docs/perf/raw/*.tmp
+.devtools/
+e2e/dist/
+e2e/test-results/
+e2e/playwright-report/

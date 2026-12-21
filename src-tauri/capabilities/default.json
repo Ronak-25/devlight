@@ -1,0 +1,14 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Main window. Deliberately minimal: no fs, shell or dialog plugin permissions are exposed to the WebView. All file and process access goes through DevLite's own validated commands. allow-internal-toggle-maximize lets a double-click on the title bar (the drag region) maximize the window. allow-destroy is needed so the close-request handler can close the window after checking for unsaved changes.",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:event:default",
+    "core:window:allow-start-dragging",
+    "core:window:allow-internal-toggle-maximize",
+    "core:window:allow-destroy"
+  ]
+}

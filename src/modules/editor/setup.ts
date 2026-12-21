@@ -1,0 +1,79 @@
+import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from '@codemirror/autocomplete';
+import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
+import { bracketMatching, foldGutter, foldKeymap, indentOnInput, indentUnit } from '@codemirror/language';
+import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/search';
+import { Compartment, EditorState, type Extension } from '@codemirror/state';
+import {
+  crosshairCursor,
+  drawSelection,
+  dropCursor,
+  EditorView,
+  highlightActiveLine,
+  highlightActiveLineGutter,
+  highlightSpecialChars,
+  keymap,
+  lineNumbers,
+  rectangularSelection,
+} from '@codemirror/view';
+import type { IndentInfo } from './indent';
+import { devliteTheme } from './theme';
+import { devliteHighlighting } from '../languages/highlight';
+
+/** Files above this size skip the most expensive per-keystroke extensions. */
+export const LARGE_FILE_BYTES = 2 * 1024 * 1024;
+
+/** Reconfigured live when the word-wrap setting changes. */
+export const wrapCompartment = new Compartment();
+/** Holds the language support (or the indentation-folding fallback); swapped when a grammar loads. */
+export const languageCompartment = new Compartment();
+/** Holds language-server features for the document; empty until a server is attached. */
+export const lspCompartment = new Compartment();
+
+export interface DocConfig {
+  languageId: string;
+  readonly: boolean;
+  large: boolean;
+  indent: IndentInfo;
+  wordWrap: boolean;
+}
+
+export function buildExtensions(cfg: DocConfig, language: Extension, lsp: Extension = []): Extension[] {
+  const ext: Extension[] = [
+    lineNumbers(),
+    highlightActiveLineGutter(),
+    highlightSpecialChars(),
+    history(),
+    foldGutter(),
+    languageCompartment.of(language),
+    lspCompartment.of(lsp),
+    devliteHighlighting,
+    drawSelection(),
+    dropCursor(),
+    EditorState.allowMultipleSelections.of(true),
+    indentOnInput(),
+    bracketMatching(),
+    closeBrackets(),
+    // Completion sources are added per language in later phases; this provides the UI + keymap.
+    autocompletion({ activateOnTyping: true }),
+    rectangularSelection(),
+    crosshairCursor(),
+    highlightActiveLine(),
+    search({ top: true }),
+    keymap.of([
+      ...closeBracketsKeymap,
+      ...defaultKeymap,
+      ...searchKeymap,
+      ...historyKeymap,
+      ...foldKeymap,
+      ...completionKeymap,
+      indentWithTab,
+    ]),
+    indentUnit.of(cfg.indent.unit),
+    EditorState.tabSize.of(cfg.indent.tabSize),
+    wrapCompartment.of(cfg.wordWrap ? EditorView.lineWrapping : []),
+    devliteTheme,
+  ];
+  if (!cfg.large) ext.push(highlightSelectionMatches());
+  if (cfg.readonly) ext.push(EditorState.readOnly.of(true));
+  return ext;
+}

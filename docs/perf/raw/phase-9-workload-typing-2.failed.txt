@@ -1,0 +1,16 @@
+{
+  "scenario": "typing",
+  "opened": "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/typing",
+  "spec": {
+    "file": "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/typing/big.ts",
+    "plainFile": "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/typing/big.txt",
+    "scenario": "typing",
+    "holdSeconds": 15
+  },
+  "events": [
+    {
+      "event": "error",
+      "message": "timed out after 1800 s"
+    }
+  ]
+}

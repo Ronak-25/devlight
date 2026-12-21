@@ -1,0 +1,21 @@
+{
+  "runs": 5,
+  "timed_out": 0,
+  "ready_ms": {
+    "median": 459,
+    "min": 416,
+    "max": 663,
+    "all": [
+      663,
+      454,
+      416,
+      461,
+      459
+    ]
+  },
+  "launch_to_exit_ms": {
+    "median": 538,
+    "min": 498,
+    "max": 754
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "settle_s": 60,
+  "cpu_window_s": 30,
+  "opened": "/private/tmp/claude-501/s/964215795820/scratchpad/phase9/project",
+  "processes": [
+    {
+      "pid": 74948,
+      "name": "devlite",
+      "rss_mb": 92.3,
+      "footprint_mb": 24.0,
+      "cpu_pct": 0.0
+    },
+    {
+      "pid": 74953,
+      "name": "com.apple.WebKit.GPU",
+      "rss_mb": 16.8,
+      "footprint_mb": 12.0,
+      "cpu_pct": 0.0
+    },
+    {
+      "pid": 74954,
+      "name": "com.apple.WebKit.WebContent",
+      "rss_mb": 35.7,
+      "footprint_mb": 39.0,
+      "cpu_pct": 0.0
+    },
+    {
+      "pid": 74957,
+      "name": "com.apple.WebKit.Networking",
+      "rss_mb": 7.2,
+      "footprint_mb": 6.65625,
+      "cpu_pct": 0.0
+    }
+  ],
+  "totals": {
+    "rss_mb": 152.0,
+    "footprint_mb": 81.7,
+    "cpu_pct": 0
+  }
+}
