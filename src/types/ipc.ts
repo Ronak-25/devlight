@@ -243,9 +243,11 @@ export interface CommandMap {
   mark_ready: { args: NoArgs; result: null };
   quit_app: { args: NoArgs; result: null };
   bench_log: { args: { line: string }; result: null };
-  pick_workspace: { args: NoArgs; result: Workspace | null };
+  /** `newWindow`: open the chosen folder in a new window (result `null`). */
+  pick_workspace: { args: { newWindow?: boolean }; result: Workspace | null };
   open_initial_folder: { args: NoArgs; result: Workspace | null };
-  open_recent_project: { args: { id: number }; result: Workspace };
+  open_recent_project: { args: { id: number; newWindow?: boolean }; result: Workspace | null };
+  new_window: { args: NoArgs; result: null };
   close_workspace: { args: NoArgs; result: null };
   list_recent_projects: { args: NoArgs; result: RecentProject[] };
   remove_recent_project: { args: { id: number }; result: null };

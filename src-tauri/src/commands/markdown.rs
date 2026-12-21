@@ -4,13 +4,12 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use serde::Serialize;
-use tauri::State;
 
 use super::blocking;
 use crate::error::{AppError, AppResult};
 use crate::filesystem::path_guard;
 use crate::markdown::{self, ImageResolver};
-use crate::state::AppState;
+use crate::state::Ws;
 
 /// Above this the preview is not rendered (the editor itself switches to large-file mode at 2 MB).
 pub const MAX_MARKDOWN_BYTES: usize = 10 * 1024 * 1024;
@@ -43,7 +42,7 @@ impl ImageResolver for WorkspaceImages {
 pub async fn markdown_render(
     text: String,
     path: Option<String>,
-    state: State<'_, AppState>,
+    state: Ws,
 ) -> AppResult<RenderedMarkdown> {
     if text.len() > MAX_MARKDOWN_BYTES {
         return Err(AppError::Unsupported(

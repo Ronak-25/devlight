@@ -53,15 +53,24 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => {
         const ws = await workspaceService.openInitial();
         if (ws) set({ current: ws });
       }),
+    // With a project open, another folder opens in its own window (like VS Code); this one stays.
     pick: () =>
       run('Could not open folder', async () => {
-        if (!(await leaveCurrent())) return;
+        if (get().current) {
+          await workspaceService.pick(true);
+          set({ recent: await workspaceService.listRecent() });
+          return;
+        }
         const ws = await workspaceService.pick();
         if (ws) set({ current: ws, recent: await workspaceService.listRecent() });
       }),
     openRecent: (id) =>
       run('Could not open project', async () => {
-        if (!(await leaveCurrent())) return;
+        if (get().current) {
+          await workspaceService.openRecent(id, true);
+          set({ recent: await workspaceService.listRecent() });
+          return;
+        }
         const ws = await workspaceService.openRecent(id);
         set({ current: ws, recent: await workspaceService.listRecent() });
       }),

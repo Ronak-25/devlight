@@ -16,6 +16,8 @@ interface GitState {
   /** Label of the running operation ("Committing…"), null when idle. */
   busy: string | null;
   error: string | null;
+  /** Why the last status read failed (shown while the view is still unknown). */
+  statusError: string | null;
   /** Last remote-operation output (push/pull/fetch). */
   remoteMessage: string | null;
   message: string;
@@ -33,6 +35,7 @@ export const useGitStore = create<GitState>()(() => ({
   status: null,
   busy: null,
   error: null,
+  statusError: null,
   remoteMessage: null,
   message: '',
   amend: false,

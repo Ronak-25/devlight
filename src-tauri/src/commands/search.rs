@@ -2,20 +2,19 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use tauri::ipc::Channel;
-use tauri::State;
 
 use super::blocking;
 use crate::error::AppResult;
 use crate::filesystem::index::{FileIndex, QuickOpenItem};
 use crate::filesystem::search::{self, SearchEvent, SearchOptions};
-use crate::state::{lock, AppState};
+use crate::state::{lock, Ws};
 
 /// Fuzzy file search. Builds the index on first use (or after structural changes).
 #[tauri::command]
 pub async fn quick_open(
     query: String,
     limit: usize,
-    state: State<'_, AppState>,
+    state: Ws,
 ) -> AppResult<Vec<QuickOpenItem>> {
     let root = state.roots()?.primary()?.to_path_buf();
     let cached = {
@@ -47,7 +46,7 @@ pub async fn quick_open(
 pub async fn search_text(
     options: SearchOptions,
     on_event: Channel<SearchEvent>,
-    state: State<'_, AppState>,
+    state: Ws,
 ) -> AppResult<()> {
     let root = state.roots()?.primary()?.to_path_buf();
     let cancel = Arc::new(AtomicBool::new(false));
@@ -66,7 +65,7 @@ pub async fn search_text(
 }
 
 #[tauri::command]
-pub async fn cancel_search(state: State<'_, AppState>) -> AppResult<()> {
+pub async fn cancel_search(state: Ws) -> AppResult<()> {
     if let Some(c) = lock(&state.search)?.take() {
         c.store(true, Ordering::Relaxed);
     }

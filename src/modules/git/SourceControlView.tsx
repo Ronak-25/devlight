@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import type { GitStatusEntry } from '../../types/ipc';
 import { openContextMenu, type MenuItem } from '../../components/ContextMenu';
 import { notify } from '../../stores/notify';
@@ -43,6 +43,7 @@ export function SourceControlView() {
   const status = useGitStore((s) => s.status);
   const busy = useGitStore((s) => s.busy);
   const error = useGitStore((s) => s.error);
+  const statusError = useGitStore((s) => s.statusError);
   const remoteMessage = useGitStore((s) => s.remoteMessage);
   const message = useGitStore((s) => s.message);
   const amend = useGitStore((s) => s.amend);
@@ -61,6 +62,28 @@ export function SourceControlView() {
     el.style.overflowY = el.scrollHeight + 2 > max ? 'auto' : 'hidden';
   }, [message, view]);
 
+  // Never stay on "Reading Git status…": if no read is under way when the view shows, start one.
+  useEffect(() => {
+    if (view === 'unknown' && !statusError) void refreshStatus();
+  }, [view, statusError]);
+
+  if (view === 'unknown' && statusError)
+    return (
+      <div className="scm__empty scm__empty--page" role="alert">
+        <strong>Could not read the Git status</strong>
+        <p className="muted">{statusError}</p>
+        <button
+          type="button"
+          className="btn btn--small"
+          onClick={() => {
+            useGitStore.setState({ statusError: null });
+            void refreshStatus();
+          }}
+        >
+          Try Again
+        </button>
+      </div>
+    );
   if (view === 'unknown') return <p className="pad muted">Reading Git status…</p>;
   if (view === 'noGit')
     return <Empty title="Git is not installed" text="Install Git (for example with the Xcode Command Line Tools) to use Source Control." />;

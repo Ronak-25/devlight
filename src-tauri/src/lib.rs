@@ -34,6 +34,7 @@ macro_rules! app_handlers {
             commands::workspace::pick_workspace,
             commands::workspace::open_initial_folder,
             commands::workspace::open_recent_project,
+            commands::workspace::new_window,
             commands::workspace::close_workspace,
             commands::workspace::list_recent_projects,
             commands::workspace::remove_recent_project,
@@ -138,7 +139,7 @@ pub fn run() {
             {
                 let path = std::path::PathBuf::from(arg);
                 if path.is_dir() {
-                    *state::lock(&state.initial_folder)? = Some(path);
+                    *state::lock(&state.workspace("main").initial_folder)? = Some(path);
                 }
             }
             app.manage(state);
@@ -148,17 +149,38 @@ pub fn run() {
         .invoke_handler(handlers())
         .build(tauri::generate_context!())
         .expect("failed to start DevLite")
-        .run(|app, event| {
-            if let tauri::RunEvent::Exit = event {
+        .run(|app, event| match event {
+            // A closed window's project goes with it: its terminals and language servers stop.
+            tauri::RunEvent::WindowEvent {
+                label,
+                event: tauri::WindowEvent::Destroyed,
+                ..
+            } => {
+                if let Some(ws) = app
+                    .try_state::<AppState>()
+                    .and_then(|s| s.remove_workspace(&label))
+                {
+                    std::thread::spawn(move || {
+                        if let Err(e) = ws.close() {
+                            log::warn!("closing the project of {label}: {e}");
+                        }
+                    });
+                }
+            }
+            tauri::RunEvent::Exit => {
                 // Hang up every terminal so no shell or job outlives the app.
                 if let Some(state) = app.try_state::<AppState>() {
+                    let all = state.workspaces();
                     std::thread::scope(|s| {
-                        s.spawn(|| state.terminals.close_all());
-                        s.spawn(|| state.lsp.stop_all());
+                        for (_, ws) in &all {
+                            s.spawn(|| ws.terminals.close_all());
+                            s.spawn(|| ws.lsp.stop_all());
+                        }
                         #[cfg(feature = "db")]
                         s.spawn(|| tauri::async_runtime::block_on(state.databases.close_all()));
                     });
                 }
             }
+            _ => {}
         });
 }

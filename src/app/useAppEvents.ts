@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { listen } from '@tauri-apps/api/event';
+import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { call, runningInTauri } from '../services/ipc';
 import type { FsChangedPayload, LspExitPayload, TerminalExitPayload } from '../types/ipc';
@@ -47,6 +47,8 @@ export function useAppEvents(): void {
 
     const unlisteners: Array<Promise<() => void>> = [];
     if (runningInTauri()) {
+      // Events for this window only: every window has its own project (files, terminals, Git).
+      const listen = getCurrentWebviewWindow().listen.bind(getCurrentWebviewWindow());
       void useWorkspaceStore.getState().openInitial();
       unlisteners.push(
         listen<FsChangedPayload>('fs-changed', (e) => {
@@ -56,6 +58,7 @@ export function useAppEvents(): void {
         }),
         listen<TerminalExitPayload>('terminal-exit', (e) => handleTerminalExit(e.payload.id, e.payload.code)),
         listen<LspExitPayload>('lsp-exit', (e) => void loadLsp().then((m) => m.handleLspExit(e.payload))),
+        listen('menu-open-folder', () => void useWorkspaceStore.getState().pick()),
         listen('menu-quit', () => {
           void (async () => {
             if ((await closeAllDocuments()) && (await confirmCloseTerminals('Quit'))) await call('quit_app');

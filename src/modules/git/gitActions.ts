@@ -2,7 +2,7 @@
  * Source control: status refresh (debounced, coalesced, only when something can have changed)
  * and explicit user operations. Every operation refreshes status afterwards.
  */
-import { listen } from '@tauri-apps/api/event';
+import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { gitService } from '../../services/git';
 import { runningInTauri, toIpcError } from '../../services/ipc';
 import { notify } from '../../stores/notify';
@@ -39,10 +39,13 @@ export async function refreshStatus(): Promise<void> {
   inFlight = (async () => {
     try {
       const st = await gitService.status();
-      if (st.kind === 'repo') useGitStore.setState({ view: 'repo', status: st.status });
-      else useGitStore.setState({ view: st.kind, status: null, graph: false });
+      if (st.kind === 'repo') useGitStore.setState({ view: 'repo', status: st.status, statusError: null });
+      else useGitStore.setState({ view: st.kind, status: null, graph: false, statusError: null });
     } catch (e) {
-      useGitStore.setState({ error: toIpcError(e).message });
+      const message = toIpcError(e).message;
+      // Before the first successful read there is no view to put a banner on: show it in place.
+      if (useGitStore.getState().view === 'unknown') useGitStore.setState({ statusError: message });
+      else useGitStore.setState({ error: message });
     } finally {
       inFlight = null;
     }
@@ -70,7 +73,7 @@ export function onFilesChanged(): void {
 
 /** The view became visible. */
 export function onSourceControlShown(): void {
-  if (stale) void refreshStatus();
+  if (stale || useGitStore.getState().view === 'unknown') void refreshStatus();
 }
 
 async function run<T>(label: string, op: () => Promise<T>): Promise<T | undefined> {
@@ -287,7 +290,7 @@ export function initGit(): () => void {
   unsubs.push(
     useWorkspaceStore.subscribe((s, prev) => {
       if (s.current?.root === prev.current?.root) return;
-      useGitStore.setState({ view: 'unknown', status: null, diff: null, diffShown: false, error: null, remoteMessage: null, message: '' });
+      useGitStore.setState({ view: 'unknown', status: null, diff: null, diffShown: false, error: null, statusError: null, remoteMessage: null, message: '' });
       stale = true;
       if (s.current) void refreshStatus();
     }),
@@ -295,7 +298,8 @@ export function initGit(): () => void {
       if (s.sidebar === 'git' && prev.sidebar !== 'git') onSourceControlShown();
     }),
   );
-  const unlisten = listen('git-changed', () => scheduleRefresh());
+  // This window's repository only: other windows have their own projects.
+  const unlisten = getCurrentWebviewWindow().listen('git-changed', () => scheduleRefresh());
   if (useWorkspaceStore.getState().current) void refreshStatus();
   return () => {
     for (const u of unsubs) u();

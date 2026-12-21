@@ -7,14 +7,14 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use serde_json::Value;
 use tauri::ipc::Channel;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager};
 
 use super::blocking;
 use crate::error::{AppError, AppResult};
 use crate::lsp::registry::{self, OVERRIDES_FILE};
 use crate::lsp::{self, ExitInfo, InstanceStatus, Sink};
 use crate::shell_env;
-use crate::state::AppState;
+use crate::state::Ws;
 
 pub const LSP_EXIT_EVENT: &str = "lsp-exit";
 
@@ -51,9 +51,9 @@ pub async fn lsp_resolve(
     language_id: String,
     path: String,
     app: AppHandle,
+    state: Ws,
 ) -> AppResult<Resolution> {
     blocking(move || {
-        let state = app.state::<AppState>();
         let (data_dir, cache_dir) = dirs(&app)?;
         let config_file = data_dir.join(OVERRIDES_FILE).to_string_lossy().into_owned();
         let (file, ws_root) = {
@@ -105,9 +105,9 @@ pub async fn lsp_start(
     root: String,
     on_message: Channel<String>,
     app: AppHandle,
+    state: Ws,
 ) -> AppResult<Started> {
     blocking(move || {
-        let state = app.state::<AppState>();
         let (data_dir, cache_dir) = dirs(&app)?;
         let root = {
             let roots = state.roots()?;
@@ -130,12 +130,14 @@ pub async fn lsp_start(
             &cache_dir,
         )?;
         let emitter = app.clone();
+        let target = state.label.clone();
         let (id, existing) = state.lsp.start(launch, move |id| Sink {
             on_message: Box::new(move |m| {
                 let _ = on_message.send(m);
             }),
             on_exit: Box::new(move |info| {
-                let _ = emitter.emit(
+                let _ = emitter.emit_to(
+                    target.as_str(),
                     LSP_EXIT_EVENT,
                     LspExit {
                         instance_id: id,
@@ -156,30 +158,30 @@ pub async fn lsp_start(
 pub async fn lsp_send(
     instance_id: u64,
     message: String,
-    state: State<'_, AppState>,
+    state: Ws,
 ) -> AppResult<()> {
     state.lsp.send(instance_id, &message)
 }
 
 #[tauri::command]
-pub async fn lsp_doc_opened(instance_id: u64, state: State<'_, AppState>) -> AppResult<()> {
+pub async fn lsp_doc_opened(instance_id: u64, state: Ws) -> AppResult<()> {
     state.lsp.doc_opened(instance_id)
 }
 
 #[tauri::command]
-pub async fn lsp_doc_closed(instance_id: u64, state: State<'_, AppState>) -> AppResult<()> {
+pub async fn lsp_doc_closed(instance_id: u64, state: Ws) -> AppResult<()> {
     state.lsp.doc_closed(instance_id)
 }
 
 #[tauri::command]
-pub async fn lsp_status(state: State<'_, AppState>) -> AppResult<Vec<InstanceStatus>> {
+pub async fn lsp_status(state: Ws) -> AppResult<Vec<InstanceStatus>> {
     Ok(state.lsp.status())
 }
 
 #[tauri::command]
-pub async fn lsp_stop(instance_id: u64, app: AppHandle) -> AppResult<()> {
+pub async fn lsp_stop(instance_id: u64, state: Ws) -> AppResult<()> {
     blocking(move || {
-        app.state::<AppState>().lsp.stop(instance_id);
+        state.lsp.stop(instance_id);
         Ok(())
     })
     .await

@@ -12,7 +12,7 @@ use crate::database::{
     mongo, ConnectInfo, ConnectionConfig, DbKind, DbManager, Limits, QueryOutput, SavedConnection,
 };
 use crate::error::{AppError, AppResult};
-use crate::state::AppState;
+use crate::state::{AppState, Workspace, Ws};
 
 const MAX_SCRIPT_BYTES: usize = 4 * 1024 * 1024;
 const MAX_PASSWORD_CHARS: usize = 1024;
@@ -111,7 +111,7 @@ pub fn authorize_sqlite(
     Ok(())
 }
 
-fn workspace_check(state: &AppState) -> impl Fn(&Path) -> bool + '_ {
+fn workspace_check(state: &Workspace) -> impl Fn(&Path) -> bool + '_ {
     move |p: &Path| state.roots().is_ok_and(|r| r.contains_lexically(p))
 }
 
@@ -135,6 +135,7 @@ pub async fn db_list(state: State<'_, AppState>) -> AppResult<DbListing> {
 #[tauri::command]
 pub async fn db_save(
     state: State<'_, AppState>,
+    ws: Ws,
     id: Option<i64>,
     mut config: ConnectionConfig,
     password: PasswordChange,
@@ -144,7 +145,7 @@ pub async fn db_save(
     let previous = id.map(|id| load(&state, id)).transpose()?;
     authorize_sqlite(
         &state.databases,
-        workspace_check(&state),
+        workspace_check(&ws),
         previous.as_ref(),
         &mut config,
     )?;
@@ -235,6 +236,7 @@ async fn password_for(
 #[tauri::command]
 pub async fn db_test(
     state: State<'_, AppState>,
+    ws: Ws,
     id: Option<i64>,
     mut config: ConnectionConfig,
     password: PasswordChange,
@@ -244,7 +246,7 @@ pub async fn db_test(
     let previous = id.map(|id| load(&state, id)).transpose()?;
     authorize_sqlite(
         &state.databases,
-        workspace_check(&state),
+        workspace_check(&ws),
         previous.as_ref(),
         &mut config,
     )?;

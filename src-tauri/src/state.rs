@@ -1,5 +1,11 @@
+use std::collections::HashMap;
+use std::ops::Deref;
+use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, MutexGuard, RwLock, RwLockReadGuard, RwLockWriteGuard};
+
+use tauri::ipc::{CommandArg, CommandItem, InvokeError};
+use tauri::Manager;
 
 use crate::error::{AppError, AppResult};
 use crate::filesystem::index::FileIndex;
@@ -16,18 +22,56 @@ pub struct IndexSlot {
     pub dirty: bool,
 }
 
-/// Process-wide state managed by Tauri.
-pub struct AppState {
-    db: Mutex<Database>,
+/// One window's project: its folder, file watcher, search, terminals and language servers.
+/// Every window has its own, so several projects can be open at once (like VS Code windows).
+#[derive(Default)]
+pub struct Workspace {
     roots: RwLock<WorkspaceRoots>,
     pub watcher: Mutex<Option<WorkspaceWatcher>>,
     pub index: Arc<Mutex<IndexSlot>>,
     /// Cancellation flag of the running content search, if any.
     pub search: Mutex<Option<Arc<AtomicBool>>>,
-    /// Folder passed on the command line (`devlite <folder>`), opened once at startup.
-    pub initial_folder: Mutex<Option<std::path::PathBuf>>,
+    /// Folder this window opens at startup: `devlite <folder>` for the first window, or the
+    /// folder the user chose to open in a new window. Taken once.
+    pub initial_folder: Mutex<Option<PathBuf>>,
     pub terminals: TerminalManager,
     pub lsp: LspManager,
+}
+
+impl Workspace {
+    pub fn roots(&self) -> AppResult<RwLockReadGuard<'_, WorkspaceRoots>> {
+        self.roots.read().map_err(|_| poisoned())
+    }
+
+    pub fn roots_mut(&self) -> AppResult<RwLockWriteGuard<'_, WorkspaceRoots>> {
+        self.roots.write().map_err(|_| poisoned())
+    }
+
+    /// Closes the project: terminals and language servers stop, the watcher and index go.
+    pub fn close(&self) -> AppResult<()> {
+        // Terminals run inside the workspace; they do not outlive it.
+        self.terminals.close_all();
+        self.lsp.stop_all();
+        lock(&self.watcher)?.take(); // dropping stops the watcher
+        *lock(&self.index)? = IndexSlot::default();
+        if let Some(c) = lock(&self.search)?.take() {
+            c.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        self.roots_mut()?.clear();
+        Ok(())
+    }
+
+    /// The open folder, if any.
+    pub fn root(&self) -> Option<PathBuf> {
+        self.roots().ok()?.primary().ok().map(std::path::Path::to_path_buf)
+    }
+}
+
+/// Process-wide state managed by Tauri.
+pub struct AppState {
+    db: Mutex<Database>,
+    /// Each window's project, by window label.
+    windows: Mutex<HashMap<String, Arc<Workspace>>>,
     #[cfg(feature = "db")]
     pub databases: crate::database::DbManager,
     pub resources: std::sync::Arc<crate::resources::Sampler>,
@@ -37,16 +81,10 @@ impl AppState {
     pub fn new(db: Database) -> Self {
         Self {
             db: Mutex::new(db),
-            roots: RwLock::new(WorkspaceRoots::default()),
-            watcher: Mutex::new(None),
-            index: Arc::new(Mutex::new(IndexSlot::default())),
-            search: Mutex::new(None),
+            windows: Mutex::new(HashMap::new()),
             #[cfg(feature = "db")]
             databases: crate::database::DbManager::default(),
             resources: std::sync::Arc::default(),
-            initial_folder: Mutex::new(None),
-            terminals: TerminalManager::default(),
-            lsp: LspManager::default(),
         }
     }
 
@@ -54,12 +92,64 @@ impl AppState {
         self.db.lock().map_err(|_| poisoned())
     }
 
-    pub fn roots(&self) -> AppResult<RwLockReadGuard<'_, WorkspaceRoots>> {
-        self.roots.read().map_err(|_| poisoned())
+    /// The project of the window with this label (created empty on first use).
+    pub fn workspace(&self, label: &str) -> Arc<Workspace> {
+        let mut map = self
+            .windows
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        Arc::clone(map.entry(label.to_owned()).or_default())
     }
 
-    pub fn roots_mut(&self) -> AppResult<RwLockWriteGuard<'_, WorkspaceRoots>> {
-        self.roots.write().map_err(|_| poisoned())
+    /// Forgets a closed window's project; the caller closes it.
+    pub fn remove_workspace(&self, label: &str) -> Option<Arc<Workspace>> {
+        self.windows
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(label)
+    }
+
+    /// Every window's project, with its window label.
+    pub fn workspaces(&self) -> Vec<(String, Arc<Workspace>)> {
+        self.windows
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .iter()
+            .map(|(l, w)| (l.clone(), Arc::clone(w)))
+            .collect()
+    }
+}
+
+/// The calling window's project, as a command argument: `ws: Ws`.
+pub struct Ws {
+    pub label: String,
+    inner: Arc<Workspace>,
+}
+
+impl Ws {
+    pub fn arc(&self) -> Arc<Workspace> {
+        Arc::clone(&self.inner)
+    }
+}
+
+impl Deref for Ws {
+    type Target = Workspace;
+    fn deref(&self) -> &Workspace {
+        &self.inner
+    }
+}
+
+impl<'de, R: tauri::Runtime> CommandArg<'de, R> for Ws {
+    fn from_command(command: CommandItem<'de, R>) -> Result<Self, InvokeError> {
+        let webview = command.message.webview_ref();
+        let state = webview
+            .try_state::<AppState>()
+            .ok_or_else(|| InvokeError::from("DevLite is still starting"))?;
+        let label = webview.label().to_owned();
+        Ok(Ws {
+            inner: state.workspace(&label),
+            label,
+        })
     }
 }
 

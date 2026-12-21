@@ -29,8 +29,11 @@ const calls: string[] = [];
 const writes: { path: string; content: string }[] = [];
 const unknown = new Set<string>();
 let terminals = 0;
+let newWindows = 0;
 // `?git=1`: the folder is a repository with a small branched history (Git Graph tests).
 const gitRepo = new URLSearchParams(location.search).has('git');
+// `?gitfail`: status reads fail until a test sets `__e2e.git.fail = false`.
+const gitHealth = { fail: new URLSearchParams(location.search).has('gitfail') };
 const h = (n: number) => String(n).repeat(40);
 const gitLog = [
   { hash: h(5), parents: [h(4), h(3)], author: 'Ann Lee', time: 1_700_000_500, refs: ['HEAD -> refs/heads/main', 'refs/remotes/origin/main'], subject: 'Merge branch feature' },
@@ -87,6 +90,11 @@ function handle(cmd: string, a: Record<string, unknown>): unknown {
     case 'open_initial_folder':
       return null;
     case 'pick_workspace':
+      // With a project open, the app asks for a new window: this window keeps its project.
+      if (a.newWindow) {
+        newWindows++;
+        return null;
+      }
       return { id: 1, root: ROOT, name: 'demo' };
     case 'list_dir': {
       if (!dirs().has(path)) fail('NotFound', path);
@@ -128,6 +136,7 @@ function handle(cmd: string, a: Record<string, unknown>): unknown {
         .slice(0, Number(a.limit) || 50);
     }
     case 'git_status':
+      if (gitHealth.fail) fail('Io', 'git status failed: index.lock exists');
       if (!gitRepo) return { kind: 'noRepo' };
       return {
         kind: 'repo',
@@ -250,6 +259,6 @@ function handle(cmd: string, a: Record<string, unknown>): unknown {
 (globalThis as { isTauri?: boolean }).isTauri = true;
 mockWindows('main');
 mockIPC((cmd, payload) => handle(cmd, (payload ?? {}) as Record<string, unknown>), { shouldMockEvents: true });
-(window as unknown as { __e2e: unknown }).__e2e = { calls, writes, files, unknown };
+(window as unknown as { __e2e: unknown }).__e2e = { calls, writes, files, unknown, git: gitHealth, get newWindows() { return newWindows; } };
 
 await import('../src/main');

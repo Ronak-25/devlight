@@ -76,6 +76,8 @@ export function App() {
     const layout = useLayoutStore.getState();
     return [
       ['Mod+O', () => void useWorkspaceStore.getState().pick()],
+      // macOS gets these from the File menu; elsewhere the shortcut opens the window.
+      ['Mod+Shift+N', () => void import('../services/workspace').then((m) => m.workspaceService.newWindow())],
       ['Mod+B', () => layout.toggle('explorer')],
       ['Mod+J', () => layout.toggle('bottom')],
       ['Mod+Alt+B', () => layout.toggle('right')],

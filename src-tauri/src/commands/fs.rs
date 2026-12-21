@@ -1,20 +1,18 @@
 use std::path::{Path, PathBuf};
 
-use tauri::State;
-
 use super::blocking;
 use crate::error::{AppError, AppResult};
 use crate::filesystem::files::{self, FileContent, FileStat, LineEnding};
 use crate::filesystem::listing::{self, DirEntry};
 use crate::filesystem::path_string;
-use crate::state::AppState;
+use crate::state::{Workspace, Ws};
 
-fn guard(state: &AppState, path: &str) -> AppResult<PathBuf> {
+fn guard(state: &Workspace, path: &str) -> AppResult<PathBuf> {
     state.roots()?.resolve_existing(Path::new(path))
 }
 
 #[tauri::command]
-pub async fn list_dir(path: String, state: State<'_, AppState>) -> AppResult<Vec<DirEntry>> {
+pub async fn list_dir(path: String, state: Ws) -> AppResult<Vec<DirEntry>> {
     let dir = guard(&state, &path)?;
     blocking(move || listing::list_dir(&dir)).await
 }
@@ -24,7 +22,7 @@ const MAX_IMAGE_BYTES: u64 = 50 * 1024 * 1024;
 
 /// Raw bytes of an image for the image viewer (sent as binary, not JSON).
 #[tauri::command]
-pub async fn read_image_file(path: String, state: State<'_, AppState>) -> AppResult<tauri::ipc::Response> {
+pub async fn read_image_file(path: String, state: Ws) -> AppResult<tauri::ipc::Response> {
     let file = guard(&state, &path)?;
     blocking(move || {
         let size = std::fs::metadata(&file)?.len();
@@ -41,7 +39,7 @@ pub async fn read_image_file(path: String, state: State<'_, AppState>) -> AppRes
 }
 
 #[tauri::command]
-pub async fn read_text_file(path: String, state: State<'_, AppState>) -> AppResult<FileContent> {
+pub async fn read_text_file(path: String, state: Ws) -> AppResult<FileContent> {
     let file = guard(&state, &path)?;
     blocking(move || files::read_text(&file)).await
 }
@@ -53,7 +51,7 @@ pub async fn write_text_file(
     line_ending: LineEnding,
     bom: bool,
     expected_mtime_ms: Option<i64>,
-    state: State<'_, AppState>,
+    state: Ws,
 ) -> AppResult<FileStat> {
     let file = match guard(&state, &path) {
         Ok(f) => f,
@@ -74,7 +72,7 @@ pub async fn write_text_file(
 /// Stat that tolerates deleted files (returns `exists: false`) but still refuses paths
 /// outside the workspace.
 #[tauri::command]
-pub async fn stat_path(path: String, state: State<'_, AppState>) -> AppResult<FileStat> {
+pub async fn stat_path(path: String, state: Ws) -> AppResult<FileStat> {
     match guard(&state, &path) {
         Ok(p) => Ok(files::stat(&p)),
         Err(AppError::NotFound(_)) if state.roots()?.contains_lexically(Path::new(&path)) => {
@@ -88,7 +86,7 @@ pub async fn stat_path(path: String, state: State<'_, AppState>) -> AppResult<Fi
 pub async fn create_file(
     parent: String,
     name: String,
-    state: State<'_, AppState>,
+    state: Ws,
 ) -> AppResult<String> {
     let target = state.roots()?.resolve_new(Path::new(&parent), &name)?;
     files::create_file(&target)?;
@@ -99,7 +97,7 @@ pub async fn create_file(
 pub async fn create_dir(
     parent: String,
     name: String,
-    state: State<'_, AppState>,
+    state: Ws,
 ) -> AppResult<String> {
     let target = state.roots()?.resolve_new(Path::new(&parent), &name)?;
     files::create_dir(&target)?;
@@ -111,7 +109,7 @@ pub async fn create_dir(
 pub async fn rename_path(
     path: String,
     new_name: String,
-    state: State<'_, AppState>,
+    state: Ws,
 ) -> AppResult<String> {
     let roots = state.roots()?;
     let from = roots.resolve_existing(Path::new(&path))?;
@@ -131,7 +129,7 @@ pub async fn rename_path(
 
 /// Moves an entry to the OS trash.
 #[tauri::command]
-pub async fn delete_path(path: String, state: State<'_, AppState>) -> AppResult<()> {
+pub async fn delete_path(path: String, state: Ws) -> AppResult<()> {
     let target = {
         let roots = state.roots()?;
         let t = roots.resolve_existing(Path::new(&path))?;

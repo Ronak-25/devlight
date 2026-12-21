@@ -5,13 +5,12 @@
 use std::path::PathBuf;
 
 use serde::Serialize;
-use tauri::{AppHandle, Manager};
 
 use super::blocking;
 use crate::error::{AppError, AppResult};
 use crate::git::{self, Branch, CommitDetails, CommitResult, DiffContents, Git, Log, RemoteResult, Status};
 use crate::shell_env::login_path;
-use crate::state::AppState;
+use crate::state::{Workspace, Ws};
 
 struct Ctx {
     git: Git,
@@ -19,8 +18,8 @@ struct Ctx {
     workspace: PathBuf,
 }
 
-fn ctx(app: &AppHandle) -> AppResult<Ctx> {
-    let workspace = app.state::<AppState>().roots()?.primary()?.to_path_buf();
+fn ctx(ws: &Workspace) -> AppResult<Ctx> {
+    let workspace = ws.roots()?.primary()?.to_path_buf();
     let git = Git::find(&login_path().path)?;
     let repo = git::repo_root(&git, &workspace)?
         .ok_or_else(|| AppError::Git("This folder is not in a Git repository.".into()))?;
@@ -54,9 +53,9 @@ pub enum GitState {
 }
 
 #[tauri::command]
-pub async fn git_status(app: AppHandle) -> AppResult<GitState> {
+pub async fn git_status(ws: Ws) -> AppResult<GitState> {
     blocking(move || {
-        let workspace = app.state::<AppState>().roots()?.primary()?.to_path_buf();
+        let workspace = ws.roots()?.primary()?.to_path_buf();
         let Ok(git) = Git::find(&login_path().path) else {
             return Ok(GitState::NoGit);
         };
@@ -71,9 +70,9 @@ pub async fn git_status(app: AppHandle) -> AppResult<GitState> {
 }
 
 #[tauri::command]
-pub async fn git_stage(paths: Vec<String>, app: AppHandle) -> AppResult<()> {
+pub async fn git_stage(paths: Vec<String>, ws: Ws) -> AppResult<()> {
     blocking(move || {
-        let c = ctx(&app)?;
+        let c = ctx(&ws)?;
         checked(&c, &paths)?;
         git::stage(&c.git, &c.repo, &paths)
     })
@@ -81,9 +80,9 @@ pub async fn git_stage(paths: Vec<String>, app: AppHandle) -> AppResult<()> {
 }
 
 #[tauri::command]
-pub async fn git_unstage(paths: Vec<String>, app: AppHandle) -> AppResult<()> {
+pub async fn git_unstage(paths: Vec<String>, ws: Ws) -> AppResult<()> {
     blocking(move || {
-        let c = ctx(&app)?;
+        let c = ctx(&ws)?;
         checked(&c, &paths)?;
         git::unstage(&c.git, &c.repo, &paths)
     })
@@ -91,9 +90,9 @@ pub async fn git_unstage(paths: Vec<String>, app: AppHandle) -> AppResult<()> {
 }
 
 #[tauri::command]
-pub async fn git_discard(paths: Vec<String>, app: AppHandle) -> AppResult<()> {
+pub async fn git_discard(paths: Vec<String>, ws: Ws) -> AppResult<()> {
     blocking(move || {
-        let c = ctx(&app)?;
+        let c = ctx(&ws)?;
         checked(&c, &paths)?;
         git::discard(&c.git, &c.repo, &paths)
     })
@@ -101,54 +100,54 @@ pub async fn git_discard(paths: Vec<String>, app: AppHandle) -> AppResult<()> {
 }
 
 #[tauri::command]
-pub async fn git_stash(message: Option<String>, app: AppHandle) -> AppResult<()> {
+pub async fn git_stash(message: Option<String>, ws: Ws) -> AppResult<()> {
     blocking(move || {
-        let c = ctx(&app)?;
+        let c = ctx(&ws)?;
         git::stash(&c.git, &c.repo, message.as_deref())
     })
     .await
 }
 
 #[tauri::command]
-pub async fn git_stash_pop(app: AppHandle) -> AppResult<()> {
+pub async fn git_stash_pop(ws: Ws) -> AppResult<()> {
     blocking(move || {
-        let c = ctx(&app)?;
+        let c = ctx(&ws)?;
         git::stash_pop(&c.git, &c.repo)
     })
     .await
 }
 
 #[tauri::command]
-pub async fn git_stash_count(app: AppHandle) -> AppResult<usize> {
+pub async fn git_stash_count(ws: Ws) -> AppResult<usize> {
     blocking(move || {
-        let c = ctx(&app)?;
+        let c = ctx(&ws)?;
         git::stash_count(&c.git, &c.repo)
     })
     .await
 }
 
 #[tauri::command]
-pub async fn git_undo_last_commit(app: AppHandle) -> AppResult<()> {
+pub async fn git_undo_last_commit(ws: Ws) -> AppResult<()> {
     blocking(move || {
-        let c = ctx(&app)?;
+        let c = ctx(&ws)?;
         git::undo_last_commit(&c.git, &c.repo)
     })
     .await
 }
 
 #[tauri::command]
-pub async fn git_commit(message: String, amend: bool, app: AppHandle) -> AppResult<CommitResult> {
+pub async fn git_commit(message: String, amend: bool, ws: Ws) -> AppResult<CommitResult> {
     blocking(move || {
-        let c = ctx(&app)?;
+        let c = ctx(&ws)?;
         git::commit(&c.git, &c.repo, &message, amend)
     })
     .await
 }
 
 #[tauri::command]
-pub async fn git_push(app: AppHandle) -> AppResult<RemoteResult> {
+pub async fn git_push(ws: Ws) -> AppResult<RemoteResult> {
     blocking(move || {
-        let c = ctx(&app)?;
+        let c = ctx(&ws)?;
         let st = git::status(&c.git, &c.repo, &c.workspace)?;
         git::push(&c.git, &c.repo, &st.branch)
     })
@@ -156,45 +155,45 @@ pub async fn git_push(app: AppHandle) -> AppResult<RemoteResult> {
 }
 
 #[tauri::command]
-pub async fn git_pull(app: AppHandle) -> AppResult<RemoteResult> {
+pub async fn git_pull(ws: Ws) -> AppResult<RemoteResult> {
     blocking(move || {
-        let c = ctx(&app)?;
+        let c = ctx(&ws)?;
         git::pull(&c.git, &c.repo)
     })
     .await
 }
 
 #[tauri::command]
-pub async fn git_fetch(app: AppHandle) -> AppResult<RemoteResult> {
+pub async fn git_fetch(ws: Ws) -> AppResult<RemoteResult> {
     blocking(move || {
-        let c = ctx(&app)?;
+        let c = ctx(&ws)?;
         git::fetch(&c.git, &c.repo)
     })
     .await
 }
 
 #[tauri::command]
-pub async fn git_branches(app: AppHandle) -> AppResult<Vec<Branch>> {
+pub async fn git_branches(ws: Ws) -> AppResult<Vec<Branch>> {
     blocking(move || {
-        let c = ctx(&app)?;
+        let c = ctx(&ws)?;
         git::branches(&c.git, &c.repo)
     })
     .await
 }
 
 #[tauri::command]
-pub async fn git_checkout(name: String, remote: bool, app: AppHandle) -> AppResult<()> {
+pub async fn git_checkout(name: String, remote: bool, ws: Ws) -> AppResult<()> {
     blocking(move || {
-        let c = ctx(&app)?;
+        let c = ctx(&ws)?;
         git::checkout(&c.git, &c.repo, &name, remote)
     })
     .await
 }
 
 #[tauri::command]
-pub async fn git_create_branch(name: String, app: AppHandle) -> AppResult<()> {
+pub async fn git_create_branch(name: String, ws: Ws) -> AppResult<()> {
     blocking(move || {
-        let c = ctx(&app)?;
+        let c = ctx(&ws)?;
         git::create_branch(&c.git, &c.repo, &name, None)
     })
     .await
@@ -206,10 +205,10 @@ pub async fn git_diff(
     orig_path: Option<String>,
     staged: bool,
     conflicted: bool,
-    app: AppHandle,
+    ws: Ws,
 ) -> AppResult<DiffContents> {
     blocking(move || {
-        let c = ctx(&app)?;
+        let c = ctx(&ws)?;
         let abs = git::checked_rel(&c.repo, &c.workspace, &path)?;
         if let Some(o) = &orig_path {
             // The old name of a rename may be outside the workspace sub-folder; it is only read
@@ -231,9 +230,9 @@ pub async fn git_diff(
 
 /// History for the Git Graph view (read-only).
 #[tauri::command]
-pub async fn git_log(skip: u32, limit: u32, app: AppHandle) -> AppResult<Log> {
+pub async fn git_log(skip: u32, limit: u32, ws: Ws) -> AppResult<Log> {
     blocking(move || {
-        let c = ctx(&app)?;
+        let c = ctx(&ws)?;
         git::log(&c.git, &c.repo, skip, limit)
     })
     .await
@@ -241,9 +240,9 @@ pub async fn git_log(skip: u32, limit: u32, app: AppHandle) -> AppResult<Log> {
 
 /// Message and changed files of one commit (read-only).
 #[tauri::command]
-pub async fn git_commit_details(hash: String, app: AppHandle) -> AppResult<CommitDetails> {
+pub async fn git_commit_details(hash: String, ws: Ws) -> AppResult<CommitDetails> {
     blocking(move || {
-        let c = ctx(&app)?;
+        let c = ctx(&ws)?;
         git::commit_details(&c.git, &c.repo, &hash)
     })
     .await

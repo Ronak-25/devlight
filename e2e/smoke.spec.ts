@@ -250,6 +250,17 @@ test('opens the Markdown preview in place of the source, from the tab bar and th
   await expect(inPlace.getByRole('heading', { name: 'Demo' })).toBeVisible();
 });
 
+test('opening another folder while a project is open uses a new window and keeps this one', async ({ page }) => {
+  await openFolder(page);
+  await openFromExplorer(page, 'README.md');
+  await page.getByRole('button', { name: 'Open…' }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).__e2e.newWindows)).toBe(1);
+  // Nothing in this window changed: same project, same open file, no unsaved-changes prompt.
+  await expect(page.getByRole('tab', { name: /README\.md/ })).toBeVisible();
+  await expect(page.getByRole('treeitem', { name: 'src' })).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
 test('opens images in a viewer tab with zoom and details', async ({ page }) => {
   await openFolder(page);
   await openFromExplorer(page, 'assets', 'logo.png');
@@ -272,6 +283,19 @@ test('opens images in a viewer tab with zoom and details', async ({ page }) => {
   await expect(viewer.locator('img')).toBeVisible();
   await page.getByRole('button', { name: 'Close logo.png' }).click();
   await expect(viewer).toHaveCount(0);
+});
+
+test('Source Control shows a failed status read and recovers with Try Again', async ({ page }) => {
+  await page.goto('./?git=1&gitfail');
+  await openFolder(page);
+  await page.keyboard.press('Control+Shift+G');
+  await expect(page.getByRole('alert').filter({ hasText: 'Could not read the Git status' })).toBeVisible();
+  await expect(page.getByText('index.lock exists')).toBeVisible();
+  await page.evaluate(() => {
+    (window as any).__e2e.git.fail = false;
+  });
+  await page.getByRole('button', { name: 'Try Again' }).click();
+  await expect(page.locator('.scm').getByText('util.py')).toBeVisible();
 });
 
 test('opens a diff as a tab and discards or reverts changes like VS Code', async ({ page }) => {

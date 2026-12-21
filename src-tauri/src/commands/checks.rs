@@ -8,12 +8,12 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager};
 
 use super::blocking;
 use crate::error::{AppError, AppResult};
 use crate::shell_env;
-use crate::state::AppState;
+use crate::state::Workspace;
+use crate::state::Ws;
 
 const CHECK_TIMEOUT: Duration = Duration::from_secs(180);
 const FORMAT_TIMEOUT: Duration = Duration::from_secs(20);
@@ -227,8 +227,7 @@ pub fn parse_tsc(out: &str, cwd: &Path) -> Vec<CheckDiagnostic> {
     diags
 }
 
-fn guarded(app: &AppHandle, path: Option<&str>) -> AppResult<(PathBuf, PathBuf)> {
-    let state = app.state::<AppState>();
+fn guarded(state: &Workspace, path: Option<&str>) -> AppResult<(PathBuf, PathBuf)> {
     let roots = state.roots()?;
     let ws = roots.primary()?.to_path_buf();
     let start = match path {
@@ -243,10 +242,10 @@ fn guarded(app: &AppHandle, path: Option<&str>) -> AppResult<(PathBuf, PathBuf)>
 pub async fn check_run(
     tool: String,
     path: Option<String>,
-    app: AppHandle,
+    state: Ws,
 ) -> AppResult<CheckResult> {
     blocking(move || {
-        let (ws, start) = guarded(&app, path.as_deref())?;
+        let (ws, start) = guarded(&state, path.as_deref())?;
         run_check(&tool, &ws, &start)
     })
     .await
@@ -324,10 +323,10 @@ fn truncate_chars(s: &mut String, max: usize) {
 pub async fn format_prettier(
     path: String,
     text: String,
-    app: AppHandle,
+    state: Ws,
 ) -> AppResult<Option<String>> {
     blocking(move || {
-        let (ws, file) = guarded(&app, Some(&path))?;
+        let (ws, file) = guarded(&state, Some(&path))?;
         prettier(&ws, &file, &text)
     })
     .await

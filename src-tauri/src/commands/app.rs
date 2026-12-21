@@ -1,5 +1,5 @@
 use serde::Serialize;
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 
 use crate::error::{AppError, AppResult};
 use crate::perf;
@@ -74,8 +74,25 @@ pub fn bench_log(line: String) -> AppResult<()> {
     Ok(())
 }
 
-/// Exits the app. The frontend calls this only after it has handled unsaved changes.
+/// Quit, step by step: the calling window has handled its unsaved changes, so it closes and
+/// the next window is asked to do the same. The app exits after the last one. Cancelling in
+/// any window stops the quit there.
 #[tauri::command]
-pub fn quit_app(app: AppHandle) {
-    app.exit(0);
+pub fn quit_app(app: AppHandle, window: tauri::WebviewWindow) {
+    let next = app
+        .webview_windows()
+        .into_iter()
+        .find(|(label, _)| label != window.label());
+    match next {
+        None => app.exit(0),
+        Some((label, w)) => {
+            let _ = w.set_focus();
+            if let Err(e) = app.emit_to(label.as_str(), crate::menu::QUIT_REQUESTED_EVENT, ()) {
+                log::warn!("could not forward quit request: {e}");
+                app.exit(0);
+                return;
+            }
+            let _ = window.destroy();
+        }
+    }
 }
