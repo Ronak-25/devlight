@@ -9,7 +9,7 @@ use tauri::{AppHandle, Manager};
 
 use super::blocking;
 use crate::error::{AppError, AppResult};
-use crate::git::{self, Branch, CommitResult, DiffContents, Git, RemoteResult, Status};
+use crate::git::{self, Branch, CommitDetails, CommitResult, DiffContents, Git, Log, RemoteResult, Status};
 use crate::shell_env::login_path;
 use crate::state::AppState;
 
@@ -179,6 +179,26 @@ pub async fn git_diff(
             staged,
             conflicted,
         )
+    })
+    .await
+}
+
+/// History for the Git Graph view (read-only).
+#[tauri::command]
+pub async fn git_log(skip: u32, limit: u32, app: AppHandle) -> AppResult<Log> {
+    blocking(move || {
+        let c = ctx(&app)?;
+        git::log(&c.git, &c.repo, skip, limit)
+    })
+    .await
+}
+
+/// Message and changed files of one commit (read-only).
+#[tauri::command]
+pub async fn git_commit_details(hash: String, app: AppHandle) -> AppResult<CommitDetails> {
+    blocking(move || {
+        let c = ctx(&app)?;
+        git::commit_details(&c.git, &c.repo, &hash)
     })
     .await
 }

@@ -30,7 +30,7 @@ export async function refreshStatus(): Promise<void> {
     return inFlight;
   }
   if (!useWorkspaceStore.getState().current) {
-    useGitStore.setState({ view: 'unknown', status: null });
+    useGitStore.setState({ view: 'unknown', status: null, graph: false });
     return;
   }
   stale = false;
@@ -38,7 +38,7 @@ export async function refreshStatus(): Promise<void> {
     try {
       const st = await gitService.status();
       if (st.kind === 'repo') useGitStore.setState({ view: 'repo', status: st.status });
-      else useGitStore.setState({ view: st.kind, status: null });
+      else useGitStore.setState({ view: st.kind, status: null, graph: false });
     } catch (e) {
       useGitStore.setState({ error: toIpcError(e).message });
     } finally {
@@ -144,6 +144,14 @@ export function openDiff(target: DiffTarget): void {
 
 export function closeDiff(): void {
   useGitStore.setState({ diff: null });
+}
+
+export function openGraph(): void {
+  useGitStore.setState({ graph: true });
+}
+
+export function closeGraph(): void {
+  useGitStore.setState({ graph: false });
 }
 
 export function showSourceControl(): void {

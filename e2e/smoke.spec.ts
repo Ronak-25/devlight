@@ -154,3 +154,52 @@ test('searches the workspace as you type', async ({ page }) => {
   await box.fill('zzz-not-there');
   await expect(page.locator('.search-view__summary')).toHaveText('No results');
 });
+
+test('shows the Git Graph with branches, refs and commit details', async ({ page }) => {
+  await page.goto('./?git=1');
+  await openFolder(page);
+  await page.keyboard.press('Control+Shift+G');
+  await page.locator('[title="Git Graph"]').click();
+  const graph = page.getByRole('region', { name: 'Git Graph' });
+  await expect(graph.getByRole('option')).toHaveCount(5);
+  await expect(graph.getByText('5 commits')).toBeVisible();
+  // Refs: current branch, remote branch, local branch and tag.
+  await expect(graph.locator('.git-ref.is-current', { hasText: 'main' })).toBeVisible();
+  await expect(graph.locator('.git-ref--remote', { hasText: 'origin/main' })).toBeVisible();
+  await expect(graph.locator('.git-ref--tag', { hasText: 'v1.0' })).toBeVisible();
+  // Two lanes: the merge opens a second column.
+  const widths = await graph.locator('.git-graph__svg').first().getAttribute('width');
+  expect(Number(widths)).toBeGreaterThan(30);
+  // Details for the selected commit, then open a changed file.
+  await graph.getByRole('option', { name: /Add greeting helper/ }).click();
+  const details = page.getByRole('region', { name: 'Commit details' });
+  await expect(details.getByText('3333333333333333333333333333333333333333')).toBeVisible();
+  await expect(details.getByText('2 files changed')).toBeVisible();
+  await expect(details.getByRole('button', { name: /old\.txt/ })).toBeDisabled();
+  await details.getByRole('button', { name: /app\.ts/ }).click();
+  await expect(graph).toHaveCount(0);
+  await expect(page.getByRole('tab', { name: 'app.ts', selected: true })).toBeVisible();
+  // Esc closes it.
+  await page.locator('[title="Git Graph"]').click();
+  await expect(page.getByRole('region', { name: 'Git Graph' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('region', { name: 'Git Graph' })).toHaveCount(0);
+});
+
+test('formats with the bundled Prettier when the project has none', async ({ page }) => {
+  await openFolder(page);
+  await openFromExplorer(page, 'src', 'app.ts');
+  await editor(page).click();
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+a' : 'Control+a');
+  await page.keyboard.insertText("const  x={a:1,b:[1,2,3]}\nfunction f( a:number ){return a*2}\n");
+  await page.getByRole('button', { name: 'Format' }).click();
+  await expect(editor(page)).toContainText('const x = { a: 1, b: [1, 2, 3] };');
+  await expect(editor(page)).toContainText('function f(a: number) {');
+  // The keyboard shortcut works too, and invalid code is reported, not changed.
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+a' : 'Control+a');
+  await page.keyboard.insertText('const = ;');
+  await editor(page).click();
+  await page.keyboard.press('Shift+Alt+KeyF');
+  await expect(page.locator('.statusbar__notice')).toContainText('Format failed');
+  await expect(editor(page)).toContainText('const = ;');
+});

@@ -1,5 +1,13 @@
 import { call } from './ipc';
-import type { GitBranch, GitCommitResult, GitDiffContents, GitRemoteResult, GitState } from '../types/ipc';
+import type {
+  GitBranch,
+  GitCommitDetails,
+  GitCommitResult,
+  GitDiffContents,
+  GitLog,
+  GitRemoteResult,
+  GitState,
+} from '../types/ipc';
 
 export const gitService = {
   status: (): Promise<GitState> => call('git_status'),
@@ -14,4 +22,6 @@ export const gitService = {
   createBranch: (name: string): Promise<null> => call('git_create_branch', { name }),
   diff: (path: string, origPath: string | null, staged: boolean, conflicted: boolean): Promise<GitDiffContents> =>
     call('git_diff', { path, origPath, staged, conflicted }),
+  log: (skip: number, limit: number): Promise<GitLog> => call('git_log', { skip, limit }),
+  commitDetails: (hash: string): Promise<GitCommitDetails> => call('git_commit_details', { hash }),
 };

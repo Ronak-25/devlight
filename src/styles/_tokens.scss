@@ -234,3 +234,4 @@ $panel-icons: (
   ('database', $icon-database),
   ('resources', $icon-resources)
 );
+$icon-graph: "#{$svg-head}<circle cx='4' cy='3.5' r='1.5'/><circle cx='4' cy='12.5' r='1.5'/><circle cx='12' cy='8' r='1.5'/><path d='M4 5v6M10.5 8H8c-2 0-4-1-4-3'/></svg>";

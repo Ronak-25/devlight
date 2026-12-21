@@ -34,3 +34,8 @@ export function initLsp(): void {
     void loadLsp();
   });
 }
+
+/** Format Document on the focused editor (loads the language-server chunk if needed). */
+export async function formatDocument(): Promise<void> {
+  await (await loadLsp()).formatActive();
+}

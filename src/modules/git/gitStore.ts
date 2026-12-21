@@ -22,6 +22,8 @@ interface GitState {
   amend: boolean;
   diff: DiffTarget | null;
   branchPicker: boolean;
+  /** The Git Graph (history) view is open. */
+  graph: boolean;
 }
 
 export const useGitStore = create<GitState>()(() => ({
@@ -34,6 +36,7 @@ export const useGitStore = create<GitState>()(() => ({
   amend: false,
   diff: null,
   branchPicker: false,
+  graph: false,
 }));
 
 export interface Groups {

@@ -2042,3 +2042,307 @@
     transition-duration: 1ms !important;
   }
 }
+
+
+// ==== Git Graph =================================================================================
+.scm__graph-btn {
+  font-size: 0;
+  &::before {
+    @include icon($icon-graph, 15px);
+  }
+}
+
+// Lane colours: readable on both themes.
+:root {
+  --graph-0: #4f8cff;
+  --graph-1: #e5a33b;
+  --graph-2: #3fb68b;
+  --graph-3: #d4648a;
+  --graph-4: #9b7cf0;
+  --graph-5: #2bb3c0;
+  --graph-6: #e07a4f;
+  --graph-7: #8fa63a;
+}
+
+.git-graph {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  animation: dl-opacity 120ms var(--ease);
+
+  &__header strong {
+    font-weight: 600;
+  }
+
+  // Shared column layout for the header and rows.
+  &__cols,
+  &__row {
+    display: grid;
+    grid-template-columns: var(--graph-w) minmax(0, 1fr) minmax(90px, 160px) 150px 70px;
+    align-items: center;
+    column-gap: 12px;
+    padding-right: 14px;
+  }
+  &__cols {
+    height: 26px;
+    border-bottom: 1px solid var(--border);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--fg-subtle);
+    .git-graph__g {
+      padding-left: 10px;
+    }
+  }
+  &__body {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  &__list {
+    flex: 1;
+    min-height: 0;
+    &:focus-visible {
+      outline: none;
+    }
+  }
+  &__row {
+    height: 100%;
+    font-size: 12.5px;
+    cursor: pointer;
+    &:hover {
+      background: var(--bg-hover);
+    }
+    &.is-selected {
+      background: var(--selection-row);
+    }
+    &.is-head .git-graph__text {
+      font-weight: 600;
+    }
+  }
+  &__g {
+    overflow: hidden;
+    height: 100%;
+  }
+  &__svg {
+    display: block;
+    path {
+      fill: none;
+      stroke-width: 2;
+    }
+    circle {
+      stroke: none;
+      &.is-head {
+        fill: var(--bg) !important;
+        stroke-width: 2.25;
+      }
+    }
+  }
+  &__subject {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  &__text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  &__author,
+  &__date {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--fg-muted);
+  }
+  &__hash {
+    font: 11.5px $font-mono;
+    color: var(--fg-subtle);
+  }
+  &__more {
+    display: flex;
+    justify-content: center;
+    padding: 8px;
+    border-top: 1px solid var(--border);
+  }
+
+  // Selected commit: a panel docked at the bottom.
+  &__details {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    max-height: 45%;
+    min-height: 140px;
+    border-top: 1px solid var(--border-strong);
+    background: var(--bg-elev);
+    > header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-bottom: 1px solid var(--border);
+      strong {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-weight: 600;
+      }
+    }
+    h3 {
+      margin: 12px 0 4px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--fg-subtle);
+    }
+  }
+  &__details-body {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding: 10px 14px 14px;
+  }
+  &__meta {
+    display: grid;
+    grid-template-columns: 80px minmax(0, 1fr);
+    gap: 4px 12px;
+    margin: 0;
+    font-size: 12.5px;
+    dt {
+      color: var(--fg-subtle);
+    }
+    dd {
+      margin: 0;
+      overflow-wrap: anywhere;
+    }
+    .mono {
+      font: 12px $font-mono;
+    }
+    .link {
+      margin-right: 8px;
+      font: inherit;
+      color: var(--accent);
+    }
+  }
+  &__message {
+    margin: 10px 0 0;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg);
+    font: 12px/1.5 $font-mono;
+    white-space: pre-wrap;
+  }
+  &__files {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  &__file {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    height: 24px;
+    padding: 0 6px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--fg);
+    font: inherit;
+    font-size: 12.5px;
+    text-align: left;
+    cursor: pointer;
+    &:hover:not(:disabled) {
+      background: var(--bg-hover);
+    }
+    &:disabled {
+      cursor: default;
+      opacity: 0.7;
+    }
+  }
+  &__file-name {
+    flex: none;
+  }
+  &__file-dir {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 11.5px;
+  }
+  &__status {
+    flex: none;
+    width: 14px;
+    font: 600 11px $font-mono;
+    text-align: center;
+    color: var(--fg-muted);
+    &.s-A {
+      color: var(--graph-2);
+    }
+    &.s-M,
+    &.s-T {
+      color: var(--graph-1);
+    }
+    &.s-D {
+      color: var(--danger);
+    }
+    &.s-R,
+    &.s-C {
+      color: var(--graph-0);
+    }
+  }
+}
+
+@for $i from 0 through 7 {
+  .git-graph__svg .gc#{$i} {
+    stroke: var(--graph-#{$i});
+    fill: var(--graph-#{$i});
+  }
+  .git-graph__svg path.gc#{$i} {
+    fill: none;
+  }
+}
+
+// Branch, remote and tag labels before the subject.
+.git-ref {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  max-width: 180px;
+  padding: 0 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-radius: 4px;
+  border: 1px solid var(--border-strong);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--fg-muted);
+  background: var(--bg-elev);
+  &--branch {
+    color: var(--accent);
+    border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+    background: var(--accent-soft);
+  }
+  &--tag {
+    color: var(--graph-1);
+    border-color: color-mix(in srgb, var(--graph-1) 40%, transparent);
+  }
+  &--head,
+  &.is-current {
+    color: var(--accent-fg);
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+}

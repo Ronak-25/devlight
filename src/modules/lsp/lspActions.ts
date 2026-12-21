@@ -14,7 +14,7 @@ import type { CheckTool, LspExitPayload } from '../../types/ipc';
 import { baseName } from '../../utils/path';
 import { openFile, setDocLspExtension, updateDocPanes } from '../editor/editorActions';
 import { useEditorStore } from '../editor/editorStore';
-import { docs, onDocEvent, type DocEvent } from '../editor/registry';
+import { docs, onDocEvent, views, type DocEvent } from '../editor/registry';
 import { LspClient } from './client';
 import { lspFeatures } from './features';
 import {
@@ -488,7 +488,7 @@ function showBottom(view: 'problems' | 'references'): void {
   if (!layout.visible.bottom) layout.toggle('bottom');
 }
 
-/** Prettier from the project when it has one, else the language server's formatter. */
+/** Prettier from the project when it has one, else the language server's formatter, else bundled Prettier. */
 export async function formatView(view: EditorView): Promise<void> {
   const path = pathOfView(view) ?? activePath();
   const rec = path ? docs.get(path) : undefined;
@@ -504,11 +504,22 @@ export async function formatView(view: EditorView): Promise<void> {
       }
     }
     const session = sessionFor(path);
+    const unit = rec.config.indent.unit;
     if (!session?.client?.capabilities.documentFormattingProvider) {
-      notify(`No formatter for ${rec.config.languageId}: add Prettier to the project or install a language server.`);
+      // Neither the project's Prettier nor a language server: the Prettier bundled with DevLite.
+      const { formatBundled } = await import('../format/bundledPrettier');
+      const formatted = await formatBundled(before.toString(), rec.config.languageId, path, {
+        tabWidth: unit === '\t' ? rec.config.indent.tabSize : unit.length,
+        useTabs: unit === '\t',
+      });
+      if (formatted === null) {
+        notify(`No formatter for ${rec.config.languageId}: install a language server for it.`);
+        return;
+      }
+      if (view.state.doc !== before) return; // edited meanwhile: don't clobber
+      applyMinimalReplace(view, formatted);
       return;
     }
-    const unit = rec.config.indent.unit;
     const edits = await session.client.request<TextEdit[] | null>('textDocument/formatting', {
       textDocument: { uri: pathToUri(path) },
       options: { tabSize: unit === '\t' ? rec.config.indent.tabSize : unit.length, insertSpaces: unit !== '\t' },
@@ -534,6 +545,16 @@ function applyMinimalReplace(view: EditorView, next: string): void {
     endNext--;
   }
   view.dispatch({ changes: { from: start, to: endCur, insert: next.slice(start, endNext) }, userEvent: 'format' });
+}
+
+/** Format Document (⇧⌥F) on the focused editor, from anywhere (no language server needed). */
+export async function formatActive(): Promise<void> {
+  const view = views.get(useEditorStore.getState().focused);
+  if (!view || !activePath()) {
+    notify('Open a file to format it.');
+    return;
+  }
+  await formatView(view);
 }
 
 function activePath(): string | null {

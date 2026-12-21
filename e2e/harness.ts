@@ -25,6 +25,16 @@ const calls: string[] = [];
 const writes: { path: string; content: string }[] = [];
 const unknown = new Set<string>();
 let terminals = 0;
+// `?git=1`: the folder is a repository with a small branched history (Git Graph tests).
+const gitRepo = new URLSearchParams(location.search).has('git');
+const h = (n: number) => String(n).repeat(40);
+const gitLog = [
+  { hash: h(5), parents: [h(4), h(3)], author: 'Ann Lee', time: 1_700_000_500, refs: ['HEAD -> refs/heads/main', 'refs/remotes/origin/main'], subject: 'Merge branch feature' },
+  { hash: h(3), parents: [h(2)], author: 'Bo Chen', time: 1_700_000_400, refs: ['refs/heads/feature', 'tag: refs/tags/v1.0'], subject: 'Add greeting helper' },
+  { hash: h(4), parents: [h(2)], author: 'Ann Lee', time: 1_700_000_300, refs: [], subject: 'Fix README typo' },
+  { hash: h(2), parents: [h(1)], author: 'Ann Lee', time: 1_700_000_200, refs: [], subject: 'Add app entry point' },
+  { hash: h(1), parents: [], author: 'Ann Lee', time: 1_700_000_100, refs: [], subject: 'Initial commit' },
+];
 
 function dirs(): Set<string> {
   const out = new Set<string>([ROOT]);
@@ -97,7 +107,33 @@ function handle(cmd: string, a: Record<string, unknown>): unknown {
         .slice(0, Number(a.limit) || 50);
     }
     case 'git_status':
-      return { kind: 'noRepo' };
+      if (!gitRepo) return { kind: 'noRepo' };
+      return {
+        kind: 'repo',
+        status: {
+          repoRoot: ROOT,
+          branch: { head: 'main', oid: h(5), upstream: 'origin/main', ahead: 0, behind: 0 },
+          entries: [],
+          truncated: false,
+          operation: null,
+          elapsedMs: 1,
+        },
+      };
+    case 'git_log': {
+      const skip = Number(a.skip) || 0;
+      const limit = Number(a.limit) || 300;
+      return { commits: gitLog.slice(skip, skip + limit), hasMore: skip + limit < gitLog.length };
+    }
+    case 'git_commit_details': {
+      const c = gitLog.find((x) => x.hash.startsWith(String(a.hash)));
+      if (!c) fail('git', 'unknown commit');
+      return {
+        hash: c.hash, parents: c.parents, author: c.author, authorEmail: 'dev@example.invalid', authorTime: c.time,
+        committer: c.author, commitTime: c.time, message: `${c.subject}\n\nMore detail.`,
+        files: [{ status: 'M', path: 'src/app.ts', origPath: null }, { status: 'D', path: 'old.txt', origPath: null }],
+        truncated: false,
+      };
+    }
     case 'task_list':
       return [];
     case 'runtime_list':
@@ -131,6 +167,9 @@ function handle(cmd: string, a: Record<string, unknown>): unknown {
       return null;
     case 'terminal_busy':
       return false;
+    case 'format_prettier':
+      // The demo project has no Prettier of its own.
+      return null;
     case 'lsp_resolve':
       // No language server in the harness: the editor works without one.
       return { serverId: null, root: null, available: false, reason: null, initializationOptions: null, configFile: '/e2e/language_servers.json' };

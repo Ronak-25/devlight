@@ -1,7 +1,7 @@
 import { useMemo, type KeyboardEvent } from 'react';
 import type { GitStatusEntry } from '../../types/ipc';
 import { openFile } from '../editor/editorApi';
-import { commit, fetchRemote, openDiff, pull, push, stage, unstage } from './gitActions';
+import { commit, fetchRemote, openDiff, openGraph, pull, push, stage, unstage } from './gitActions';
 import { groupEntries, statusLetter, useGitStore } from './gitStore';
 
 const MAX_ROWS_PER_GROUP = 1000;
@@ -50,6 +50,9 @@ export function SourceControlView() {
           <span className="muted">no upstream</span>
         )}
         <span className="scm__spacer" />
+        <button type="button" className="icon-btn scm__graph-btn" title="Git Graph" onClick={openGraph}>
+          Git Graph
+        </button>
         <button type="button" className="icon-btn" title="Fetch (git fetch --prune)" disabled={disabled} onClick={() => void fetchRemote()}>
           ⟳
         </button>

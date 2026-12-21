@@ -61,6 +61,8 @@ export default defineConfig({
     watch: { ignored: ['**/src-tauri/**'] },
   },
   envPrefix: ['VITE_', 'TAURI_ENV_'],
+  // The bundled-Prettier worker loads each language's plugin as its own chunk.
+  worker: { format: 'es' },
   build: {
     // WKWebView on macOS 12+ / WebView2 on Windows.
     target: process.env['TAURI_ENV_PLATFORM'] === 'windows' ? 'chrome105' : 'safari15',

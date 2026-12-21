@@ -286,6 +286,8 @@ export interface CommandMap {
   db_query: { args: { id: number; script: string; maxRows: number | null; timeoutSecs: number | null }; result: DbQueryOutput };
   db_cancel: { args: { id: number }; result: boolean };
   db_tools: { args: Record<string, never>; result: DbTools };
+  git_log: { args: { skip: number; limit: number }; result: GitLog };
+  git_commit_details: { args: { hash: string }; result: GitCommitDetails };
   git_diff: {
     args: { path: string; origPath: string | null; staged: boolean; conflicted: boolean };
     result: GitDiffContents;
@@ -432,3 +434,38 @@ export interface GitDiffContents {
   modifiedLabel: string;
 }
 
+
+export interface GitLogCommit {
+  hash: string;
+  parents: string[];
+  author: string;
+  /** Author date, Unix seconds. */
+  time: number;
+  /** Full decorations: "HEAD -> refs/heads/main", "refs/remotes/origin/main", "tag: refs/tags/v1". */
+  refs: string[];
+  subject: string;
+}
+
+export interface GitLog {
+  commits: GitLogCommit[];
+  hasMore: boolean;
+}
+
+export interface GitCommitFile {
+  status: string;
+  path: string;
+  origPath: string | null;
+}
+
+export interface GitCommitDetails {
+  hash: string;
+  parents: string[];
+  author: string;
+  authorEmail: string;
+  authorTime: number;
+  committer: string;
+  commitTime: number;
+  message: string;
+  files: GitCommitFile[];
+  truncated: boolean;
+}

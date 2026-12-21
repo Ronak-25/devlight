@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 
 use crate::error::{AppError, AppResult};
-pub use parse::{Branch, BranchInfo, StatusEntry};
+pub use parse::{Branch, BranchInfo, CommitFile, LogCommit, StatusEntry};
 
 pub const STATUS_TIMEOUT: Duration = Duration::from_secs(30);
 pub const LOCAL_TIMEOUT: Duration = Duration::from_secs(60);
@@ -566,6 +566,143 @@ pub fn diff_contents(
             modified_label: "Working tree".into(),
         })
     }
+}
+
+// ---- history (Git Graph) ------------------------------------------------------------------------
+
+/// Most commits one `log` call returns.
+pub const MAX_LOG_PAGE: u32 = 1000;
+/// Files listed for one commit.
+pub const MAX_COMMIT_FILES: usize = 2000;
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Log {
+    pub commits: Vec<LogCommit>,
+    /// More commits follow this page.
+    pub has_more: bool,
+}
+
+/// One page of the history of every branch, remote branch and tag, newest first, parents always
+/// after their children (`--date-order`). Read-only.
+pub fn log(git: &Git, repo: &Path, skip: u32, limit: u32) -> AppResult<Log> {
+    let limit = limit.clamp(1, MAX_LOG_PAGE);
+    let max = format!("--max-count={}", limit + 1);
+    let skip = format!("--skip={skip}");
+    // HEAD may be detached; before the first commit it does not resolve, and there is no history.
+    let has_head = git
+        .run(repo, &["rev-parse", "--verify", "--quiet", "HEAD"], None, LOCAL_TIMEOUT)?
+        .code
+        == Some(0);
+    let mut args = vec![
+        "-c",
+        "log.showSignature=false",
+        "log",
+        "--date-order",
+        "--decorate=full",
+        "--no-color",
+        parse::LOG_FORMAT,
+        &max,
+        &skip,
+        "--branches",
+        "--remotes",
+        "--tags",
+    ];
+    if has_head {
+        args.push("HEAD");
+    }
+    let out = git.run(repo, &args, None, LOCAL_TIMEOUT)?;
+    if out.code != Some(0) {
+        // No refs at all yet: an empty history, not an error.
+        if !has_head {
+            return Ok(Log { commits: Vec::new(), has_more: false });
+        }
+        return Err(AppError::Git(git_message(&out)));
+    }
+    let mut commits = parse::log(&String::from_utf8_lossy(&out.stdout));
+    let has_more = commits.len() > limit as usize;
+    commits.truncate(limit as usize);
+    Ok(Log { commits, has_more })
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommitDetails {
+    pub hash: String,
+    pub parents: Vec<String>,
+    pub author: String,
+    pub author_email: String,
+    pub author_time: i64,
+    pub committer: String,
+    pub commit_time: i64,
+    pub message: String,
+    /// Compared with the first parent (or the empty tree for a root commit).
+    pub files: Vec<CommitFile>,
+    pub truncated: bool,
+}
+
+/// A full object id or an abbreviation of one: hex only, so it can never be read as an option.
+pub fn check_hash(hash: &str) -> AppResult<()> {
+    if (4..=64).contains(&hash.len()) && hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+        Ok(())
+    } else {
+        Err(AppError::Git(format!("Invalid commit id: {hash}")))
+    }
+}
+
+pub fn commit_details(git: &Git, repo: &Path, hash: &str) -> AppResult<CommitDetails> {
+    check_hash(hash)?;
+    let spec = format!("{hash}^{{commit}}");
+    let out = git.ok(
+        repo,
+        &[
+            "-c",
+            "log.showSignature=false",
+            "show",
+            "--no-patch",
+            "--no-color",
+            "--format=%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%cn%x1f%ct%x1f%B",
+            &spec,
+        ],
+        None,
+        LOCAL_TIMEOUT,
+    )?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    let f: Vec<&str> = text.splitn(8, '\x1f').collect();
+    let [full, parents, author, email, at, committer, ct, message] = f.as_slice() else {
+        return Err(AppError::Git(format!("Could not read commit {hash}")));
+    };
+    let parents: Vec<String> = parents.split_whitespace().map(str::to_string).collect();
+    let full = full.trim().to_string();
+    let diff = match parents.first() {
+        Some(p) => git.ok(
+            repo,
+            &["diff-tree", "-r", "-z", "-M", "--name-status", "--no-commit-id", p, &full],
+            None,
+            LOCAL_TIMEOUT,
+        )?,
+        None => git.ok(
+            repo,
+            &["diff-tree", "-r", "-z", "-M", "--name-status", "--no-commit-id", "--root", &full],
+            None,
+            LOCAL_TIMEOUT,
+        )?,
+    };
+    let mut files = parse::name_status_z(&diff.stdout);
+    let truncated = files.len() > MAX_COMMIT_FILES;
+    files.truncate(MAX_COMMIT_FILES);
+    Ok(CommitDetails {
+        hash: full,
+        parents,
+        author: (*author).into(),
+        author_email: (*email).into(),
+        author_time: at.trim().parse().unwrap_or(0),
+        committer: (*committer).into(),
+        commit_time: ct.trim().parse().unwrap_or(0),
+        message: message.trim_end().into(),
+        files,
+        truncated,
+    })
 }
 
 #[cfg(all(test, unix))]

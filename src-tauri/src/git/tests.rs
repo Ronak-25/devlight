@@ -454,3 +454,58 @@ sleep 7431
         .count();
     assert_eq!(left, 0, "hook processes survived the timeout");
 }
+
+#[test]
+fn log_pages_history_with_merges_and_details_list_files() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = new_repo(&tmp.path().join("r"));
+    let g = git();
+    // Empty repository: no history, no error.
+    let empty = log(&g, &repo, 0, 50).unwrap();
+    assert!(empty.commits.is_empty() && !empty.has_more);
+
+    write(&repo, "a.txt", "1\n");
+    sh(&repo, &["add", "."]);
+    sh(&repo, &["commit", "-q", "-m", "root"]);
+    sh(&repo, &["switch", "-q", "-c", "side"]);
+    write(&repo, "b.txt", "side\n");
+    sh(&repo, &["add", "."]);
+    sh(&repo, &["commit", "-q", "-m", "side work"]);
+    sh(&repo, &["switch", "-q", "main"]);
+    sh(&repo, &["mv", "a.txt", "c.txt"]);
+    sh(&repo, &["commit", "-q", "-m", "rename"]);
+    sh(&repo, &["merge", "-q", "--no-ff", "-m", "merge side", "side"]);
+    sh(&repo, &["tag", "v1"]);
+
+    let all = log(&g, &repo, 0, 50).unwrap();
+    let subjects: Vec<&str> = all.commits.iter().map(|c| c.subject.as_str()).collect();
+    assert_eq!(subjects.len(), 4);
+    assert_eq!(subjects[0], "merge side");
+    assert_eq!(subjects[3], "root");
+    assert_eq!(all.commits[0].parents.len(), 2);
+    assert!(all.commits[0].refs.iter().any(|r| r == "HEAD -> refs/heads/main"));
+    assert!(all.commits[0].refs.iter().any(|r| r == "tag: refs/tags/v1"));
+    // Same order as the CLI.
+    let cli = sh(&repo, &["log", "--date-order", "--format=%H", "--branches", "--tags", "HEAD"]);
+    let ours: Vec<&str> = all.commits.iter().map(|c| c.hash.as_str()).collect();
+    assert_eq!(ours, cli.lines().collect::<Vec<_>>());
+
+    let page = log(&g, &repo, 1, 2).unwrap();
+    assert_eq!(page.commits.len(), 2);
+    assert!(page.has_more);
+    assert_eq!(page.commits[0].hash, all.commits[1].hash);
+
+    let rename = all.commits.iter().find(|c| c.subject == "rename").unwrap();
+    let d = commit_details(&g, &repo, &rename.hash[..10]).unwrap();
+    assert_eq!(d.hash, rename.hash);
+    assert_eq!(d.message, "rename");
+    assert_eq!(d.files.len(), 1);
+    assert_eq!(d.files[0].status, "R");
+    assert_eq!(d.files[0].path, "c.txt");
+    let root = commit_details(&g, &repo, &all.commits[3].hash).unwrap();
+    assert_eq!(root.files[0].path, "a.txt");
+    assert_eq!(root.files[0].status, "A");
+    // Never an option or a revision expression.
+    assert!(commit_details(&g, &repo, "--all").is_err());
+    assert!(commit_details(&g, &repo, "HEAD~1").is_err());
+}

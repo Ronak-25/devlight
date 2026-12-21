@@ -61,6 +61,8 @@ macro_rules! app_handlers {
             commands::git::git_checkout,
             commands::git::git_create_branch,
             commands::git::git_diff,
+            commands::git::git_log,
+            commands::git::git_commit_details,
             commands::lsp::lsp_resolve,
             commands::lsp::lsp_start,
             commands::lsp::lsp_send,

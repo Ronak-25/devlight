@@ -1,4 +1,5 @@
-import { loadLsp } from '../lsp/lspEntry';
+import { formatDocument, loadLsp } from '../lsp/lspEntry';
+import { bundledParser } from '../format/formatLanguages';
 import { useLspStore, type ServerState } from '../lsp/lspStore';
 import { useEditorStore } from './editorStore';
 import { enableHighlighting } from './editorApi';
@@ -36,6 +37,11 @@ export function EditorStatus() {
           onClick={() => useLayoutStore.getState().toggle('right')}
         >
           Open Preview
+        </button>
+      ) : null}
+      {!meta.readonly && (bundledParser(meta.languageId) || server?.state === 'ready') ? (
+        <button type="button" className="statusbar__item statusbar__format" title="Format Document (⇧⌥F)" onClick={() => void formatDocument()}>
+          Format
         </button>
       ) : null}
       {progress ? <span className="muted">{progress}</span> : null}

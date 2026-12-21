@@ -29,12 +29,15 @@ import { focusSearch, setQuickOpen, useUiStore } from '../stores/ui';
 import { useGitStore } from '../modules/git/gitStore';
 import { showSourceControl } from '../modules/git/gitActions';
 import { useGlobalShortcuts, type ShortcutTable } from '../hooks/useGlobalShortcuts';
+import { formatDocument } from '../modules/lsp/lspEntry';
 
 // Separate chunk (with its CSS): loaded the first time the preview panel opens.
 // The editor (CodeMirror) is its own chunk: the welcome screen never loads it.
 const EditorArea = lazy(() => import('../modules/editor/EditorArea').then((m) => ({ default: m.EditorArea })));
 const MarkdownPreview = lazy(() => import('../modules/markdown/MarkdownPreview'));
 const DiffView = lazy(() => import('../modules/git/DiffView'));
+// Git Graph: its own chunk, loaded the first time it is opened.
+const GitGraph = lazy(() => import('../modules/git/GitGraph'));
 const BranchPicker = lazy(() => import('../modules/git/BranchPicker').then((m) => ({ default: m.BranchPicker })));
 
 function whenWorkspace(run: () => void): () => void {
@@ -57,6 +60,7 @@ export function App() {
   const quickOpen = useUiStore((s) => s.quickOpen);
   const languagePicker = useUiStore((s) => s.languagePicker);
   const diffOpen = useGitStore((s) => s.diff !== null);
+  const graphOpen = useGitStore((s) => s.graph);
   const branchPicker = useGitStore((s) => s.branchPicker);
 
   useAppEvents();
@@ -99,6 +103,8 @@ export function App() {
       ['Mod+Shift+Enter', () => void import('../modules/database/dbActions').then((m) => m.runEditorSelection())],
       ['Ctrl+`', whenWorkspace(() => void focusOrCreateTerminal())],
       ['Alt+z', () => updateSettings({ wordWrap: !useSettingsStore.getState().wordWrap })],
+      // Format Document. With a language server attached, the editor's own key binding runs first.
+      ['Shift+Alt+F', whenWorkspace(() => void formatDocument())],
     ];
   }, []);
   useGlobalShortcuts(shortcuts);
@@ -140,6 +146,11 @@ export function App() {
             ) : (
               <Welcome />
             )}
+            {graphOpen && workspace ? (
+              <Suspense fallback={null}>
+                <GitGraph />
+              </Suspense>
+            ) : null}
             {diffOpen && workspace ? (
               <Suspense fallback={null}>
                 <DiffView />

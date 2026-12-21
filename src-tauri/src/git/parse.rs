@@ -194,6 +194,92 @@ pub fn branches(text: &str) -> Vec<Branch> {
         .collect()
 }
 
+/// One commit of the history graph.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct LogCommit {
+    pub hash: String,
+    pub parents: Vec<String>,
+    pub author: String,
+    pub time: i64,
+    /// `%D` decorations (`--decorate=full`): `HEAD -> refs/heads/main`, `refs/remotes/origin/main`,
+    /// `tag: refs/tags/v1`.
+    pub refs: Vec<String>,
+    pub subject: String,
+}
+
+/// Field and record separators of the `git log` format below (never in names or subjects).
+pub const LOG_FORMAT: &str = "--format=%x1e%H%x1f%P%x1f%an%x1f%at%x1f%D%x1f%s";
+
+/// Parses `git log` output written with [`LOG_FORMAT`].
+pub fn log(text: &str) -> Vec<LogCommit> {
+    text.split('\x1e')
+        .filter_map(|rec| {
+            let rec = rec.trim_end_matches(['\n', '\r']);
+            let mut f = rec.splitn(6, '\x1f');
+            let hash = f.next()?.trim();
+            if hash.is_empty() {
+                return None;
+            }
+            let parents = f.next()?.split_whitespace().map(str::to_string).collect();
+            let author = f.next()?.to_string();
+            let time = f.next()?.trim().parse().unwrap_or(0);
+            let refs = f
+                .next()?
+                .split(", ")
+                .map(str::trim)
+                .filter(|r| !r.is_empty())
+                .map(str::to_string)
+                .collect();
+            let subject = f.next().unwrap_or("").to_string();
+            Some(LogCommit {
+                hash: hash.into(),
+                parents,
+                author,
+                time,
+                refs,
+                subject,
+            })
+        })
+        .collect()
+}
+
+/// A file changed by a commit (`git diff-tree --name-status`).
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CommitFile {
+    /// A, M, D, R, C, T (the score of R/C is dropped).
+    pub status: String,
+    pub path: String,
+    pub orig_path: Option<String>,
+}
+
+/// Parses `git diff-tree -z --name-status` output.
+pub fn name_status_z(raw: &[u8]) -> Vec<CommitFile> {
+    let text = String::from_utf8_lossy(raw);
+    let mut it = text.split('\0').filter(|s| !s.is_empty());
+    let mut out = Vec::new();
+    while let Some(code) = it.next() {
+        let status: String = code.chars().take(1).collect();
+        let Some(first) = it.next() else { break };
+        if status == "R" || status == "C" {
+            let Some(second) = it.next() else { break };
+            out.push(CommitFile {
+                status,
+                path: second.into(),
+                orig_path: Some(first.into()),
+            });
+        } else {
+            out.push(CommitFile {
+                status,
+                path: first.into(),
+                orig_path: None,
+            });
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -255,5 +341,29 @@ u UU N... 100644 100644 100644 100644 e1 e2 e3 conflict.txt\0\
         assert!(b[0].current && !b[0].remote && b[0].upstream.as_deref() == Some("origin/main"));
         assert_eq!(b[1].upstream, None);
         assert!(b[2].remote && b[2].name == "origin/main");
+    }
+
+    #[test]
+    fn parses_log_records() {
+        let raw = "\x1eaaa\x1fbbb ccc\x1fAnn Lee\x1f1700000000\x1fHEAD -> main, origin/main, tag: v1\x1fMerge it\n\
+\x1ebbb\x1f\x1fBo\x1f1690000000\x1f\x1fFirst: a\x1fb\n";
+        let c = log(raw);
+        assert_eq!(c.len(), 2);
+        assert_eq!(c[0].parents, vec!["bbb", "ccc"]);
+        assert_eq!(c[0].refs, vec!["HEAD -> main", "origin/main", "tag: v1"]);
+        assert_eq!(c[0].subject, "Merge it");
+        assert!(c[1].parents.is_empty() && c[1].refs.is_empty());
+        assert_eq!(c[1].subject, "First: a\x1fb");
+        assert!(log("").is_empty());
+    }
+
+    #[test]
+    fn parses_name_status() {
+        let f = name_status_z(b"M\0src/a.ts\0R087\0old.ts\0new.ts\0A\0b c.txt\0");
+        assert_eq!(f.len(), 3);
+        assert_eq!(f[1].status, "R");
+        assert_eq!(f[1].orig_path.as_deref(), Some("old.ts"));
+        assert_eq!(f[1].path, "new.ts");
+        assert_eq!(f[2].path, "b c.txt");
     }
 }
