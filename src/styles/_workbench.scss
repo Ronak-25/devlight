@@ -1009,10 +1009,11 @@
     background: none;
     text-align: left;
     cursor: pointer;
+    // Soft tint on hover instead of a solid fill: calmer, and the text keeps full contrast.
     &:hover:not(:disabled),
     &:focus-visible {
-      background: var(--accent);
-      color: var(--accent-fg);
+      background: var(--accent-soft);
+      color: var(--fg);
       outline: none;
     }
     &.is-danger {
@@ -1020,8 +1021,8 @@
     }
     &.is-danger:hover:not(:disabled),
     &.is-danger:focus-visible {
-      background: var(--danger);
-      color: #fff;
+      background: var(--danger-soft);
+      color: var(--danger);
     }
     &:disabled {
       opacity: 0.45;
@@ -2090,11 +2091,11 @@
 
 // Lane colours: readable on both themes.
 :root {
-  --graph-0: #4f8cff;
+  --graph-0: #7d79ff;
   --graph-1: #e5a33b;
   --graph-2: #3fb68b;
   --graph-3: #d4648a;
-  --graph-4: #9b7cf0;
+  --graph-4: #4f8cff;
   --graph-5: #2bb3c0;
   --graph-6: #e07a4f;
   --graph-7: #8fa63a;

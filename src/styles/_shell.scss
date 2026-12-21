@@ -321,8 +321,8 @@
       background:
         url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M8.5 7.5L4 12l4.5 4.5M15.5 7.5L20 12l-4.5 4.5'/></svg>")
           center / 24px no-repeat,
-        linear-gradient(135deg, #7aa0ff, #4f6ff0 55%, #7b5cf0);
-      box-shadow: 0 8px 20px rgb(79 111 240 / 35%), inset 0 1px 0 rgb(255 255 255 / 25%);
+        linear-gradient(135deg, #9c98ff, #6457f0 55%, #a25cf0);
+      box-shadow: 0 8px 20px rgb(100 87 240 / 35%), inset 0 1px 0 rgb(255 255 255 / 25%);
     }
   }
   > .btn--primary {
@@ -331,7 +331,7 @@
     padding: 0 18px;
     font-size: 13.5px;
     border-radius: 8px;
-    box-shadow: 0 6px 16px rgb(79 111 240 / 28%);
+    box-shadow: 0 6px 16px rgb(100 87 240 / 28%);
     &::before {
       @include icon($icon-folder, 16px);
     }
