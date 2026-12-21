@@ -36,7 +36,7 @@ export function SourceControlView() {
         <button
           type="button"
           className="btn btn--small"
-          title="Switch or create a branch"
+          title={`${branch.head ?? 'Detached HEAD'} — switch or create a branch`}
           disabled={disabled}
           onClick={() => useGitStore.setState({ branchPicker: true })}
         >

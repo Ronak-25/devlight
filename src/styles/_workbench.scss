@@ -1258,24 +1258,41 @@
   &__spacer {
     flex: 1;
   }
+  // Branch, sync state and actions on one row. The branch name is the part that shortens (with
+  // an ellipsis at its end); the sync pill and the action buttons always stay whole.
   &__branch {
     display: flex;
     align-items: center;
     gap: 6px;
+    min-width: 0;
     padding: 0 10px 8px;
-    .btn {
-      max-width: 60%;
+    > .btn {
+      display: block;
+      flex: 0 1 auto;
+      min-width: 48px;
       overflow: hidden;
       text-overflow: ellipsis;
+      white-space: nowrap;
+      text-align: left;
+    }
+    > .muted {
+      flex: none;
+      height: 20px;
+      padding: 0 7px;
+      border-radius: 10px;
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      font-size: 11px;
+      line-height: 18px;
+      font-variant-numeric: tabular-nums;
       white-space: nowrap;
     }
-    // Sync state ("↑1 ↓0", "no upstream") stays on one line and shortens if space runs out.
-    > .muted {
+    > .scm__spacer {
+      flex: 1 1 0;
       min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      font-size: 12px;
+    }
+    > .icon-btn {
+      flex: none;
     }
   }
   &__commit {
@@ -2049,6 +2066,25 @@
   font-size: 0;
   &::before {
     @include icon($icon-graph, 15px);
+  }
+}
+// Fetch / pull / push: drawn icons in place of the text glyphs, same size as the graph icon.
+.scm__branch > .icon-btn {
+  &[title^='Fetch'],
+  &[title^='Pull'],
+  &[title^='Push'],
+  &[title^='Publish'] {
+    font-size: 0;
+  }
+  &[title^='Fetch']::before {
+    @include icon($icon-refresh, 15px);
+  }
+  &[title^='Pull']::before {
+    @include icon($icon-pull, 15px);
+  }
+  &[title^='Push']::before,
+  &[title^='Publish']::before {
+    @include icon($icon-push, 15px);
   }
 }
 
