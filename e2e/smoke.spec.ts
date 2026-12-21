@@ -253,7 +253,7 @@ test('opens the Markdown preview in place of the source, from the tab bar and th
 test('opening another folder while a project is open uses a new window and keeps this one', async ({ page }) => {
   await openFolder(page);
   await openFromExplorer(page, 'README.md');
-  await page.getByRole('button', { name: 'Open…' }).click();
+  await page.getByRole('button', { name: 'demo, Open Folder' }).click();
   await expect.poll(() => page.evaluate(() => (window as any).__e2e.newWindows)).toBe(1);
   // Nothing in this window changed: same project, same open file, no unsaved-changes prompt.
   await expect(page.getByRole('tab', { name: /README\.md/ })).toBeVisible();

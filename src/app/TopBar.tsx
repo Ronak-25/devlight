@@ -1,3 +1,6 @@
+import { useEffect, useState } from 'react';
+import { getCurrentWindow } from '@tauri-apps/api/window';
+import { runningInTauri } from '../services/ipc';
 import { useLayoutStore, type PanelId } from '../stores/layout';
 import { useWorkspaceStore } from '../stores/workspace';
 import { updateSettings, useSettingsStore } from '../modules/settings/settingsStore';
@@ -16,23 +19,36 @@ export function TopBar() {
   const visible = useLayoutStore((s) => s.visible);
   const toggle = useLayoutStore((s) => s.toggle);
   const theme = useSettingsStore((s) => s.theme);
+  const fullscreen = useFullscreen();
 
   return (
-    <header className="topbar" data-tauri-drag-region>
+    <header className={`topbar ${fullscreen ? 'is-fullscreen' : ''}`} data-tauri-drag-region>
       <div className="topbar__left" data-tauri-drag-region>
-        <span className="topbar__workspace" title={workspace?.root} data-tauri-drag-region>
-          {workspace ? workspace.name : 'No folder open'}
-        </span>
+        {/* One chip for the project: the name opens another folder, × closes this one. */}
+        <div className={`topbar__project ${workspace ? '' : 'is-empty'}`}>
+          <button
+            type="button"
+            className="topbar__project-open"
+            onClick={() => void pick()}
+            disabled={busy}
+            title={workspace ? `${workspace.root}\nOpen Folder… (⌘O)` : 'Open Folder… (⌘O)'}
+            aria-label={workspace ? `${workspace.name}, Open Folder` : 'Open Folder'}
+          >
+            <span className="topbar__project-name">{workspace ? workspace.name : 'Open Folder…'}</span>
+          </button>
+          {workspace ? (
+            <button
+              type="button"
+              className="topbar__project-close"
+              onClick={() => void close()}
+              disabled={busy}
+              title="Close Folder"
+              aria-label="Close Folder"
+            />
+          ) : null}
+        </div>
       </div>
       <div className="topbar__right">
-        <button type="button" className="btn" onClick={() => void pick()} disabled={busy} title="Open Folder (⌘O)">
-          Open…
-        </button>
-        {workspace ? (
-          <button type="button" className="btn topbar__close-folder" onClick={() => void close()} disabled={busy} title="Close Folder">
-            Close Folder
-          </button>
-        ) : null}
         {TOGGLES.map(([id, label, hint]) => (
           <button
             key={id}
@@ -56,4 +72,25 @@ export function TopBar() {
       </div>
     </header>
   );
+}
+
+/** Whether the window is in full screen (macOS hides the window buttons there). */
+function useFullscreen(): boolean {
+  const [fullscreen, setFullscreen] = useState(false);
+  useEffect(() => {
+    if (!runningInTauri()) return;
+    const win = getCurrentWindow();
+    let alive = true;
+    const update = (): void => {
+      void win.isFullscreen().then((f) => alive && setFullscreen(f), () => undefined);
+    };
+    update();
+    // Entering or leaving full screen resizes the window.
+    const unlisten = win.onResized(update);
+    return () => {
+      alive = false;
+      void unlisten.then((fn) => fn());
+    };
+  }, []);
+  return fullscreen;
 }

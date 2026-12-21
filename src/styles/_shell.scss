@@ -65,6 +65,10 @@
   gap: 12px;
   padding: 0 10px 0 84px; // leave room for macOS traffic lights
   background: var(--frame);
+  // Full screen hides the window buttons: the project chip starts at the edge.
+  &.is-fullscreen {
+    padding-left: 10px;
+  }
 
   &__left,
   &__right {
@@ -80,20 +84,82 @@
   &__right {
     flex: none;
   }
-  &__workspace {
-    display: inline-flex;
+  // Project chip: [folder  name ············ ×]. The name opens a folder, × closes this one.
+  &__project {
+    display: flex;
+    align-items: center;
+    width: clamp(180px, 24vw, 300px);
+    min-width: 0;
+    height: 28px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--fg) 3%, transparent);
+    transition: $transition;
+    &:hover {
+      border-color: var(--border-strong, var(--border));
+      background: var(--bg-hover);
+    }
+    &.is-empty {
+      width: auto;
+    }
+  }
+  &__project-open {
+    display: flex;
     align-items: center;
     gap: 8px;
+    flex: 1;
     min-width: 0;
-    font-weight: 600;
+    height: 100%;
+    padding: 0 10px;
+    border: 0;
+    border-radius: inherit;
+    background: none;
+    color: var(--fg);
+    font: inherit;
     font-size: 13px;
+    font-weight: 600;
     letter-spacing: -0.005em;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    text-align: left;
+    cursor: pointer;
     &::before {
       @include icon($icon-folder, 15px);
       color: var(--accent);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--accent-ring);
+      outline-offset: -2px;
+    }
+  }
+  &__project-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  &__project-close {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 22px;
+    height: 22px;
+    margin-right: 3px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--fg-muted);
+    cursor: pointer;
+    transition: $transition;
+    &::before {
+      @include icon($icon-close, 12px);
+    }
+    &:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--fg) 10%, transparent);
+      color: var(--fg);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--accent-ring);
+      outline-offset: -2px;
     }
   }
 
@@ -113,14 +179,6 @@
       background: var(--bg-hover);
       border-color: transparent;
       color: var(--fg);
-    }
-    &[title^='Open Folder']::before {
-      -webkit-mask-image: url('data:image/svg+xml;utf8,#{$icon-folder}');
-      mask-image: url('data:image/svg+xml;utf8,#{$icon-folder}');
-    }
-    &.topbar__close-folder::before {
-      -webkit-mask-image: url('data:image/svg+xml;utf8,#{$icon-folder-close}');
-      mask-image: url('data:image/svg+xml;utf8,#{$icon-folder-close}');
     }
     &[title^='Toggle Sidebar']::before {
       -webkit-mask-image: url('data:image/svg+xml;utf8,#{$icon-sidebar}');
