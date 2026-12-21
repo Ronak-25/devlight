@@ -13,6 +13,7 @@ export const gitService = {
   status: (): Promise<GitState> => call('git_status'),
   stage: (paths: string[]): Promise<null> => call('git_stage', { paths }),
   unstage: (paths: string[]): Promise<null> => call('git_unstage', { paths }),
+  discard: (paths: string[]): Promise<null> => call('git_discard', { paths }),
   commit: (message: string, amend: boolean): Promise<GitCommitResult> => call('git_commit', { message, amend }),
   push: (): Promise<GitRemoteResult> => call('git_push'),
   pull: (): Promise<GitRemoteResult> => call('git_pull'),

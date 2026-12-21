@@ -1,7 +1,7 @@
 import { useMemo, type KeyboardEvent } from 'react';
 import type { GitStatusEntry } from '../../types/ipc';
 import { openFile } from '../editor/editorApi';
-import { commit, fetchRemote, openDiff, openGraph, pull, push, stage, unstage } from './gitActions';
+import { commit, discardChanges, fetchRemote, openDiff, openGraph, pull, push, stage, unstage } from './gitActions';
 import { groupEntries, statusLetter, useGitStore } from './gitStore';
 
 const MAX_ROWS_PER_GROUP = 1000;
@@ -104,8 +104,8 @@ export function SourceControlView() {
       <div className="scm__lists">
         <Group title="Merge Conflicts" entries={groups.conflicts} side="worktree" action="stage" disabled={disabled} />
         <Group title="Staged Changes" entries={groups.staged} side="index" action="unstage" disabled={disabled} />
-        <Group title="Changes" entries={groups.changes} side="worktree" action="stage" disabled={disabled} />
-        <Group title="Untracked" entries={groups.untracked} side="worktree" action="stage" disabled={disabled} />
+        <Group title="Changes" entries={groups.changes} side="worktree" action="stage" disabled={disabled} discard />
+        <Group title="Untracked" entries={groups.untracked} side="worktree" action="stage" disabled={disabled} discard />
         {status.entries.length === 0 ? <p className="pad muted">No changes.</p> : null}
         {status.truncated ? <p className="pad muted">Showing the first 10,000 changes.</p> : null}
       </div>
@@ -113,8 +113,16 @@ export function SourceControlView() {
   );
 }
 
-function Group(props: { title: string; entries: GitStatusEntry[]; side: 'index' | 'worktree'; action: 'stage' | 'unstage'; disabled: boolean }) {
-  const { title, entries, side, action, disabled } = props;
+function Group(props: {
+  title: string;
+  entries: GitStatusEntry[];
+  side: 'index' | 'worktree';
+  action: 'stage' | 'unstage';
+  disabled: boolean;
+  /** Offer VS Code's Discard Changes (working-tree groups). */
+  discard?: boolean;
+}) {
+  const { title, entries, side, action, disabled, discard = false } = props;
   if (entries.length === 0) return null;
   const apply = (list: GitStatusEntry[]): void => void (action === 'stage' ? stage(list) : unstage(list));
   return (
@@ -123,15 +131,24 @@ function Group(props: { title: string; entries: GitStatusEntry[]; side: 'index' 
         <span>{title}</span>
         <span className="count">{entries.length}</span>
         <span className="scm__spacer" />
+        {discard ? (
+          <button
+            type="button"
+            className="icon-btn scm__act scm__act--discard"
+            disabled={disabled}
+            title="Discard All Changes"
+            aria-label={`Discard all ${title.toLowerCase()}`}
+            onClick={() => void discardChanges(entries)}
+          />
+        ) : null}
         <button
           type="button"
-          className="icon-btn"
+          className={`icon-btn scm__act scm__act--${action}`}
           disabled={disabled}
-          title={action === 'stage' ? 'Stage all' : 'Unstage all'}
+          title={action === 'stage' ? 'Stage All Changes' : 'Unstage All Changes'}
+          aria-label={action === 'stage' ? 'Stage all' : 'Unstage all'}
           onClick={() => apply(entries)}
-        >
-          {action === 'stage' ? '+' : '−'}
-        </button>
+        />
       </div>
       {entries.slice(0, MAX_ROWS_PER_GROUP).map((e) => {
         const slash = e.path.lastIndexOf('/');
@@ -150,29 +167,40 @@ function Group(props: { title: string; entries: GitStatusEntry[]; side: 'index' 
             <span className="scm__row-actions">
               <button
                 type="button"
-                className="icon-btn"
-                title="Open file"
+                className="icon-btn scm__act scm__act--open"
+                title="Open File"
+                aria-label={`Open ${name}`}
                 onClick={(ev) => {
                   ev.stopPropagation();
                   const root = useGitStore.getState().status?.repoRoot;
                   if (root) void openFile(`${root}/${e.path}`);
                 }}
                 disabled={letter === 'D'}
-              >
-                ↗
-              </button>
+              />
+              {discard ? (
+                <button
+                  type="button"
+                  className="icon-btn scm__act scm__act--discard"
+                  disabled={disabled}
+                  title="Discard Changes"
+                  aria-label={`Discard changes in ${name}`}
+                  onClick={(ev) => {
+                    ev.stopPropagation();
+                    void discardChanges([e]);
+                  }}
+                />
+              ) : null}
               <button
                 type="button"
-                className="icon-btn"
+                className={`icon-btn scm__act scm__act--${action}`}
                 disabled={disabled}
-                title={action === 'stage' ? 'Stage' : 'Unstage'}
+                title={action === 'stage' ? 'Stage Changes' : 'Unstage Changes'}
+                aria-label={`${action === 'stage' ? 'Stage' : 'Unstage'} ${name}`}
                 onClick={(ev) => {
                   ev.stopPropagation();
                   apply([e]);
                 }}
-              >
-                {action === 'stage' ? '+' : '−'}
-              </button>
+              />
             </span>
             <span className={`scm__letter is-${letter}`}>{letter}</span>
           </div>

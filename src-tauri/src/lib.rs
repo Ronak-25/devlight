@@ -53,6 +53,7 @@ macro_rules! app_handlers {
             commands::git::git_status,
             commands::git::git_stage,
             commands::git::git_unstage,
+            commands::git::git_discard,
             commands::git::git_commit,
             commands::git::git_push,
             commands::git::git_pull,

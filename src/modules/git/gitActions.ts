@@ -6,6 +6,8 @@ import { listen } from '@tauri-apps/api/event';
 import { gitService } from '../../services/git';
 import { runningInTauri, toIpcError } from '../../services/ipc';
 import { notify } from '../../stores/notify';
+import { askChoice } from '../../stores/dialog';
+import { fsService } from '../../services/fs';
 import { setSidebar, useUiStore } from '../../stores/ui';
 import { useLayoutStore } from '../../stores/layout';
 import { useWorkspaceStore } from '../../stores/workspace';
@@ -91,6 +93,46 @@ export const stage = (entries: readonly GitStatusEntry[]): Promise<unknown> =>
 export const unstage = (entries: readonly GitStatusEntry[]): Promise<unknown> =>
   run('Unstaging…', () => gitService.unstage(pathsOf(entries, true)));
 
+/**
+ * VS Code's "Discard Changes": tracked files go back to their staged version (cannot be undone,
+ * so it asks first); untracked files are moved to the Trash (recoverable). Staged changes stay.
+ */
+export async function discardChanges(entries: readonly GitStatusEntry[]): Promise<boolean> {
+  const list = entries.filter((e) => e.kind !== 'unmerged' && e.kind !== 'ignored');
+  if (list.length === 0 || useGitStore.getState().busy) return false;
+  const tracked = list.filter((e) => e.kind !== 'untracked');
+  const untracked = list.filter((e) => e.kind === 'untracked');
+  const name = (e: GitStatusEntry): string => e.path.slice(e.path.lastIndexOf('/') + 1);
+  const one = list.length === 1 ? list[0] : undefined;
+  const title = one
+    ? one.kind === 'untracked'
+      ? `Delete “${name(one)}”?`
+      : `Discard changes in “${name(one)}”?`
+    : `Discard all changes in ${list.length} files?`;
+  const parts: string[] = [];
+  if (tracked.length > 0) parts.push('Unstaged changes will be lost. This cannot be undone.');
+  if (untracked.length > 0)
+    parts.push(one ? 'This file is untracked; it will be moved to the Trash.' : `${untracked.length} untracked ${untracked.length === 1 ? 'file' : 'files'} will be moved to the Trash.`);
+  const choice = await askChoice({
+    title,
+    message: parts.join(' '),
+    choices: [
+      { id: 'cancel', label: 'Cancel' },
+      { id: 'discard', label: one?.kind === 'untracked' ? 'Move to Trash' : one ? 'Discard File' : 'Discard All', primary: true, danger: true },
+    ],
+  });
+  if (choice !== 'discard') return false;
+  const root = useGitStore.getState().status?.repoRoot;
+  const done = await run('Discarding…', async () => {
+    if (tracked.length > 0) await gitService.discard(pathsOf(tracked));
+    if (root) for (const e of untracked) await fsService.trash(`${root}/${e.path}`);
+    return true;
+  });
+  const diff = useGitStore.getState().diff;
+  if (done && diff && !diff.staged && list.some((e) => e.path === diff.path)) closeDiff();
+  return done === true;
+}
+
 /** Both names of a rename are passed so the old path is restored too. */
 function pathsOf(entries: readonly GitStatusEntry[], withOrig = false): string[] {
   const out = new Set<string>();
@@ -139,11 +181,21 @@ export async function createBranch(name: string): Promise<void> {
 }
 
 export function openDiff(target: DiffTarget): void {
-  useGitStore.setState({ diff: target });
+  useGitStore.setState({ diff: target, diffShown: true });
 }
 
 export function closeDiff(): void {
-  useGitStore.setState({ diff: null });
+  useGitStore.setState({ diff: null, diffShown: false });
+}
+
+/** Brings the diff tab to the front. */
+export function showDiff(): void {
+  if (useGitStore.getState().diff) useGitStore.setState({ diffShown: true });
+}
+
+/** Another editor tab was picked: the diff tab stays open behind it. */
+export function hideDiff(): void {
+  if (useGitStore.getState().diffShown) useGitStore.setState({ diffShown: false });
 }
 
 export function openGraph(): void {
@@ -170,7 +222,7 @@ export function initGit(): () => void {
   unsubs.push(
     useWorkspaceStore.subscribe((s, prev) => {
       if (s.current?.root === prev.current?.root) return;
-      useGitStore.setState({ view: 'unknown', status: null, diff: null, error: null, remoteMessage: null, message: '' });
+      useGitStore.setState({ view: 'unknown', status: null, diff: null, diffShown: false, error: null, remoteMessage: null, message: '' });
       stale = true;
       if (s.current) void refreshStatus();
     }),

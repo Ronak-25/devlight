@@ -37,8 +37,9 @@
   --guide: rgb(255 255 255 / 6%);
   --guide-hover: rgb(255 255 255 / 13%);
   --scrollbar-hover: rgb(255 255 255 / 22%);
-  --editor-selection: #2f3366;
-  --editor-active-line: #181b23;
+  --editor-selection: #363c82;
+  // Translucent: the selection is drawn under the lines, so an opaque current-line colour hid it.
+  --editor-active-line: rgb(255 255 255 / 3.5%);
   --editor-match: #2c3142;
   --editor-search: #5e4d1c;
   --editor-search-current: #8a6f1f;
@@ -95,8 +96,8 @@
   --guide: rgb(20 24 50 / 7%);
   --guide-hover: rgb(20 24 50 / 15%);
   --scrollbar-hover: rgb(20 24 50 / 26%);
-  --editor-selection: #d9d6fc;
-  --editor-active-line: #f6f7fb;
+  --editor-selection: #d3cffb;
+  --editor-active-line: rgb(40 50 110 / 4%);
   --editor-match: #e4e6f0;
   --editor-search: #f8e5a0;
   --editor-search-current: #f2cf55;
@@ -244,3 +245,9 @@ $icon-push: "#{$svg-head}<path d='M8 13.5v-9M4.25 8.25L8 4.5l3.75 3.75M3 2.25h10
 $icon-plus: "#{$svg-head}<path d='M8 3v10M3 8h10'/></svg>";
 $icon-trash: "#{$svg-head}<path d='M2.75 4.25h10.5M6.25 4.25V2.75h3.5v1.5M4 4.25l.6 8.6c.05.66.6 1.15 1.25 1.15h4.3c.66 0 1.2-.5 1.25-1.15l.6-8.6M6.75 7v4.25M9.25 7v4.25'/></svg>";
 $icon-preview: "#{$svg-head}<rect x='1.75' y='2.25' width='12.5' height='11.5' rx='1.75'/><path d='M8 2.25v11.5M3.75 5.5h2.25M3.75 8h2.25M3.75 10.5h2.25M10 6.25l1.75 1.75L10 9.75'/></svg>";
+$icon-discard: "#{$svg-head}<path d='M5.5 3.5 2.75 6.25 5.5 9'/><path d='M3 6.25h6.25a3.75 3.75 0 0 1 0 7.5H7'/></svg>";
+$icon-open-file: "#{$svg-head}<path d='M9 2.25H4.25a1.5 1.5 0 0 0-1.5 1.5v8.5a1.5 1.5 0 0 0 1.5 1.5h7.5a1.5 1.5 0 0 0 1.5-1.5V6.5z'/><path d='M9 2.25V6.5h4.25'/></svg>";
+$icon-minus: "#{$svg-head}<path d='M3.5 8h9'/></svg>";
+$icon-revert-block: "#{$svg-head}<path d='M2.5 8h10M8.5 4l4 4-4 4'/></svg>";
+$icon-replace: "#{$svg-head}<path d='M2.5 5.5h7.5M7.5 3l2.5 2.5L7.5 8M13.5 10.5H6M8.5 13 6 10.5 8.5 8'/></svg>";
+$icon-replace-all: "#{$svg-head}<rect x='1.75' y='2.25' width='5.5' height='5' rx='1'/><rect x='1.75' y='8.75' width='5.5' height='5' rx='1'/><path d='M9.5 5h4M11.75 2.75 14 5l-2.25 2.25M9.5 11.25h4M11.75 9 14 11.25l-2.25 2.25'/></svg>";

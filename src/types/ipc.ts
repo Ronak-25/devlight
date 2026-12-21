@@ -267,6 +267,7 @@ export interface CommandMap {
   kv_set: { args: { key: string; value: string }; result: null };
   git_status: { args: Record<string, never>; result: GitState };
   git_stage: { args: { paths: string[] }; result: null };
+  git_discard: { args: { paths: string[] }; result: null };
   git_unstage: { args: { paths: string[] }; result: null };
   git_commit: { args: { message: string; amend: boolean }; result: GitCommitResult };
   git_push: { args: Record<string, never>; result: GitRemoteResult };

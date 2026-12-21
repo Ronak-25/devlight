@@ -91,6 +91,16 @@ pub async fn git_unstage(paths: Vec<String>, app: AppHandle) -> AppResult<()> {
 }
 
 #[tauri::command]
+pub async fn git_discard(paths: Vec<String>, app: AppHandle) -> AppResult<()> {
+    blocking(move || {
+        let c = ctx(&app)?;
+        checked(&c, &paths)?;
+        git::discard(&c.git, &c.repo, &paths)
+    })
+    .await
+}
+
+#[tauri::command]
 pub async fn git_commit(message: String, amend: bool, app: AppHandle) -> AppResult<CommitResult> {
     blocking(move || {
         let c = ctx(&app)?;

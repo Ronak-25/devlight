@@ -302,6 +302,18 @@ pub fn unstage(git: &Git, repo: &Path, rels: &[String]) -> AppResult<()> {
     Ok(())
 }
 
+/// Discards working-tree changes of tracked files: each goes back to its staged (index) version,
+/// as VS Code's "Discard Changes". Staged changes are kept. Untracked files are not touched here.
+pub fn discard(git: &Git, repo: &Path, rels: &[String]) -> AppResult<()> {
+    if rels.is_empty() {
+        return Ok(());
+    }
+    let mut args = vec!["checkout", "--"];
+    args.extend(rels.iter().map(String::as_str));
+    git.ok(repo, &args, None, LOCAL_TIMEOUT)?;
+    Ok(())
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CommitResult {

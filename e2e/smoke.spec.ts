@@ -242,3 +242,64 @@ test('opens the Markdown preview from the tab bar and the Explorer menu', async 
   await page.getByRole('menuitem', { name: 'Open Preview' }).click();
   await expect(page.locator('.shell__right').getByRole('heading', { name: 'Demo' })).toBeVisible();
 });
+
+test('opens a diff as a tab and discards or reverts changes like VS Code', async ({ page }) => {
+  await page.goto('./?git=1');
+  await openFolder(page);
+  await openFromExplorer(page, 'README.md');
+  await page.keyboard.press('Control+Shift+G');
+  const scm = page.locator('.scm');
+  await scm.locator('.scm__row', { hasText: 'util.py' }).click();
+  // The diff is a tab next to the open file; picking the file tab puts the file in front.
+  const diffTab = page.getByRole('tab', { name: /util\.py.*Working Tree/ });
+  await expect(diffTab).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('region', { name: 'Diff of src/util.py' })).toBeVisible();
+  await page.getByRole('tab', { name: /README\.md/ }).click();
+  await expect(page.getByRole('region', { name: 'Diff of src/util.py' })).toBeHidden();
+  await diffTab.click();
+  // Revert Block writes the index version back to the file.
+  await page.getByRole('button', { name: 'Revert Block' }).first().click();
+  await expect.poll(() => page.evaluate(() => (window as any).__e2e.files.get('/work/demo/src/util.py'))).toBe(
+    'def greet(name):\n    return "hi " + name\n',
+  );
+  await expect(scm.locator('.scm__row', { hasText: 'util.py' })).toHaveCount(0);
+  // Discard Changes asks first, then restores the file.
+  await scm.locator('.scm__row', { hasText: 'package.json' }).hover();
+  await page.getByRole('button', { name: 'Discard changes in package.json' }).click();
+  await expect(page.getByRole('dialog', { name: /Discard changes in “package\.json”/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Discard File' }).click();
+  await expect(scm.locator('.scm__row')).toHaveCount(0);
+  await expect(page.getByText('No changes.')).toBeVisible();
+});
+
+test('replaces every search match with one click', async ({ page }) => {
+  await openFolder(page);
+  await page.getByRole('tab', { name: 'Search' }).click();
+  await page.getByLabel('Search text').fill('return');
+  await expect(page.locator('.search-view__summary')).toHaveText('2 results in 2 files');
+  await page.getByRole('button', { name: 'Toggle Replace' }).click();
+  await page.getByLabel('Replace text').fill('yield');
+  // The results preview the change.
+  await expect(page.locator('.search-row__new').first()).toHaveText('yield');
+  await page.getByRole('button', { name: 'Replace All' }).click();
+  await expect(page.getByRole('dialog', { name: /Replace 2 occurrences across 2 files with “yield”/ })).toBeVisible();
+  await page.getByRole('dialog').getByRole('button', { name: 'Replace All' }).click();
+  await expect(page.locator('.search-view__summary')).toHaveText('No results');
+  const files = await page.evaluate(() => {
+    const f = (window as any).__e2e.files as Map<string, string>;
+    return [f.get('/work/demo/src/app.ts'), f.get('/work/demo/src/util.py')];
+  });
+  expect(files[0]).toContain('  yield a + b;');
+  expect(files[1]).toContain('    yield f"hi {name}"');
+});
+
+test('shows the selection on the current line after a double-click', async ({ page }) => {
+  await openFolder(page);
+  await openFromExplorer(page, 'src', 'app.ts');
+  await editor(page).getByText('export function add').dblclick({ position: { x: 4, y: 6 } });
+  const sel = page.locator('.cm-selectionBackground').first();
+  await expect(sel).toBeVisible();
+  // The current line is translucent, so the selection under it shows through.
+  const bg = await page.locator('.cm-activeLine').first().evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(bg).toMatch(/rgba?\(.*,\s*0?\.\d+\)|\/ 0?\.\d+\)/);
+});

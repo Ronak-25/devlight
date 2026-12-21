@@ -4,7 +4,10 @@ import { useUiStore } from '../../stores/ui';
 import { openFile } from '../editor/editorApi';
 import {
   clearSearch,
+  replaceAllMatches,
   runSearch,
+  setReplaceText,
+  toggleReplace,
   scheduleSearch,
   setSearchOptions,
   toggleCollapsed,
@@ -28,7 +31,13 @@ export function SearchView() {
   const truncated = useSearchStore((s) => s.truncated);
   const error = useSearchStore((s) => s.error);
   const searched = useSearchStore((s) => s.searched);
+  const replaceOpen = useSearchStore((s) => s.replaceOpen);
+  const replace = useSearchStore((s) => s.replace);
+  const replacing = useSearchStore((s) => s.replacing);
   const focusToken = useUiStore((s) => s.searchFocusToken);
+  const canReplace = !running && !replacing && total > 0 && searched === options.query;
+  // Matches show the replacement next to the struck-out text while the Replace field is open.
+  const preview = replaceOpen ? replace : null;
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -54,12 +63,22 @@ export function SearchView() {
   return (
     <div className="search-view">
       <form
-        className="search-view__form"
+        className={`search-view__form ${replaceOpen ? 'has-replace' : ''}`}
         onSubmit={(e) => {
           e.preventDefault();
           void runSearch();
         }}
       >
+        <button
+          type="button"
+          className="search-view__expand"
+          data-open={String(replaceOpen)}
+          title="Toggle Replace"
+          aria-label="Toggle Replace"
+          aria-expanded={replaceOpen}
+          onClick={toggleReplace}
+        />
+        <div className="search-view__fields">
         <div className="search-view__input">
           <input
             ref={input}
@@ -86,10 +105,41 @@ export function SearchView() {
             .*
           </button>
         </div>
+        {replaceOpen ? (
+          <div className="search-view__input search-view__input--replace">
+            <input
+              className="input"
+              placeholder="Replace"
+              value={replace}
+              spellCheck={false}
+              autoCapitalize="off"
+              autoCorrect="off"
+              onChange={(e) => setReplaceText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                  e.preventDefault();
+                  void replaceAllMatches();
+                }
+              }}
+              aria-label="Replace text"
+            />
+            <button
+              type="button"
+              className="toggle search-view__replace-all"
+              title="Replace All (⌘↵)"
+              aria-label="Replace All"
+              disabled={!canReplace}
+              onClick={() => void replaceAllMatches()}
+            />
+          </div>
+        ) : null}
+        </div>
       </form>
       <div className="search-view__summary muted">
         {error ? (
           <span className="text-danger">{error}</span>
+        ) : replacing ? (
+          'Replacing…'
         ) : running ? (
           `Searching… ${total} ${total === 1 ? 'result' : 'results'}`
         ) : !options.query ? null : searched !== options.query ? (
@@ -127,7 +177,7 @@ export function SearchView() {
               }
               title={`Line ${r.match.line}`}
             >
-              <Preview match={r.match} />
+              <Preview match={r.match} replace={preview} />
             </div>
           )
         }
@@ -136,12 +186,20 @@ export function SearchView() {
   );
 }
 
-function Preview({ match }: { match: SearchMatch }) {
+function Preview({ match, replace }: { match: SearchMatch; replace: string | null }) {
   const { preview, previewOffset, length } = match;
+  const found = preview.slice(previewOffset, previewOffset + length);
   return (
     <span className="search-row__preview">
       {preview.slice(0, previewOffset)}
-      <mark>{preview.slice(previewOffset, previewOffset + length)}</mark>
+      {replace === null ? (
+        <mark>{found}</mark>
+      ) : (
+        <>
+          <del className="search-row__old">{found}</del>
+          {replace ? <ins className="search-row__new">{replace}</ins> : null}
+        </>
+      )}
       {preview.slice(previewOffset + length)}
     </span>
   );

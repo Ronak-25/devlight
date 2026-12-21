@@ -21,6 +21,8 @@ interface GitState {
   message: string;
   amend: boolean;
   diff: DiffTarget | null;
+  /** The diff tab is the one in front (false: another editor tab was picked; the diff tab stays). */
+  diffShown: boolean;
   branchPicker: boolean;
   /** The Git Graph (history) view is open. */
   graph: boolean;
@@ -35,6 +37,7 @@ export const useGitStore = create<GitState>()(() => ({
   message: '',
   amend: false,
   diff: null,
+  diffShown: false,
   branchPicker: false,
   graph: false,
 }));

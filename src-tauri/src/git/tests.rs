@@ -509,3 +509,26 @@ fn log_pages_history_with_merges_and_details_list_files() {
     assert!(commit_details(&g, &repo, "--all").is_err());
     assert!(commit_details(&g, &repo, "HEAD~1").is_err());
 }
+
+#[test]
+fn discard_restores_the_staged_version_and_keeps_staged_changes() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = new_repo(&tmp.path().join("r"));
+    let g = git();
+    write(&repo, "a.txt", "one\n");
+    write(&repo, "b.txt", "keep\n");
+    stage(&g, &repo, &["a.txt".into(), "b.txt".into()]).unwrap();
+    commit(&g, &repo, "init", false).unwrap();
+    // a.txt: staged edit plus a further unstaged edit; b.txt: deleted in the working tree.
+    write(&repo, "a.txt", "two\n");
+    stage(&g, &repo, &["a.txt".into()]).unwrap();
+    write(&repo, "a.txt", "three\n");
+    fs::remove_file(repo.join("b.txt")).unwrap();
+    write(&repo, "new.txt", "untracked\n");
+    discard(&g, &repo, &["a.txt".into(), "b.txt".into()]).unwrap();
+    assert_eq!(fs::read_to_string(repo.join("a.txt")).unwrap(), "two\n");
+    assert_eq!(fs::read_to_string(repo.join("b.txt")).unwrap(), "keep\n");
+    assert!(repo.join("new.txt").exists());
+    assert_eq!(sh(&repo, &["diff", "--cached", "--name-only"]).trim(), "a.txt");
+    assert_eq!(sh(&repo, &["diff", "--name-only"]).trim(), "");
+}

@@ -36,6 +36,16 @@ const gitLog = [
   { hash: h(1), parents: [], author: 'Ann Lee', time: 1_700_000_100, refs: [], subject: 'Initial commit' },
 ];
 
+// Staged (index) versions that differ from the working tree: these files show as changed.
+const gitIndex = new Map<string, string>(
+  gitRepo
+    ? [
+        [`${ROOT}/src/util.py`, 'def greet(name):\n    return "hi " + name\n'],
+        [`${ROOT}/package.json`, '{\n  "name": "demo",\n  "version": "0.9.0"\n}\n'],
+      ]
+    : [],
+);
+
 function dirs(): Set<string> {
   const out = new Set<string>([ROOT]);
   for (const f of files.keys()) {
@@ -113,12 +123,30 @@ function handle(cmd: string, a: Record<string, unknown>): unknown {
         status: {
           repoRoot: ROOT,
           branch: { head: 'main', oid: h(5), upstream: 'origin/main', ahead: 0, behind: 0 },
-          entries: [],
+          entries: [...gitIndex]
+            .filter(([p, text]) => files.get(p) !== text)
+            .map(([p]) => ({ path: p.slice(ROOT.length + 1), origPath: null, kind: 'ordinary', index: '.', worktree: 'M', submodule: false })),
           truncated: false,
           operation: null,
           elapsedMs: 1,
         },
       };
+    case 'git_diff': {
+      const abs = `${ROOT}/${String(a.path)}`;
+      return {
+        original: { text: gitIndex.get(abs) ?? files.get(abs) ?? '' },
+        modified: { text: files.get(abs) ?? '' },
+        originalLabel: 'Index',
+        modifiedLabel: 'Working tree',
+      };
+    }
+    case 'git_discard':
+      for (const rel of a.paths as string[]) {
+        const abs = `${ROOT}/${rel}`;
+        const text = gitIndex.get(abs);
+        if (text !== undefined) files.set(abs, text);
+      }
+      return null;
     case 'git_log': {
       const skip = Number(a.skip) || 0;
       const limit = Number(a.limit) || 300;

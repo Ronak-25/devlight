@@ -419,8 +419,63 @@
   display: flex;
   flex-direction: column;
   height: 100%;
+  // VS Code layout: a chevron on the left toggles the Replace row under the search box.
   &__form {
-    padding: 0 10px 8px;
+    display: flex;
+    align-items: flex-start;
+    gap: 2px;
+    padding: 0 10px 8px 4px;
+  }
+  &__fields {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  &__expand {
+    flex: none;
+    align-self: stretch;
+    width: 18px;
+    min-height: 30px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--fg-muted);
+    cursor: pointer;
+    transition: $transition;
+    &::before {
+      @include icon($icon-chevron, 12px);
+      transition: transform 0.12s ease;
+    }
+    &[data-open='true']::before {
+      transform: rotate(90deg);
+    }
+    &:hover {
+      background: var(--bg-hover);
+      color: var(--fg);
+    }
+  }
+  &__input.search-view__input--replace::before {
+    @include icon($icon-replace, 14px);
+    margin: 0 0 0 9px;
+    color: var(--fg-subtle);
+  }
+  &__replace-all {
+    font-size: 0;
+    &::before {
+      @include icon($icon-replace-all, 15px);
+      margin: auto;
+    }
+    &:disabled {
+      opacity: 0.4;
+      cursor: default;
+      background: none;
+    }
+    &:not(:disabled) {
+      color: var(--accent);
+    }
   }
   // One field with the match toggles inside it (VS Code style): the box draws the border and
   // focus ring, the input itself is bare.
@@ -1648,9 +1703,13 @@
 }
 
 .diff-view {
+  // Below the tab bar, where the diff tab sits (VS Code opens a diff as an editor tab).
   position: absolute;
-  inset: 0;
+  inset: 36px 0 0;
   z-index: 5;
+  &[hidden] {
+    display: none;
+  }
   display: flex;
   flex-direction: column;
   background: var(--bg);
@@ -2605,4 +2664,84 @@
     background: var(--accent);
     border-color: var(--accent);
   }
+}
+
+// Source Control row and group actions as icons (VS Code: Open File, Discard Changes, Stage/Unstage).
+.scm__act {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  font-size: 0;
+  &::before {
+    content: '';
+  }
+  &--open::before {
+    @include icon($icon-open-file, 14px);
+  }
+  &--discard::before {
+    @include icon($icon-discard, 14px);
+  }
+  &--stage::before {
+    @include icon($icon-plus, 14px);
+  }
+  &--unstage::before {
+    @include icon($icon-minus, 14px);
+  }
+  &--discard:hover:not(:disabled) {
+    color: var(--danger);
+    background: var(--danger-soft);
+  }
+}
+
+// Diff: Discard File in the header, and VS Code's per-block revert arrow between the two sides.
+.diff-view__discard {
+  &::before {
+    @include icon($icon-discard, 13px);
+    margin-right: 5px;
+  }
+  &:hover:not(:disabled) {
+    color: var(--danger);
+    border-color: color-mix(in srgb, var(--danger) 45%, transparent);
+    background: var(--danger-soft);
+  }
+}
+.diff-view .cm-mergeView .cm-merge-revert {
+  width: 26px;
+  background: var(--bg-elev);
+  box-shadow: inset 1px 0 0 var(--border), inset -1px 0 0 var(--border);
+}
+.diff-view .cm-merge-revert button.diff-revert {
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  padding: 0;
+  border-radius: 5px;
+  color: var(--fg-muted);
+  opacity: 0.75;
+  transition: $transition;
+  &::before {
+    @include icon($icon-revert-block, 14px);
+    margin: 3px;
+  }
+  &:hover {
+    opacity: 1;
+    color: var(--accent);
+    background: var(--accent-soft);
+  }
+}
+
+// Replace preview in search results: the match struck out, the replacement after it.
+.search-row__old {
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--danger) 80%, transparent);
+  background: var(--danger-soft);
+  color: var(--fg);
+  border-radius: 2px;
+}
+.search-row__new {
+  text-decoration: none;
+  background: color-mix(in srgb, var(--success, #3fb27f) 22%, transparent);
+  color: var(--fg);
+  border-radius: 2px;
 }
