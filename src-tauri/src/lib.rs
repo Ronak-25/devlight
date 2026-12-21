@@ -39,6 +39,7 @@ macro_rules! app_handlers {
             commands::workspace::remove_recent_project,
             commands::fs::list_dir,
             commands::fs::read_text_file,
+            commands::fs::read_image_file,
             commands::fs::write_text_file,
             commands::fs::stat_path,
             commands::fs::create_file,

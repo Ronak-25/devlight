@@ -267,6 +267,7 @@ export interface CommandMap {
   kv_set: { args: { key: string; value: string }; result: null };
   git_status: { args: Record<string, never>; result: GitState };
   git_stage: { args: { paths: string[] }; result: null };
+  read_image_file: { args: { path: string }; result: ArrayBuffer };
   git_discard: { args: { paths: string[] }; result: null };
   git_stash: { args: { message: string | null }; result: null };
   git_stash_pop: { args: Record<string, never>; result: null };

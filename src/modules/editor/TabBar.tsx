@@ -4,8 +4,7 @@ import { useEditorStore } from './editorStore';
 import { baseName, parentPath } from '../../utils/path';
 import { fileIconKey } from '../explorer/fileIcon';
 import { pendingFocus } from './registry';
-import { useLayoutStore } from '../../stores/layout';
-import { togglePreview } from '../markdown/previewActions';
+import { togglePreview, usePreviewStore } from '../markdown/previewActions';
 import { useGitStore } from '../git/gitStore';
 import { closeDiff, hideDiff, showDiff } from '../git/gitActions';
 
@@ -15,7 +14,7 @@ function TabBarImpl({ pane }: { pane: number }) {
   const tabs = useEditorStore((s) => s.panes[pane]?.tabs ?? NO_TABS);
   const active = useEditorStore((s) => s.panes[pane]?.active ?? null);
   const meta = useEditorStore((s) => s.meta);
-  const previewOpen = useLayoutStore((s) => s.visible.right);
+  const inlinePreview = usePreviewStore((s) => (active ? s.inline[active] === true : false));
   // The open diff is a tab of the first pane, as in VS Code.
   const diff = useGitStore((s) => (pane === 0 ? s.diff : null));
   const diffShown = useGitStore((s) => s.diffShown);
@@ -97,15 +96,18 @@ function TabBarImpl({ pane }: { pane: number }) {
       </div>
       {activeIsMarkdown ? (
         <div className="tabbar__actions">
+          {/* Preview replaces the source in place; the button then switches back to the source. */}
           <button
             type="button"
-            className={`tabbar__action tabbar__preview ${previewOpen ? 'is-on' : ''}`}
-            title={previewOpen ? 'Close Preview (⇧⌘V)' : 'Open Preview to the Side (⇧⌘V)'}
-            aria-label={previewOpen ? 'Close Preview' : 'Open Preview to the Side'}
-            aria-pressed={previewOpen}
-            onClick={togglePreview}
+            className={`tabbar__action ${inlinePreview ? 'tabbar__source' : 'tabbar__preview'}`}
+            title={inlinePreview ? 'Show the Markdown source (⇧⌘V)' : 'Open Preview (⇧⌘V)'}
+            aria-label={inlinePreview ? 'Show Source' : 'Open Preview'}
+            onClick={() => {
+              hideDiff();
+              togglePreview(active);
+            }}
           >
-            Preview
+            {inlinePreview ? 'Source' : 'Preview'}
           </button>
         </div>
       ) : null}

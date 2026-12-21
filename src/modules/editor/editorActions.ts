@@ -1,3 +1,4 @@
+import { isImagePath } from './imageFiles';
 import { Annotation, countColumn, EditorState, Text, Transaction, type TransactionSpec } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { fsService } from '../../services/fs';
@@ -6,7 +7,7 @@ import { askChoice } from '../../stores/dialog';
 import { notify, notifyError } from '../../stores/notify';
 import { baseName, isWithin } from '../../utils/path';
 import { useSettingsStore } from '../settings/settingsStore';
-import { detectIndent } from './indent';
+import { DEFAULT_INDENT, detectIndent } from './indent';
 import { indentFolding } from './indentFold';
 import { detectLanguageId } from '../languages/detect';
 import { loadLanguage } from '../languages/loader';
@@ -40,6 +41,10 @@ let cursorTimer: ReturnType<typeof setTimeout> | undefined;
 // Opening
 
 export async function openFile(path: string, opts: OpenOptions = {}): Promise<void> {
+  if (isImagePath(path)) {
+    openImage(path, opts);
+    return;
+  }
   const rec = docs.get(path) ?? (await loadDoc(path));
   if (!rec) return;
   const st = useEditorStore.getState();
@@ -56,6 +61,38 @@ export async function openFile(path: string, opts: OpenOptions = {}): Promise<vo
     pendingFocus.delete(pane);
     views.get(pane)?.focus();
   }
+}
+
+/** Images open in the image viewer: a tab with meta but no text document. */
+function openImage(path: string, opts: OpenOptions): void {
+  const st = useEditorStore.getState();
+  const pane = Math.min(opts.pane ?? st.focused, st.panes.length - 1);
+  useEditorStore.setState((s) => ({
+    meta: s.meta[path]
+      ? s.meta
+      : {
+          ...s.meta,
+          [path]: {
+            path,
+            name: baseName(path),
+            dirty: false,
+            readonly: true,
+            large: false,
+            lineEnding: 'lf',
+            bom: false,
+            indent: DEFAULT_INDENT,
+            conflict: 'none',
+            languageId: 'image',
+            languageName: 'Image',
+            highlighting: 'none',
+            image: true,
+            revision: 0,
+          },
+        },
+    panes: s.panes.map((p, i) => (i === pane ? withTab(p, path) : p)),
+    focused: pane,
+  }));
+  scheduleCursor();
 }
 
 function withTab(p: PaneState, path: string): PaneState {
@@ -451,6 +488,10 @@ export function handleFsChanged(paths: readonly string[]): void {
     if (rec.saving || !paths.some((p) => isWithin(path, p))) continue;
     void checkDisk(path);
   }
+  // Open images reload when their file changes.
+  for (const m of Object.values(useEditorStore.getState().meta)) {
+    if (m.image && paths.some((p) => isWithin(m.path, p))) patchMeta(m.path, { revision: (m.revision ?? 0) + 1 });
+  }
 }
 
 async function checkDisk(path: string): Promise<void> {
@@ -478,6 +519,9 @@ async function checkDisk(path: string): Promise<void> {
 /** Keeps open tabs pointing at the right file after a rename in the explorer. */
 export function renameOpenDocuments(oldPath: string, newPath: string): void {
   const moved = new Map<string, string>();
+  for (const m of Object.values(useEditorStore.getState().meta)) {
+    if (m.image && isWithin(m.path, oldPath)) moved.set(m.path, newPath + m.path.slice(oldPath.length));
+  }
   for (const path of [...docs.keys()]) {
     if (!isWithin(path, oldPath)) continue;
     const next = newPath + path.slice(oldPath.length);
@@ -537,6 +581,14 @@ export async function closeTab(pane: number, path: string): Promise<boolean> {
   rec?.scroll.delete(pane);
   if (pendingReveal.get(pane)?.path === path) pendingReveal.delete(pane);
   if (rec && rec.states.size === 0) disposeDoc(path);
+  // An image's tab holds only meta: drop it when its last tab closes.
+  if (!rec && !elsewhere && s.meta[path]?.image) {
+    useEditorStore.setState((st) => {
+      const meta = { ...st.meta };
+      delete meta[path];
+      return { meta };
+    });
+  }
 
   useEditorStore.setState((st) => {
     let panes = st.panes.map((p, i) => {

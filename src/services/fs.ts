@@ -4,6 +4,7 @@ import type { DirEntry, FileContent, FileStat, LineEnding } from '../types/ipc';
 export const fsService = {
   listDir: (path: string): Promise<DirEntry[]> => call('list_dir', { path }),
   read: (path: string): Promise<FileContent> => call('read_text_file', { path }),
+  readImage: (path: string): Promise<ArrayBuffer> => call('read_image_file', { path }),
   write: (args: {
     path: string;
     content: string;

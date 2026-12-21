@@ -49,7 +49,7 @@ export function Explorer({ root }: { root: string }) {
               label: 'Open Preview',
               run: () => {
                 void openFile(path);
-                showPreview();
+                showPreview(path);
               },
             },
             'separator',

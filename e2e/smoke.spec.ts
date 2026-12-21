@@ -224,23 +224,54 @@ test('adds and kills terminals like VS Code', async ({ page }) => {
   await expect(page.locator('.xterm')).toBeVisible();
 });
 
-test('opens the Markdown preview from the tab bar and the Explorer menu', async ({ page }) => {
+test('opens the Markdown preview in place of the source, from the tab bar and the Explorer menu', async ({ page }) => {
   await openFolder(page);
   // Only Markdown files get the Preview button.
   await openFromExplorer(page, 'package.json');
-  await expect(page.getByRole('button', { name: 'Open Preview to the Side' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Open Preview' })).toHaveCount(0);
   await openFromExplorer(page, 'README.md');
-  const button = page.getByRole('button', { name: 'Open Preview to the Side' });
-  await button.click();
-  const preview = page.locator('.shell__right');
-  await expect(preview.getByRole('heading', { name: 'Demo' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Close Preview' })).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('button', { name: 'Close Preview' }).click();
-  await expect(preview).toHaveCount(0);
+  await page.getByRole('button', { name: 'Open Preview' }).click();
+  // The preview replaces the source in the same place; no side panel opens.
+  const inPlace = page.locator('.editor-pane__preview');
+  await expect(inPlace.getByRole('heading', { name: 'Demo' })).toBeVisible();
+  await expect(page.locator('.shell__right')).toHaveCount(0);
+  // The button switches back to the source.
+  await page.getByRole('button', { name: 'Show Source' }).click();
+  await expect(inPlace).toHaveCount(0);
+  await expect(editor(page)).toContainText('Hello from the harness.');
+  // ⇧⌘V toggles it too.
+  await editor(page).click();
+  await page.keyboard.press('Meta+Shift+V');
+  await expect(inPlace.getByRole('heading', { name: 'Demo' })).toBeVisible();
+  await page.getByRole('button', { name: 'Show Source' }).click();
   // Right-click a Markdown file → Open Preview.
   await page.locator('.tree-row', { has: page.locator('.tree-row__name', { hasText: /^README\.md$/ }) }).click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Open Preview' }).click();
-  await expect(page.locator('.shell__right').getByRole('heading', { name: 'Demo' })).toBeVisible();
+  await expect(inPlace.getByRole('heading', { name: 'Demo' })).toBeVisible();
+});
+
+test('opens images in a viewer tab with zoom and details', async ({ page }) => {
+  await openFolder(page);
+  await openFromExplorer(page, 'assets', 'logo.png');
+  await expect(page.getByRole('tab', { name: /logo\.png/, selected: true })).toBeVisible();
+  const viewer = page.getByRole('region', { name: 'Image logo.png' });
+  await expect(viewer.locator('img')).toBeVisible();
+  await expect(viewer.getByText('48 × 32')).toBeVisible();
+  await expect(viewer.getByText('PNG')).toBeVisible();
+  // Small images show at their size (100%); zoom in, back to 1:1, then Fit.
+  await expect(viewer.locator('.image-view__pct')).toHaveText('100%');
+  await viewer.getByRole('button', { name: 'Zoom in' }).click();
+  await expect(viewer.locator('.image-view__pct')).toHaveText('125%');
+  await expect(viewer.locator('img')).toHaveAttribute('width', '60');
+  await viewer.getByRole('button', { name: '1:1' }).click();
+  await expect(viewer.locator('.image-view__pct')).toHaveText('100%');
+  // Switching to a text file and back keeps both working; closing the tab removes the viewer.
+  await openFromExplorer(page, 'README.md');
+  await expect(viewer).toHaveCount(0);
+  await page.getByRole('tab', { name: /logo\.png/ }).click();
+  await expect(viewer.locator('img')).toBeVisible();
+  await page.getByRole('button', { name: 'Close logo.png' }).click();
+  await expect(viewer).toHaveCount(0);
 });
 
 test('opens a diff as a tab and discards or reverts changes like VS Code', async ({ page }) => {

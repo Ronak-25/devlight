@@ -19,6 +19,27 @@ pub async fn list_dir(path: String, state: State<'_, AppState>) -> AppResult<Vec
     blocking(move || listing::list_dir(&dir)).await
 }
 
+/// Largest image the viewer opens.
+const MAX_IMAGE_BYTES: u64 = 50 * 1024 * 1024;
+
+/// Raw bytes of an image for the image viewer (sent as binary, not JSON).
+#[tauri::command]
+pub async fn read_image_file(path: String, state: State<'_, AppState>) -> AppResult<tauri::ipc::Response> {
+    let file = guard(&state, &path)?;
+    blocking(move || {
+        let size = std::fs::metadata(&file)?.len();
+        if size > MAX_IMAGE_BYTES {
+            return Err(AppError::Unsupported(format!(
+                "image is too large to show ({} MB, limit {} MB)",
+                size / 1_048_576,
+                MAX_IMAGE_BYTES / 1_048_576
+            )));
+        }
+        Ok(tauri::ipc::Response::new(std::fs::read(&file)?))
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn read_text_file(path: String, state: State<'_, AppState>) -> AppResult<FileContent> {
     let file = guard(&state, &path)?;

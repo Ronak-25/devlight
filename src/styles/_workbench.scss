@@ -2990,3 +2990,151 @@
   color: var(--fg);
   border-radius: 2px;
 }
+
+// ==== Image viewer (an editor tab, like VS Code's image preview) ================================
+.image-view {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  &__stage {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    // Checkerboard shows transparency, toned to the theme.
+    --check: color-mix(in srgb, var(--fg) 6%, transparent);
+    background-color: var(--bg-sunken);
+    background-image:
+      linear-gradient(45deg, var(--check) 25%, transparent 25%),
+      linear-gradient(-45deg, var(--check) 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, var(--check) 75%),
+      linear-gradient(-45deg, transparent 75%, var(--check) 75%);
+    background-size: 16px 16px;
+    background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+  }
+  &__img {
+    display: block;
+    max-width: none;
+    cursor: zoom-in;
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--fg) 10%, transparent), 0 8px 28px rgb(0 0 0 / 22%);
+    &.is-pixelated {
+      image-rendering: pixelated;
+    }
+  }
+  &__bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex: none;
+    height: 32px;
+    padding: 0 10px 0 14px;
+    border-top: 1px solid var(--border);
+    background: var(--bg-elev);
+    font-size: 12px;
+    color: var(--fg-muted);
+  }
+  &__info {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    font-weight: 600;
+    color: var(--fg);
+    span {
+      font-weight: 400;
+      color: var(--fg-muted);
+      font-variant-numeric: tabular-nums;
+      &::before {
+        content: '·';
+        margin-right: 10px;
+        color: var(--fg-subtle);
+      }
+    }
+  }
+  &__zoom {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    flex: none;
+  }
+  &__pct {
+    min-width: 44px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+    color: var(--fg);
+  }
+  &__btn,
+  &__text-btn {
+    height: 24px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--fg-muted);
+    font: inherit;
+    font-size: 11.5px;
+    cursor: pointer;
+    transition: $transition;
+    &:hover {
+      background: var(--bg-hover);
+      color: var(--fg);
+    }
+  }
+  &__btn {
+    width: 24px;
+    padding: 0;
+    &--in::before {
+      @include icon($icon-plus, 13px);
+      margin: auto;
+    }
+    &--out::before {
+      @include icon($icon-minus, 13px);
+      margin: auto;
+    }
+  }
+  &__text-btn {
+    padding: 0 8px;
+    &.is-on {
+      color: var(--accent);
+      background: var(--accent-soft);
+      border-color: var(--accent-ring);
+    }
+  }
+  &--error {
+    display: grid;
+    place-items: center;
+    p {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      text-align: center;
+      font-size: 13px;
+    }
+  }
+}
+
+// Markdown preview shown in the editor, in place of the source (VS Code: Open Preview).
+.editor-pane__preview {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  > .md-preview-wrap {
+    flex: 1;
+    min-height: 0;
+  }
+}
+// Source: the Preview button's other state.
+.tabbar__source::before {
+  @include icon($icon-open-file, 14px);
+}

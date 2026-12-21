@@ -24,7 +24,7 @@ export function EditorStatus() {
   const previewOpen = useLayoutStore((s) => s.visible.right);
   const server = useLspStore((s) => (meta ? s.docServers[meta.path] : undefined));
   const progress = useLspStore((s) => Object.values(s.progress)[0]);
-  if (!meta) return null;
+  if (!meta || meta.image) return null;
   const indent = meta.indent.unit === '\t' ? 'Tab Size: 4' : `Spaces: ${meta.indent.unit.length}`;
   return (
     <div className="statusbar__right">
@@ -33,10 +33,10 @@ export function EditorStatus() {
         <button
           type="button"
           className="statusbar__item"
-          title="Open the Markdown preview beside the editor (⌘⇧V)"
+          title="Open the Markdown preview beside the editor"
           onClick={() => useLayoutStore.getState().toggle('right')}
         >
-          Open Preview
+          Preview to the Side
         </button>
       ) : null}
       {!meta.readonly && (bundledParser(meta.languageId) || server?.state === 'ready') ? (

@@ -21,6 +21,10 @@ export interface DocMeta {
   languageId: string;
   languageName: string;
   highlighting: Highlighting;
+  /** An image shown in the image viewer (no text document behind the tab). */
+  image?: boolean;
+  /** Bumped when an open image changes on disk, so the viewer reloads it. */
+  revision?: number;
 }
 
 export interface PaneState {

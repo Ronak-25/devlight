@@ -18,7 +18,11 @@ const files = new Map<string, string>([
   [`${ROOT}/src/util.py`, 'def greet(name):\n    return f"hi {name}"\n'],
   [`${ROOT}/src/query.sql`, 'SELECT 1;\n'],
   [`${ROOT}/src/Program.cs`, 'public class Program {\n  static void Main() { }\n}\n'],
+  // Binary in the app; here only listed. `read_image_file` returns the PNG below.
+  [`${ROOT}/assets/logo.png`, ''],
 ]);
+// A 48 × 32 PNG with a transparent corner.
+const LOGO_PNG = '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';
 const mtimes = new Map<string, number>([...files.keys()].map((p) => [p, 1_700_000_000_000]));
 const kv = new Map<string, string>();
 const calls: string[] = [];
@@ -92,6 +96,13 @@ function handle(cmd: string, a: Record<string, unknown>): unknown {
       return [...names]
         .sort(([an, ak], [bn, bk]) => (ak === bk ? an.localeCompare(bn) : ak === 'dir' ? -1 : 1))
         .map(([name, kind]) => ({ name, path: `${path}/${name}`, kind, isSymlink: false }));
+    }
+    case 'read_image_file': {
+      if (!path.endsWith('.png')) fail('NotFound', path);
+      const bin = atob(LOGO_PNG);
+      const out = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+      return out.buffer;
     }
     case 'read_text_file': {
       const content = files.get(path) ?? fail('NotFound', path);

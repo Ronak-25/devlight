@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { lazy, Suspense, useEffect, useRef } from 'react';
 import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { devliteTheme } from './theme';
@@ -7,6 +7,10 @@ import { focusPane, onViewTransactions, scheduleCursor } from './editorActions';
 import { useEditorStore } from './editorStore';
 import { TabBar } from './TabBar';
 import { ConflictBanner } from './ConflictBanner';
+import { ImageView } from './ImageView';
+import { usePreviewStore } from '../markdown/previewActions';
+
+const MarkdownPreview = lazy(() => import('../markdown/MarkdownPreview'));
 
 const EMPTY_STATE = EditorState.create({
   doc: '',
@@ -22,6 +26,9 @@ export function EditorPane({ pane }: { pane: number }) {
   const active = useEditorStore((s) => s.panes[pane]?.active ?? null);
   const focused = useEditorStore((s) => s.focused === pane);
   const conflict = useEditorStore((s) => (active ? s.meta[active]?.conflict : undefined));
+  const isImage = useEditorStore((s) => (active ? s.meta[active]?.image === true : false));
+  const isMarkdown = useEditorStore((s) => (active ? s.meta[active]?.languageId === 'markdown' : false));
+  const inlinePreview = usePreviewStore((s) => (active ? s.inline[active] === true : false));
 
   useEffect(() => {
     const parent = host.current;
@@ -84,6 +91,14 @@ export function EditorPane({ pane }: { pane: number }) {
       {active && conflict && conflict !== 'none' ? <ConflictBanner path={active} conflict={conflict} /> : null}
       <div className="editor-pane__body">
         <div className="editor-pane__host" ref={host} />
+        {active && isImage ? <ImageView key={active} path={active} /> : null}
+        {active && isMarkdown && inlinePreview ? (
+          <div className="editor-pane__preview">
+            <Suspense fallback={null}>
+              <MarkdownPreview key={active} path={active} />
+            </Suspense>
+          </div>
+        ) : null}
         {active ? null : (
           <div className="editor-pane__empty">
             <p>Open a file from the Explorer, or press ⌘P to find one.</p>

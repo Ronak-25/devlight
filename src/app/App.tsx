@@ -97,7 +97,7 @@ export function App() {
       ['Ctrl+Shift+Tab', () => cycleTab(-1)],
       ['Mod+=', () => bumpFontSize(1)],
       ['Mod+-', () => bumpFontSize(-1)],
-      ['Mod+Shift+V', () => layout.toggle('right')],
+      ['Mod+Shift+V', () => void import('../modules/markdown/previewActions').then((m) => m.previewShortcut())],
       ['Ctrl+Shift+G', () => showSourceControl()],
       // Run the editor selection (or file) on the active database connection.
       ['Mod+Shift+Enter', () => void import('../modules/database/dbActions').then((m) => m.runEditorSelection())],

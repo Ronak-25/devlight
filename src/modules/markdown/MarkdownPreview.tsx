@@ -25,8 +25,11 @@ function viewFor(path: string) {
  * Live preview of the focused Markdown document. HTML comes from Rust, already sanitised
  * (ammonia); the CSP blocks scripts and remote content as a second layer.
  */
-export default function MarkdownPreview() {
-  const path = useEditorStore((s) => s.panes[s.focused]?.active ?? null);
+export default function MarkdownPreview({ path: inlinePath }: { path?: string } = {}) {
+  // In the editor (in place of the source) it shows that file; in the side panel, the focused one.
+  const focusedPath = useEditorStore((s) => s.panes[s.focused]?.active ?? null);
+  const path = inlinePath ?? focusedPath;
+  const inline = inlinePath !== undefined;
   const meta = useEditorStore((s) => (path ? s.meta[path] : undefined));
   const isMarkdown = meta?.languageId === 'markdown';
   const large = meta?.large ?? false;
@@ -125,9 +128,9 @@ export default function MarkdownPreview() {
     };
   }, [path, isMarkdown, large, render]);
 
-  // Editor → preview scroll sync.
+  // Editor → preview scroll sync (side panel only: in place, the editor is hidden).
   useEffect(() => {
-    if (!path || !isMarkdown) return;
+    if (!path || !isMarkdown || inline) return;
     const view = viewFor(path);
     if (!view) return;
     let frame = 0;
@@ -140,7 +143,7 @@ export default function MarkdownPreview() {
       cancelAnimationFrame(frame);
       view.scrollDOM.removeEventListener('scroll', onScroll);
     };
-  }, [path, isMarkdown, syncScroll]);
+  }, [path, isMarkdown, inline, syncScroll]);
 
   const onClick = (e: MouseEvent<HTMLDivElement>): void => {
     const a = (e.target as Element).closest('a');

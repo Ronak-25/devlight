@@ -1,16 +1,45 @@
+import { create } from 'zustand';
 import { useLayoutStore } from '../../stores/layout';
+import { activePath, useEditorStore } from '../editor/editorStore';
 
 /** Markdown files by name (the preview renders the focused editor's Markdown document). */
 export function isMarkdownPath(path: string): boolean {
   return /\.(md|markdown|mdown|mkd|mdx)$/i.test(path);
 }
 
-/** Shows the Markdown preview beside the editor (VS Code: Open Preview to the Side). */
-export function showPreview(): void {
-  const layout = useLayoutStore.getState();
-  if (!layout.visible.right) layout.toggle('right');
+/** Markdown files shown as their rendered preview in place of the source (VS Code: Open Preview). */
+export const usePreviewStore = create<{ inline: Record<string, true> }>()(() => ({ inline: {} }));
+
+export function isInlinePreview(path: string): boolean {
+  return usePreviewStore.getState().inline[path] === true;
 }
 
-export function togglePreview(): void {
+/** Shows the rendered Markdown in the editor, in place of its source. */
+export function showPreview(path: string | null = activePath()): void {
+  if (!path) return;
+  usePreviewStore.setState((s) => ({ inline: { ...s.inline, [path]: true } }));
+}
+
+/** Switches the editor between the Markdown source and its rendered preview. */
+export function togglePreview(path: string | null = activePath()): void {
+  if (!path) return;
+  usePreviewStore.setState((s) => {
+    const inline = { ...s.inline };
+    if (inline[path]) delete inline[path];
+    else inline[path] = true;
+    return { inline };
+  });
+}
+
+/** ⇧⌘V: preview in place for a Markdown file; otherwise the side panel, as before. */
+export function previewShortcut(): void {
+  const path = activePath();
+  const meta = path ? useEditorStore.getState().meta[path] : undefined;
+  if (path && meta?.languageId === 'markdown') togglePreview(path);
+  else useLayoutStore.getState().toggle('right');
+}
+
+/** The side panel preview (VS Code: Open Preview to the Side). */
+export function togglePreviewToSide(): void {
   useLayoutStore.getState().toggle('right');
 }
