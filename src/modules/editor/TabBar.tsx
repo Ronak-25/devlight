@@ -4,6 +4,8 @@ import { useEditorStore } from './editorStore';
 import { baseName, parentPath } from '../../utils/path';
 import { fileIconKey } from '../explorer/fileIcon';
 import { pendingFocus } from './registry';
+import { useLayoutStore } from '../../stores/layout';
+import { togglePreview } from '../markdown/previewActions';
 
 const NO_TABS: string[] = [];
 
@@ -11,12 +13,15 @@ function TabBarImpl({ pane }: { pane: number }) {
   const tabs = useEditorStore((s) => s.panes[pane]?.tabs ?? NO_TABS);
   const active = useEditorStore((s) => s.panes[pane]?.active ?? null);
   const meta = useEditorStore((s) => s.meta);
+  const previewOpen = useLayoutStore((s) => s.visible.right);
 
   if (tabs.length === 0) return <div className="tabbar tabbar--empty" />;
 
   const names = tabs.map((t) => meta[t]?.name ?? baseName(t));
+  const activeIsMarkdown = active !== null && meta[active]?.languageId === 'markdown';
   return (
-    <div className="tabbar" role="tablist">
+    <div className="tabbar">
+      <div className="tabbar__tabs" role="tablist">
       {tabs.map((path, i) => {
         const m = meta[path];
         const name = names[i] ?? '';
@@ -53,6 +58,21 @@ function TabBarImpl({ pane }: { pane: number }) {
           </div>
         );
       })}
+      </div>
+      {activeIsMarkdown ? (
+        <div className="tabbar__actions">
+          <button
+            type="button"
+            className={`tabbar__action tabbar__preview ${previewOpen ? 'is-on' : ''}`}
+            title={previewOpen ? 'Close Preview (⇧⌘V)' : 'Open Preview to the Side (⇧⌘V)'}
+            aria-label={previewOpen ? 'Close Preview' : 'Open Preview to the Side'}
+            aria-pressed={previewOpen}
+            onClick={togglePreview}
+          >
+            Preview
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }

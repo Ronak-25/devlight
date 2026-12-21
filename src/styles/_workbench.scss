@@ -201,11 +201,6 @@
     }
   }
 }
-@container bottom-panel (max-width: 940px) {
-  .terminal-actions__name {
-    display: none;
-  }
-}
 
 .explorer {
   display: flex;
@@ -738,10 +733,52 @@
   height: 36px;
   flex: none;
   min-width: 0;
-  overflow-x: auto;
-  overflow-y: hidden;
   background: var(--bg-elev);
   box-shadow: inset 0 -1px 0 var(--border);
+}
+// Editor actions on the right of the tab strip (VS Code's editor title bar), always visible.
+.tabbar__actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  padding: 0 8px 0 6px;
+  box-shadow: inset 1px 0 0 var(--border), inset 0 -1px 0 var(--border);
+}
+.tabbar__action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 9px 0 7px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--fg-muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: $transition;
+  &:hover {
+    background: var(--bg-hover);
+    color: var(--fg);
+  }
+  &.is-on {
+    background: var(--accent-soft);
+    border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+    color: var(--accent);
+  }
+}
+.tabbar__preview::before {
+  @include icon($icon-preview, 15px);
+}
+.tabbar__tabs {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
   // A slim scrollbar shows on hover when the tabs do not fit, so hidden tabs are discoverable.
   scrollbar-width: none;
   &:hover {
@@ -1218,24 +1255,12 @@
   }
 }
 
-// Header actions for the terminal view: name (single terminal), New, Kill.
-// The name gives way first when the header is narrow; New and Kill always stay visible.
+// Header actions for the terminal view: New, Kill.
 .terminal-actions {
   gap: 4px;
   flex: 0 1 auto;
   min-width: 0;
   padding-left: 8px;
-  &__name {
-    flex: 0 1 auto;
-    min-width: 0;
-    max-width: 180px;
-    margin-right: 6px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: 12px;
-    color: var(--fg-muted);
-  }
   .icon-btn {
     flex: none;
     width: 26px;

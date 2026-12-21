@@ -9,6 +9,7 @@ import { collapseAll, collapseDir, expandDir, loadDir, selectPath, toggleDir, us
 import { createEntry, renameEntry, trashEntry } from './fileActions';
 import { fileIconKey } from './fileIcon';
 import { treeGuides, type RowGuides } from './treeGuides';
+import { isMarkdownPath, showPreview } from '../markdown/previewActions';
 
 const ROW_HEIGHT = 22;
 
@@ -42,6 +43,18 @@ export function Explorer({ root }: { root: string }) {
       ];
       if (row) {
         const path = row.entry.path;
+        if (row.entry.kind === 'file' && isMarkdownPath(path)) {
+          items.unshift(
+            {
+              label: 'Open Preview',
+              run: () => {
+                void openFile(path);
+                showPreview();
+              },
+            },
+            'separator',
+          );
+        }
         items.push(
           'separator',
           { label: 'Rename…', run: () => void renameEntry(path) },

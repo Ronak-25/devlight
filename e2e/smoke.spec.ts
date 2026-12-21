@@ -223,3 +223,22 @@ test('adds and kills terminals like VS Code', async ({ page }) => {
   await page.getByRole('button', { name: 'New Terminal', exact: true }).click();
   await expect(page.locator('.xterm')).toBeVisible();
 });
+
+test('opens the Markdown preview from the tab bar and the Explorer menu', async ({ page }) => {
+  await openFolder(page);
+  // Only Markdown files get the Preview button.
+  await openFromExplorer(page, 'package.json');
+  await expect(page.getByRole('button', { name: 'Open Preview to the Side' })).toHaveCount(0);
+  await openFromExplorer(page, 'README.md');
+  const button = page.getByRole('button', { name: 'Open Preview to the Side' });
+  await button.click();
+  const preview = page.locator('.shell__right');
+  await expect(preview.getByRole('heading', { name: 'Demo' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Close Preview' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Close Preview' }).click();
+  await expect(preview).toHaveCount(0);
+  // Right-click a Markdown file → Open Preview.
+  await page.locator('.tree-row', { has: page.locator('.tree-row__name', { hasText: /^README\.md$/ }) }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Open Preview' }).click();
+  await expect(page.locator('.shell__right').getByRole('heading', { name: 'Demo' })).toBeVisible();
+});

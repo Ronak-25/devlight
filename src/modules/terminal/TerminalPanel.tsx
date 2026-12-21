@@ -6,6 +6,11 @@ import { TerminalView } from './TerminalView';
  * Terminal panel, laid out like VS Code: the active terminal fills the panel; with two or more
  * terminals a list on the right switches and kills them. New / Kill also sit in the panel header.
  */
+/** "Terminal 14" → "Terminal": the list shows names without their running number. */
+function displayName(title: string): string {
+  return title.replace(/\s+\d+$/, '') || title;
+}
+
 export function TerminalPanel() {
   const tabs = useTerminalStore((s) => s.tabs);
   const active = useTerminalStore((s) => s.active);
@@ -42,10 +47,12 @@ export function TerminalPanel() {
                   aria-selected={t.id === active}
                   className="terminal-panel__tab"
                   onClick={() => setActiveTerminal(t.id)}
-                  title={exited ? `${t.title} (exited)` : t.title}
+                  aria-label={t.title}
+                  title={exited ? 'Terminal (exited)' : 'Terminal'}
                 >
                   <span className="terminal-panel__icon" aria-hidden="true" />
-                  <span className="terminal-panel__name">{t.title}</span>
+                  {/* Shown without its number; the full label stays for screen readers. */}
+                  <span className="terminal-panel__name">{displayName(t.title)}</span>
                   {exited ? <span className="terminal-panel__state">exited</span> : null}
                 </button>
                 <button
