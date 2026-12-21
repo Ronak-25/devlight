@@ -38,6 +38,7 @@ import { groupEntries, statusLetter, useGitStore } from './gitStore';
 import { useWorkspaceStore } from '../../stores/workspace';
 import { useUiStore } from '../../stores/ui';
 import { useLayoutStore } from '../../stores/layout';
+import { useDialogStore } from '../../stores/dialog';
 
 const entry = (path: string, index: string, worktree: string, kind: GitStatusEntry['kind'] = 'ordinary', origPath: string | null = null): GitStatusEntry => ({
   path,
@@ -143,15 +144,25 @@ describe('operations', () => {
     expect(calls).toEqual(['stage a.ts', 'status', 'unstage n.ts,o.ts', 'status']);
   });
 
-  it('refuses to commit without a message or staged changes', async () => {
+  it('refuses to commit without a message; with nothing staged it offers Stage All & Commit', async () => {
     state = repo([entry('a.ts', '.', 'M')]);
     await refreshStatus();
     await commit();
     expect(useGitStore.getState().error).toMatch(/message/);
     useGitStore.setState({ message: 'Fix it' });
-    await commit();
-    expect(useGitStore.getState().error).toMatch(/Nothing is staged/);
-    expect(calls.some((c) => c.startsWith('commit'))).toBe(false);
+    // Declined: nothing is staged or committed.
+    let pending = commit();
+    const ask = useDialogStore.getState().current;
+    expect(ask?.title).toMatch(/no staged changes/);
+    ask?.resolve('cancel');
+    await pending;
+    expect(calls.some((c) => c.startsWith('stage') || c.startsWith('commit'))).toBe(false);
+    // Accepted: the changes are staged, then committed.
+    pending = commit();
+    useDialogStore.getState().current?.resolve('stage');
+    await pending;
+    expect(calls).toContain('stage a.ts');
+    expect(calls).toContain('commit Fix it');
   });
 
   it('commits staged changes and clears the message', async () => {

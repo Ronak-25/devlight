@@ -1537,90 +1537,252 @@
   &__spacer {
     flex: 1;
   }
-  // Branch, sync state and actions on one row. The branch name is the part that shortens (with
-  // an ellipsis at its end); the sync pill and the action buttons always stay whole.
+  // Title-bar actions (VS Code: Commit, Refresh, Git Graph, More), drawn over the view's title.
+  &__toolbar {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    z-index: 1;
+    display: flex;
+    gap: 0;
+  }
+  &__tool {
+    width: 24px;
+    min-width: 24px;
+    height: 24px;
+    padding: 0;
+    font-size: 0;
+    &--commit::before {
+      @include icon($icon-check, 16px);
+    }
+    &--refresh::before {
+      @include icon($icon-refresh, 15px);
+    }
+    &--more::before {
+      @include icon($icon-more, 16px);
+    }
+  }
+  // A thin bar under the title while git works (VS Code's progress line).
+  &__progress {
+    position: relative;
+    height: 2px;
+    flex: none;
+    overflow: hidden;
+    &.is-on::after {
+      content: '';
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: 35%;
+      background: var(--accent);
+      border-radius: 2px;
+      animation: scm-progress 1.1s ease-in-out infinite;
+    }
+  }
+  // Branch selector and sync counter.
   &__branch {
     display: flex;
     align-items: center;
     gap: 6px;
     min-width: 0;
-    padding: 0 10px 8px;
-    > .btn {
-      display: block;
-      flex: 0 1 auto;
-      min-width: 48px;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      text-align: left;
+    padding: 4px 10px 8px;
+  }
+  &__branch-btn {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 26px;
+    padding: 0 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg-elev);
+    color: var(--fg);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+    transition: $transition;
+    &::before {
+      @include icon($icon-branch, 14px);
+      color: var(--accent);
     }
-    > .muted {
-      flex: none;
-      height: 20px;
-      padding: 0 7px;
-      border-radius: 10px;
-      background: var(--bg-elev);
-      border: 1px solid var(--border);
-      font-size: 11px;
-      line-height: 18px;
-      font-variant-numeric: tabular-nums;
-      white-space: nowrap;
+    &::after {
+      @include icon($icon-chevron, 10px);
+      transform: rotate(90deg);
+      color: var(--fg-subtle);
     }
-    > .scm__spacer {
-      flex: 1 1 0;
-      min-width: 0;
-    }
-    > .icon-btn {
-      flex: none;
+    &:hover:not(:disabled) {
+      border-color: var(--border-strong);
+      background: var(--bg-hover);
     }
   }
+  &__branch-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: left;
+    font-weight: 500;
+  }
+  &__sync {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+    height: 26px;
+    padding: 0 8px;
+    border: 1px solid var(--border);
+    border-radius: 13px;
+    background: var(--bg-elev);
+    color: var(--fg-muted);
+    font: inherit;
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    transition: $transition;
+    &:hover:not(:disabled) {
+      color: var(--fg);
+      border-color: var(--border-strong);
+      background: var(--bg-hover);
+    }
+    &--publish::before {
+      @include icon($icon-push, 13px);
+    }
+  }
+  &__sync-down,
+  &__sync-up {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+  }
+  &__sync-down::before {
+    @include icon($icon-pull, 12px);
+  }
+  &__sync-up::before {
+    @include icon($icon-push, 12px);
+  }
+  // Commit box: message that grows with its text, then the split Commit button.
   &__commit {
-    padding: 0 10px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 0 10px 10px;
   }
   &__message {
     width: 100%;
-    resize: vertical;
-    min-height: 60px;
+    min-height: 32px;
+    resize: none;
+    padding: 7px 9px;
+    line-height: 18px;
     font-family: inherit;
+    font-size: 12.5px;
   }
-  &__commit-row {
+  &__amend-chip {
     display: flex;
     align-items: center;
-    gap: 10px;
-    margin-top: 8px;
+    gap: 6px;
+    align-self: flex-start;
+    height: 22px;
+    padding: 0 4px 0 9px;
+    border-radius: 11px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 11.5px;
   }
-  &__amend {
+  &__chip-x {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: 0;
+    border-radius: 9px;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+    &::before {
+      @include icon($icon-close, 10px);
+      margin: 4px;
+    }
+    &:hover {
+      background: var(--bg-hover);
+    }
+  }
+  &__commit-btn {
+    display: flex;
+    gap: 1px;
+    .btn {
+      height: 30px;
+    }
+  }
+  &__main {
     display: flex;
     align-items: center;
-    gap: 5px;
-    font-size: 12px;
-    color: var(--fg-muted);
+    justify-content: center;
+    gap: 7px;
+    flex: 1;
+    min-width: 0;
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    &--check::before {
+      @include icon($icon-check, 14px);
+    }
+    &--sync::before {
+      @include icon($icon-refresh, 14px);
+    }
+    &--cloud::before {
+      @include icon($icon-push, 14px);
+    }
   }
-  &__note {
-    margin: 0;
-    padding: 2px 14px 8px;
-    font-size: 12px;
+  &__main-more {
+    flex: none;
+    width: 30px;
+    padding: 0;
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+    &::before {
+      @include icon($icon-chevron, 11px);
+      transform: rotate(90deg);
+      margin: auto;
+    }
   }
-  &__error,
-  &__output {
+  // Notes, errors and remote output as dismissible banners.
+  &__banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
     margin: 0 10px 8px;
-    padding: 8px 10px;
-    max-height: 140px;
-    overflow: auto;
-    font-family: var(--font-mono);
-    font-size: 11px;
-    white-space: pre-wrap;
+    padding: 7px 6px 7px 10px;
     border: 1px solid var(--border);
     border-radius: var(--radius);
-    background: var(--bg-sunken);
-  }
-  &__error {
-    color: var(--danger);
-    border-color: var(--danger);
-    background: var(--danger-soft);
-  }
-  &__output {
-    cursor: pointer;
+    background: var(--bg-elev);
+    font-size: 12px;
+    pre {
+      flex: 1;
+      min-width: 0;
+      max-height: 140px;
+      margin: 0;
+      overflow: auto;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    &--error {
+      color: var(--danger);
+      border-color: color-mix(in srgb, var(--danger) 45%, transparent);
+      background: var(--danger-soft);
+    }
+    &--warn {
+      color: var(--warning);
+      border-color: color-mix(in srgb, var(--warning) 45%, transparent);
+    }
+    &--info {
+      color: var(--fg-muted);
+    }
   }
   &__lists {
     flex: 1;
@@ -1628,55 +1790,101 @@
     overflow: auto;
     padding-bottom: 8px;
   }
+  // Group header: chevron, title, hover actions, count (VS Code).
   &__group-head {
     display: flex;
     align-items: center;
-    gap: 6px;
-    height: 28px;
-    padding: 0 12px;
+    gap: 4px;
+    height: 26px;
+    padding: 0 10px 0 6px;
     font-size: 11px;
     font-weight: 600;
     letter-spacing: 0.06em;
     text-transform: uppercase;
     color: var(--fg-muted);
+    cursor: pointer;
+    user-select: none;
+    &:hover {
+      color: var(--fg);
+    }
+    &:focus-visible {
+      outline: 1px solid var(--accent);
+      outline-offset: -1px;
+    }
+    &:not(:hover):not(:focus-within) .scm__group-actions {
+      visibility: hidden;
+    }
+    .count {
+      margin-left: 2px;
+    }
+  }
+  &__group-title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  &__group-actions {
+    display: flex;
+    gap: 1px;
   }
   &__row {
     height: 24px;
-    padding-left: 18px;
+    padding: 0 10px 0 24px;
     gap: 6px;
-    &:not(:hover) .scm__row-actions {
-      visibility: hidden;
+    &:not(:hover):not(:focus-within) .scm__row-actions {
+      display: none;
+    }
+    &.is-open {
+      background: var(--selection-row);
+      .scm__name {
+        color: var(--fg);
+      }
+    }
+    .tree-row__icon {
+      flex: none;
     }
   }
   &__name {
-    flex: none;
-    max-width: 60%;
+    flex: 0 1 auto;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
+    white-space: nowrap;
+    &.is-M,
+    &.is-R,
+    &.is-C {
+      color: color-mix(in srgb, var(--warning) 80%, var(--fg));
+    }
+    &.is-A,
+    &.is-U {
+      color: color-mix(in srgb, var(--success) 85%, var(--fg));
+    }
+    &.is-D,
+    &.is-conflict {
+      color: color-mix(in srgb, var(--danger) 85%, var(--fg));
+    }
     &.is-deleted {
       text-decoration: line-through;
     }
   }
   &__dir {
-    flex: 1;
+    flex: 1 1 0;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
+    white-space: nowrap;
     font-size: 11.5px;
     color: var(--fg-subtle);
   }
   &__row-actions {
     display: flex;
     flex: none;
-    .icon-btn {
-      min-width: 20px;
-      width: 20px;
-      height: 20px;
-      padding: 0;
-    }
+    gap: 1px;
   }
   &__letter {
-    width: 16px;
+    width: 14px;
     flex: none;
     text-align: center;
     font-family: var(--font-mono);
@@ -1692,9 +1900,66 @@
       color: var(--success);
     }
     &.is-D,
-    &.is-\! {
+    &.is-conflict {
       color: var(--danger);
     }
+  }
+  &__empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 28px 20px;
+    text-align: center;
+    font-size: 12.5px;
+    strong {
+      font-weight: 600;
+    }
+    .muted {
+      font-size: 12px;
+      line-height: 1.5;
+    }
+    &--page {
+      padding-top: 48px;
+    }
+  }
+  &__empty-icon {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    margin-bottom: 4px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--bg-elev);
+    color: var(--success);
+    &::before {
+      @include icon($icon-check, 18px);
+    }
+    &--repo {
+      color: var(--fg-muted);
+      &::before {
+        @include icon($icon-branch, 18px);
+      }
+    }
+  }
+}
+.sidebar__card:has(.scm__toolbar) .sidebar__title {
+  padding-right: 106px;
+}
+@keyframes scm-progress {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scm__progress.is-on::after {
+    width: 100%;
+    animation: none;
+    opacity: 0.6;
   }
 }
 
@@ -2351,26 +2616,6 @@
     @include icon($icon-graph, 15px);
   }
 }
-// Fetch / pull / push: drawn icons in place of the text glyphs, same size as the graph icon.
-.scm__branch > .icon-btn {
-  &[title^='Fetch'],
-  &[title^='Pull'],
-  &[title^='Push'],
-  &[title^='Publish'] {
-    font-size: 0;
-  }
-  &[title^='Fetch']::before {
-    @include icon($icon-refresh, 15px);
-  }
-  &[title^='Pull']::before {
-    @include icon($icon-pull, 15px);
-  }
-  &[title^='Push']::before,
-  &[title^='Publish']::before {
-    @include icon($icon-push, 15px);
-  }
-}
-
 // Lane colours: readable on both themes.
 :root {
   --graph-0: #7d79ff;

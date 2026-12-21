@@ -1,12 +1,43 @@
-import { useMemo, type KeyboardEvent } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import type { GitStatusEntry } from '../../types/ipc';
+import { openContextMenu, type MenuItem } from '../../components/ContextMenu';
+import { notify } from '../../stores/notify';
+import { setSidebar } from '../../stores/ui';
 import { openFile } from '../editor/editorApi';
-import { commit, discardChanges, fetchRemote, openDiff, openGraph, pull, push, stage, unstage } from './gitActions';
+import { fileIconKey } from '../explorer/fileIcon';
+import { expandDir, selectPath } from '../explorer/explorerStore';
+import {
+  commit,
+  discardChanges,
+  fetchRemote,
+  openDiff,
+  openGraph,
+  popStash,
+  pull,
+  push,
+  refreshStatus,
+  stage,
+  stashChanges,
+  sync,
+  undoLastCommit,
+  unstage,
+} from './gitActions';
 import { groupEntries, statusLetter, useGitStore } from './gitStore';
 
 const MAX_ROWS_PER_GROUP = 1000;
+const MAX_MESSAGE_ROWS = 10;
 
-/** Source Control sidebar view. Every git operation here runs only on a click. */
+const LETTER_TITLE: Record<string, string> = {
+  M: 'Modified',
+  A: 'Added',
+  D: 'Deleted',
+  R: 'Renamed',
+  C: 'Copied',
+  U: 'Untracked',
+  '!': 'Conflict',
+};
+
+/** Source Control sidebar view, laid out like VS Code's. Every git operation runs only on a click. */
 export function SourceControlView() {
   const view = useGitStore((s) => s.view);
   const status = useGitStore((s) => s.status);
@@ -16,197 +47,388 @@ export function SourceControlView() {
   const message = useGitStore((s) => s.message);
   const amend = useGitStore((s) => s.amend);
   const groups = useMemo(() => groupEntries(status?.entries ?? []), [status]);
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  const box = useRef<HTMLTextAreaElement>(null);
+
+  // The message box grows with its text (1 to 10 lines), as in VS Code.
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    const line = parseFloat(getComputedStyle(el).lineHeight) || 18;
+    const max = line * MAX_MESSAGE_ROWS + 14;
+    el.style.height = `${Math.min(el.scrollHeight + 2, max)}px`;
+    el.style.overflowY = el.scrollHeight + 2 > max ? 'auto' : 'hidden';
+  }, [message, view]);
 
   if (view === 'unknown') return <p className="pad muted">Reading Git status…</p>;
-  if (view === 'noGit') return <p className="pad muted">Git was not found on your PATH. Install it (for example with Xcode Command Line Tools) to use Source Control.</p>;
-  if (view === 'noRepo' || !status) return <p className="pad muted">This folder is not in a Git repository. Run <code>git init</code> in the terminal to create one.</p>;
+  if (view === 'noGit')
+    return <Empty title="Git is not installed" text="Install Git (for example with the Xcode Command Line Tools) to use Source Control." />;
+  if (view === 'noRepo' || !status)
+    return <Empty title="No Git repository" text="This folder is not in a Git repository. Run git init in the terminal to create one." />;
 
   const { branch } = status;
+  const disabled = busy !== null;
+  // Untracked files are listed with the other changes (VS Code's default), marked U.
+  const changes = [...groups.changes, ...groups.untracked].sort((a, b) => a.path.localeCompare(b.path));
+  const total = groups.conflicts.length + groups.staged.length + changes.length;
+  const branchName = branch.head ?? `detached at ${branch.oid?.slice(0, 7) ?? '?'}`;
+
+  // The main button follows VS Code: Commit while there is something to commit, otherwise
+  // Publish Branch or Sync Changes when the branch has something to exchange with its remote.
+  const main: { label: string; title: string; icon: string; run: () => void; enabled: boolean } = amend
+    ? { label: 'Amend Commit', title: 'Amend the last commit (⌘↵)', icon: 'check', run: () => void commit(), enabled: true }
+    : total > 0 || message.trim()
+      ? { label: 'Commit', title: `Commit on “${branchName}” (⌘↵)`, icon: 'check', run: () => void commit(), enabled: total > 0 }
+      : !branch.upstream && branch.head
+        ? { label: 'Publish Branch', title: `Publish “${branch.head}” to the remote`, icon: 'cloud', run: () => void push(), enabled: true }
+        : branch.ahead > 0 || branch.behind > 0
+          ? {
+              label: `Sync Changes ${branch.behind > 0 ? `${branch.behind}↓ ` : ''}${branch.ahead > 0 ? `${branch.ahead}↑` : ''}`.trim(),
+              title: `Pull ${branch.behind} and push ${branch.ahead} commits`,
+              icon: 'sync',
+              run: () => void sync(),
+              enabled: true,
+            }
+          : { label: 'Commit', title: 'Nothing to commit', icon: 'check', run: () => void commit(), enabled: false };
+
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>): void => {
     if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
       e.preventDefault();
       void commit();
     }
   };
-  const disabled = busy !== null;
+
+  const commitMenu = (e: MouseEvent<HTMLElement>): void => {
+    const r = e.currentTarget.getBoundingClientRect();
+    openContextMenu(r.left, r.bottom + 4, [
+      { label: 'Commit', run: () => void commit(), disabled },
+      { label: 'Commit & Push', run: () => void commit('push'), disabled: disabled || !branch.head },
+      { label: 'Commit & Sync', run: () => void commit('sync'), disabled: disabled || !branch.upstream },
+      'separator',
+      amend
+        ? { label: 'Cancel Amend', run: () => useGitStore.setState({ amend: false }) }
+        : { label: 'Commit (Amend)', run: () => useGitStore.setState({ amend: true }), disabled },
+      { label: 'Undo Last Commit', run: () => void undoLastCommit(), disabled: disabled || !branch.oid },
+    ]);
+  };
+
+  const moreMenu = (e: MouseEvent<HTMLElement>): void => {
+    const r = e.currentTarget.getBoundingClientRect();
+    openContextMenu(Math.max(8, r.right - 210), r.bottom + 4, [
+      { label: 'Pull', run: () => void pull(), disabled: disabled || !branch.upstream },
+      { label: branch.upstream ? 'Push' : 'Publish Branch', run: () => void push(), disabled: disabled || !branch.head },
+      { label: 'Sync', run: () => void sync(), disabled: disabled || !branch.head },
+      { label: 'Fetch', run: () => void fetchRemote(), disabled },
+      'separator',
+      { label: 'Stash (Include Untracked)', run: () => void stashChanges(), disabled: disabled || total === 0 },
+      { label: 'Pop Latest Stash', run: () => void popStash(), disabled },
+      'separator',
+      { label: 'Undo Last Commit', run: () => void undoLastCommit(), disabled: disabled || !branch.oid },
+      { label: 'Switch Branch…', run: () => useGitStore.setState({ branchPicker: true }), disabled },
+      'separator',
+      { label: 'Open Git Graph', run: openGraph },
+      { label: 'Refresh', run: () => void refreshStatus() },
+    ]);
+  };
+
+  const toggle = (id: string): void => setCollapsed((c) => ({ ...c, [id]: !c[id] }));
 
   return (
     <div className="scm">
+      <div className="scm__toolbar" role="toolbar" aria-label="Source Control actions">
+        <button type="button" className="icon-btn scm__tool scm__tool--commit" title="Commit (⌘↵)" aria-label="Commit" disabled={disabled} onClick={() => void commit()} />
+        <button type="button" className="icon-btn scm__tool scm__tool--refresh" title="Refresh" aria-label="Refresh" onClick={() => void refreshStatus()} />
+        <button type="button" className="icon-btn scm__tool scm__graph-btn" title="Git Graph" aria-label="Git Graph" onClick={openGraph} />
+        <button type="button" className="icon-btn scm__tool scm__tool--more" title="More Actions…" aria-label="More Actions" onClick={moreMenu} />
+      </div>
+      <div className={`scm__progress ${busy ? 'is-on' : ''}`} aria-hidden="true" />
+
       <div className="scm__branch">
         <button
           type="button"
-          className="btn btn--small"
+          className="scm__branch-btn"
           title={`${branch.head ?? 'Detached HEAD'} — switch or create a branch`}
           disabled={disabled}
           onClick={() => useGitStore.setState({ branchPicker: true })}
         >
-          ⎇ {branch.head ?? `detached at ${branch.oid?.slice(0, 7) ?? '?'}`}
+          <span className="scm__branch-name">{branchName}</span>
         </button>
         {branch.upstream ? (
-          <span className="muted" title={`Upstream: ${branch.upstream}`}>
-            ↑{branch.ahead} ↓{branch.behind}
-          </span>
-        ) : (
-          <span className="muted">no upstream</span>
-        )}
-        <span className="scm__spacer" />
-        <button type="button" className="icon-btn scm__graph-btn" title="Git Graph" onClick={openGraph}>
-          Git Graph
-        </button>
-        <button type="button" className="icon-btn" title="Fetch (git fetch --prune)" disabled={disabled} onClick={() => void fetchRemote()}>
-          ⟳
-        </button>
-        <button type="button" className="icon-btn" title="Pull (git pull)" disabled={disabled} onClick={() => void pull()}>
-          ↓
-        </button>
-        <button
-          type="button"
-          className="icon-btn"
-          title={branch.upstream ? 'Push (git push)' : 'Publish branch (git push --set-upstream)'}
-          disabled={disabled || branch.head === null}
-          onClick={() => void push()}
-        >
-          ↑
-        </button>
+          <button
+            type="button"
+            className="scm__sync"
+            title={`Synchronize with ${branch.upstream}: pull ${branch.behind}, push ${branch.ahead}`}
+            aria-label={`Sync Changes, ${branch.behind} to pull, ${branch.ahead} to push`}
+            disabled={disabled}
+            onClick={() => void sync()}
+          >
+            <span className="scm__sync-down">{branch.behind}</span>
+            <span className="scm__sync-up">{branch.ahead}</span>
+          </button>
+        ) : branch.head ? (
+          <button type="button" className="scm__sync scm__sync--publish" title="Publish Branch" disabled={disabled} onClick={() => void push()}>
+            Publish
+          </button>
+        ) : null}
       </div>
+
       {status.operation ? (
-        <p className="scm__note">
-          A {status.operation} is in progress. Resolve conflicts, stage the files, then commit (or abort it in the terminal).
+        <p className="scm__banner scm__banner--warn">
+          A {status.operation} is in progress. Resolve the conflicts, stage the files, then commit (or abort it in the terminal).
         </p>
       ) : null}
+
       <div className="scm__commit">
         <textarea
+          ref={box}
           className="input scm__message"
-          placeholder={`Message (⌘Enter to commit on "${branch.head ?? 'HEAD'}")`}
+          placeholder={`Message (⌘↵ to commit on “${branch.head ?? 'HEAD'}”)`}
           value={message}
-          rows={3}
+          rows={1}
           spellCheck
           onChange={(e) => useGitStore.setState({ message: e.target.value })}
           onKeyDown={onKey}
           aria-label="Commit message"
         />
-        <div className="scm__commit-row">
-          <button type="button" className="btn btn--primary" disabled={disabled} onClick={() => void commit()}>
-            {amend ? 'Amend Commit' : 'Commit'}
+        {amend ? (
+          <div className="scm__amend-chip">
+            Amending the last commit
+            <button type="button" className="scm__chip-x" aria-label="Cancel amend" title="Cancel amend" onClick={() => useGitStore.setState({ amend: false })} />
+          </div>
+        ) : null}
+        <div className="scm__commit-btn">
+          <button
+            type="button"
+            className={`btn btn--primary scm__main scm__main--${main.icon}`}
+            title={main.title}
+            disabled={disabled || !main.enabled}
+            onClick={main.run}
+          >
+            {busy ?? main.label}
           </button>
-          <label className="muted scm__amend">
-            <input type="checkbox" checked={amend} onChange={(e) => useGitStore.setState({ amend: e.target.checked })} /> Amend
-          </label>
+          <button
+            type="button"
+            className="btn btn--primary scm__main-more"
+            title="More commit actions"
+            aria-label="More commit actions"
+            disabled={disabled}
+            onClick={commitMenu}
+          />
         </div>
       </div>
-      {busy ? <p className="scm__note muted">{busy}</p> : null}
-      {error ? <pre className="scm__error">{error}</pre> : null}
-      {remoteMessage && !error ? (
-        <pre className="scm__output" onClick={() => useGitStore.setState({ remoteMessage: null })} title="Click to dismiss">
-          {remoteMessage}
-        </pre>
+
+      {error ? (
+        <div className="scm__banner scm__banner--error" role="alert">
+          <pre>{error}</pre>
+          <button type="button" className="scm__chip-x" aria-label="Dismiss" title="Dismiss" onClick={() => useGitStore.setState({ error: null })} />
+        </div>
       ) : null}
+      {remoteMessage && !error ? (
+        <div className="scm__banner scm__banner--info">
+          <pre>{remoteMessage}</pre>
+          <button type="button" className="scm__chip-x" aria-label="Dismiss" title="Dismiss" onClick={() => useGitStore.setState({ remoteMessage: null })} />
+        </div>
+      ) : null}
+
       <div className="scm__lists">
-        <Group title="Merge Conflicts" entries={groups.conflicts} side="worktree" action="stage" disabled={disabled} />
-        <Group title="Staged Changes" entries={groups.staged} side="index" action="unstage" disabled={disabled} />
-        <Group title="Changes" entries={groups.changes} side="worktree" action="stage" disabled={disabled} discard />
-        <Group title="Untracked" entries={groups.untracked} side="worktree" action="stage" disabled={disabled} discard />
-        {status.entries.length === 0 ? <p className="pad muted">No changes.</p> : null}
+        <Group id="conflicts" title="Merge Changes" entries={groups.conflicts} side="worktree" action="stage" disabled={disabled} collapsed={collapsed} onToggle={toggle} />
+        <Group id="staged" title="Staged Changes" entries={groups.staged} side="index" action="unstage" disabled={disabled} collapsed={collapsed} onToggle={toggle} />
+        <Group id="changes" title="Changes" entries={changes} side="worktree" action="stage" disabled={disabled} collapsed={collapsed} onToggle={toggle} discard />
+        {total === 0 ? (
+          <div className="scm__empty">
+            <span className="scm__empty-icon" aria-hidden="true" />
+            <strong>No changes</strong>
+            <span className="muted">Your working tree is clean.</span>
+          </div>
+        ) : null}
         {status.truncated ? <p className="pad muted">Showing the first 10,000 changes.</p> : null}
       </div>
     </div>
   );
 }
 
+function Empty({ title, text }: { title: string; text: string }) {
+  return (
+    <div className="scm__empty scm__empty--page">
+      <span className="scm__empty-icon scm__empty-icon--repo" aria-hidden="true" />
+      <strong>{title}</strong>
+      <span className="muted">{text}</span>
+    </div>
+  );
+}
+
 function Group(props: {
+  id: string;
   title: string;
   entries: GitStatusEntry[];
   side: 'index' | 'worktree';
   action: 'stage' | 'unstage';
   disabled: boolean;
+  collapsed: Record<string, boolean>;
+  onToggle: (id: string) => void;
   /** Offer VS Code's Discard Changes (working-tree groups). */
   discard?: boolean;
 }) {
-  const { title, entries, side, action, disabled, discard = false } = props;
+  const { id, title, entries, side, action, disabled, collapsed, onToggle, discard = false } = props;
+  const diff = useGitStore((s) => s.diff);
   if (entries.length === 0) return null;
+  const isCollapsed = collapsed[id] === true;
   const apply = (list: GitStatusEntry[]): void => void (action === 'stage' ? stage(list) : unstage(list));
+  const root = (): string | undefined => useGitStore.getState().status?.repoRoot;
+  const show = (e: GitStatusEntry): void =>
+    openDiff({ path: e.path, origPath: e.origPath, staged: side === 'index', conflicted: e.kind === 'unmerged' });
+
+  const rowMenu = (ev: MouseEvent, e: GitStatusEntry, letter: string): void => {
+    ev.preventDefault();
+    const r = root();
+    const items: MenuItem[] = [
+      { label: 'Open Changes', run: () => show(e) },
+      { label: 'Open File', run: () => void (r && openFile(`${r}/${e.path}`)), disabled: letter === 'D' },
+      'separator',
+      action === 'stage'
+        ? { label: 'Stage Changes', run: () => apply([e]), disabled }
+        : { label: 'Unstage Changes', run: () => apply([e]), disabled },
+    ];
+    if (discard) items.push({ label: 'Discard Changes', danger: true, run: () => void discardChanges([e]), disabled });
+    items.push(
+      'separator',
+      {
+        label: 'Reveal in Explorer',
+        run: () => void (r && reveal(r, e.path)),
+        disabled: letter === 'D',
+      },
+      { label: 'Copy Path', run: () => r && copy(`${r}/${e.path}`) },
+      { label: 'Copy Relative Path', run: () => copy(e.path) },
+    );
+    openContextMenu(ev.clientX, ev.clientY, items);
+  };
+
   return (
-    <section className="scm__group">
-      <div className="scm__group-head">
-        <span>{title}</span>
-        <span className="count">{entries.length}</span>
-        <span className="scm__spacer" />
-        {discard ? (
+    <section className={`scm__group ${isCollapsed ? 'is-collapsed' : ''}`}>
+      <div
+        className="scm__group-head"
+        role="button"
+        tabIndex={0}
+        aria-expanded={!isCollapsed}
+        onClick={() => onToggle(id)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onToggle(id);
+          }
+        }}
+      >
+        <span className="tree-row__chevron" data-open={String(!isCollapsed)} aria-hidden="true" />
+        <span className="scm__group-title">{title}</span>
+        <span className="scm__group-actions" onClick={(e) => e.stopPropagation()}>
+          {discard ? (
+            <button
+              type="button"
+              className="icon-btn scm__act scm__act--discard"
+              disabled={disabled}
+              title="Discard All Changes"
+              aria-label={`Discard all ${title.toLowerCase()}`}
+              onClick={() => void discardChanges(entries)}
+            />
+          ) : null}
           <button
             type="button"
-            className="icon-btn scm__act scm__act--discard"
+            className={`icon-btn scm__act scm__act--${action}`}
             disabled={disabled}
-            title="Discard All Changes"
-            aria-label={`Discard all ${title.toLowerCase()}`}
-            onClick={() => void discardChanges(entries)}
+            title={action === 'stage' ? 'Stage All Changes' : 'Unstage All Changes'}
+            aria-label={action === 'stage' ? 'Stage all' : 'Unstage all'}
+            onClick={() => apply(entries)}
           />
-        ) : null}
-        <button
-          type="button"
-          className={`icon-btn scm__act scm__act--${action}`}
-          disabled={disabled}
-          title={action === 'stage' ? 'Stage All Changes' : 'Unstage All Changes'}
-          aria-label={action === 'stage' ? 'Stage all' : 'Unstage all'}
-          onClick={() => apply(entries)}
-        />
+        </span>
+        <span className="count">{entries.length}</span>
       </div>
-      {entries.slice(0, MAX_ROWS_PER_GROUP).map((e) => {
-        const slash = e.path.lastIndexOf('/');
-        const name = e.path.slice(slash + 1);
-        const dir = slash > 0 ? e.path.slice(0, slash) : '';
-        const letter = statusLetter(e, side);
-        return (
-          <div
-            key={`${side}:${e.path}`}
-            className="search-row scm__row"
-            title={e.origPath ? `${e.origPath} → ${e.path}` : e.path}
-            onClick={() => openDiff({ path: e.path, origPath: e.origPath, staged: side === 'index', conflicted: e.kind === 'unmerged' })}
-          >
-            <span className={`scm__name ${letter === 'D' ? 'is-deleted' : ''}`}>{name}</span>
-            <span className="muted scm__dir">{dir}</span>
-            <span className="scm__row-actions">
-              <button
-                type="button"
-                className="icon-btn scm__act scm__act--open"
-                title="Open File"
-                aria-label={`Open ${name}`}
-                onClick={(ev) => {
-                  ev.stopPropagation();
-                  const root = useGitStore.getState().status?.repoRoot;
-                  if (root) void openFile(`${root}/${e.path}`);
-                }}
-                disabled={letter === 'D'}
-              />
-              {discard ? (
-                <button
-                  type="button"
-                  className="icon-btn scm__act scm__act--discard"
-                  disabled={disabled}
-                  title="Discard Changes"
-                  aria-label={`Discard changes in ${name}`}
-                  onClick={(ev) => {
-                    ev.stopPropagation();
-                    void discardChanges([e]);
-                  }}
-                />
-              ) : null}
-              <button
-                type="button"
-                className={`icon-btn scm__act scm__act--${action}`}
-                disabled={disabled}
-                title={action === 'stage' ? 'Stage Changes' : 'Unstage Changes'}
-                aria-label={`${action === 'stage' ? 'Stage' : 'Unstage'} ${name}`}
-                onClick={(ev) => {
-                  ev.stopPropagation();
-                  apply([e]);
-                }}
-              />
-            </span>
-            <span className={`scm__letter is-${letter}`}>{letter}</span>
-          </div>
-        );
-      })}
-      {entries.length > MAX_ROWS_PER_GROUP ? <p className="pad muted">{entries.length - MAX_ROWS_PER_GROUP} more not shown.</p> : null}
+      {isCollapsed
+        ? null
+        : entries.slice(0, MAX_ROWS_PER_GROUP).map((e) => {
+            const slash = e.path.lastIndexOf('/');
+            const name = e.path.slice(slash + 1);
+            const dir = slash > 0 ? e.path.slice(0, slash) : '';
+            const letter = statusLetter(e, side);
+            const kind = letter === '!' ? 'conflict' : letter;
+            const open = diff !== null && diff.path === e.path && diff.staged === (side === 'index');
+            return (
+              <div
+                key={`${side}:${e.path}`}
+                className={`search-row scm__row ${open ? 'is-open' : ''}`}
+                title={`${e.origPath ? `${e.origPath} → ${e.path}` : e.path} • ${LETTER_TITLE[letter] ?? 'Changed'}`}
+                onClick={() => show(e)}
+                onContextMenu={(ev) => rowMenu(ev, e, letter)}
+              >
+                <span className="tree-row__icon" data-icon={fileIconKey(name, 'file', false)} aria-hidden="true" />
+                <span className={`scm__name is-${kind} ${letter === 'D' ? 'is-deleted' : ''}`}>{name}</span>
+                <span className="scm__dir">{dir}</span>
+                <span className="scm__row-actions">
+                  <button
+                    type="button"
+                    className="icon-btn scm__act scm__act--open"
+                    title="Open File"
+                    aria-label={`Open ${name}`}
+                    onClick={(ev) => {
+                      ev.stopPropagation();
+                      const r = root();
+                      if (r) void openFile(`${r}/${e.path}`);
+                    }}
+                    disabled={letter === 'D'}
+                  />
+                  {discard ? (
+                    <button
+                      type="button"
+                      className="icon-btn scm__act scm__act--discard"
+                      disabled={disabled}
+                      title="Discard Changes"
+                      aria-label={`Discard changes in ${name}`}
+                      onClick={(ev) => {
+                        ev.stopPropagation();
+                        void discardChanges([e]);
+                      }}
+                    />
+                  ) : null}
+                  <button
+                    type="button"
+                    className={`icon-btn scm__act scm__act--${action}`}
+                    disabled={disabled}
+                    title={action === 'stage' ? 'Stage Changes' : 'Unstage Changes'}
+                    aria-label={`${action === 'stage' ? 'Stage' : 'Unstage'} ${name}`}
+                    onClick={(ev) => {
+                      ev.stopPropagation();
+                      apply([e]);
+                    }}
+                  />
+                </span>
+                <span className={`scm__letter is-${kind}`} title={LETTER_TITLE[letter]}>
+                  {letter}
+                </span>
+              </div>
+            );
+          })}
+      {!isCollapsed && entries.length > MAX_ROWS_PER_GROUP ? (
+        <p className="pad muted">{entries.length - MAX_ROWS_PER_GROUP} more not shown.</p>
+      ) : null}
     </section>
+  );
+}
+
+/** Shows the file in the Explorer: opens its folders, then selects it. */
+async function reveal(root: string, rel: string): Promise<void> {
+  setSidebar('explorer');
+  const parts = rel.split('/');
+  let dir = root;
+  for (const part of parts.slice(0, -1)) {
+    dir = `${dir}/${part}`;
+    await expandDir(dir);
+  }
+  selectPath(`${root}/${rel}`);
+}
+
+function copy(text: string): void {
+  void navigator.clipboard.writeText(text).then(
+    () => notify('Copied to the clipboard'),
+    () => notify('Could not copy to the clipboard', 'error'),
   );
 }

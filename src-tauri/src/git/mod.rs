@@ -314,6 +314,55 @@ pub fn discard(git: &Git, repo: &Path, rels: &[String]) -> AppResult<()> {
     Ok(())
 }
 
+/// Saves every change (untracked files included) on the stash and cleans the working tree,
+/// as VS Code's "Stash (Include Untracked)". Fails when there is nothing to stash.
+pub fn stash(git: &Git, repo: &Path, message: Option<&str>) -> AppResult<()> {
+    // `--no-literal-pathspecs`: with literal pathspecs (set for every other command), git's own
+    // internal clean step leaves the untracked files in place after stashing them.
+    let mut args = vec!["--no-literal-pathspecs", "stash", "push", "--include-untracked"];
+    if let Some(m) = message.map(str::trim).filter(|m| !m.is_empty()) {
+        args.extend(["--message", m]);
+    }
+    let before = stash_count(git, repo)?;
+    git.ok(repo, &args, None, LOCAL_TIMEOUT)?;
+    if stash_count(git, repo)? == before {
+        return Err(AppError::Git("There are no changes to stash.".into()));
+    }
+    Ok(())
+}
+
+/// Applies the newest stash and drops it (`git stash pop`).
+pub fn stash_pop(git: &Git, repo: &Path) -> AppResult<()> {
+    if stash_count(git, repo)? == 0 {
+        return Err(AppError::Git("There are no stashes.".into()));
+    }
+    git.ok(repo, &["--no-literal-pathspecs", "stash", "pop"], None, LOCAL_TIMEOUT)?;
+    Ok(())
+}
+
+pub fn stash_count(git: &Git, repo: &Path) -> AppResult<usize> {
+    let out = git.ok(repo, &["stash", "list"], None, LOCAL_TIMEOUT)?;
+    Ok(String::from_utf8_lossy(&out.stdout).lines().count())
+}
+
+/// VS Code's "Undo Last Commit": the last commit is removed and its changes are left staged
+/// (`git reset --soft HEAD~1`; for the first commit of a repository, HEAD is unborn again).
+pub fn undo_last_commit(git: &Git, repo: &Path) -> AppResult<()> {
+    if !has_head(git, repo)? {
+        return Err(AppError::Git("There is no commit to undo.".into()));
+    }
+    let has_parent = git
+        .run(repo, &["rev-parse", "--verify", "--quiet", "HEAD~1"], None, LOCAL_TIMEOUT)?
+        .code
+        == Some(0);
+    if has_parent {
+        git.ok(repo, &["reset", "--soft", "HEAD~1"], None, LOCAL_TIMEOUT)?;
+    } else {
+        git.ok(repo, &["update-ref", "-d", "HEAD"], None, LOCAL_TIMEOUT)?;
+    }
+    Ok(())
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CommitResult {

@@ -143,7 +143,12 @@ function pathsOf(entries: readonly GitStatusEntry[], withOrig = false): string[]
   return [...out];
 }
 
-export async function commit(): Promise<void> {
+/**
+ * Commits the staged changes. With nothing staged (and not amending) it offers VS Code's
+ * "stage all and commit"; declining keeps the earlier behaviour (nothing happens). `then`
+ * pushes or syncs after a successful commit (VS Code: Commit & Push, Commit & Sync).
+ */
+export async function commit(then?: 'push' | 'sync'): Promise<void> {
   const { message, amend, status } = useGitStore.getState();
   if (!message.trim()) {
     useGitStore.setState({ error: 'Enter a commit message.' });
@@ -151,14 +156,74 @@ export async function commit(): Promise<void> {
   }
   const hasStaged = status?.entries.some((e) => e.kind !== 'untracked' && e.kind !== 'unmerged' && e.index !== '.') ?? false;
   if (!hasStaged && !amend) {
-    useGitStore.setState({ error: 'Nothing is staged. Stage changes with + first.' });
-    return;
+    const changes = status?.entries.filter((e) => e.kind !== 'ignored' && e.kind !== 'unmerged' && (e.kind === 'untracked' || e.worktree !== '.')) ?? [];
+    if (changes.length === 0) {
+      useGitStore.setState({ error: 'There are no changes to commit.' });
+      return;
+    }
+    const choice = await askChoice({
+      title: 'There are no staged changes to commit.',
+      message: `Stage all ${changes.length} ${changes.length === 1 ? 'change' : 'changes'} and commit them directly?`,
+      choices: [
+        { id: 'cancel', label: 'Cancel' },
+        { id: 'stage', label: 'Stage All & Commit', primary: true },
+      ],
+    });
+    if (choice !== 'stage') return;
+    if ((await run('Staging…', () => gitService.stage(pathsOf(changes)))) === undefined) return;
   }
   const result = await run('Committing…', () => gitService.commit(message, amend));
   if (result) {
     useGitStore.setState({ message: '', amend: false });
     notify(`Committed ${result.oid}: ${result.summary}`);
+    if (then === 'push') await push();
+    else if (then === 'sync') await sync();
   }
+}
+
+/** VS Code's Sync Changes: pull, then push. Publishes a branch that has no upstream yet. */
+export async function sync(): Promise<void> {
+  const branch = useGitStore.getState().status?.branch;
+  if (!branch?.upstream) {
+    await push();
+    return;
+  }
+  if (branch.behind > 0) {
+    const r = await run('Pulling…', gitService.pull);
+    if (!r) return;
+    useGitStore.setState({ remoteMessage: r.message });
+  }
+  if ((useGitStore.getState().status?.branch.ahead ?? branch.ahead) > 0) await push();
+}
+
+export async function stashChanges(): Promise<void> {
+  const ok = await run('Stashing…', () => gitService.stash(useGitStore.getState().message.trim() || null));
+  if (ok !== undefined) notify('Stashed all changes (including untracked files)');
+}
+
+export async function popStash(): Promise<void> {
+  const ok = await run('Applying stash…', gitService.stashPop);
+  if (ok !== undefined) notify('Applied and removed the latest stash');
+}
+
+/** VS Code's Undo Last Commit: the commit goes away, its changes stay staged. Asks first,
+ * and warns when the commit may already be on the remote. */
+export async function undoLastCommit(): Promise<void> {
+  const branch = useGitStore.getState().status?.branch;
+  const pushed = Boolean(branch?.upstream) && (branch?.ahead ?? 0) === 0;
+  const choice = await askChoice({
+    title: 'Undo the last commit?',
+    message: pushed
+      ? 'This commit may already be pushed. Undoing it rewrites your local history; its changes stay staged.'
+      : 'The commit is removed and its changes stay staged, so you can edit and commit again.',
+    choices: [
+      { id: 'cancel', label: 'Cancel' },
+      { id: 'undo', label: 'Undo Commit', primary: true, danger: pushed },
+    ],
+  });
+  if (choice !== 'undo') return;
+  const ok = await run('Undoing last commit…', gitService.undoLastCommit);
+  if (ok !== undefined) notify('Undid the last commit; its changes are staged');
 }
 
 async function remote(label: string, op: () => Promise<{ message: string }>): Promise<void> {

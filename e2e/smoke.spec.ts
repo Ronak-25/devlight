@@ -269,7 +269,8 @@ test('opens a diff as a tab and discards or reverts changes like VS Code', async
   await expect(page.getByRole('dialog', { name: /Discard changes in “package\.json”/ })).toBeVisible();
   await page.getByRole('button', { name: 'Discard File' }).click();
   await expect(scm.locator('.scm__row')).toHaveCount(0);
-  await expect(page.getByText('No changes.')).toBeVisible();
+  await expect(page.getByText('No changes', { exact: true })).toBeVisible();
+  await expect(page.getByText('Your working tree is clean.')).toBeVisible();
 });
 
 test('replaces every search match with one click', async ({ page }) => {
@@ -302,4 +303,37 @@ test('shows the selection on the current line after a double-click', async ({ pa
   // The current line is translucent, so the selection under it shows through.
   const bg = await page.locator('.cm-activeLine').first().evaluate((el) => getComputedStyle(el).backgroundColor);
   expect(bg).toMatch(/rgba?\(.*,\s*0?\.\d+\)|\/ 0?\.\d+\)/);
+});
+
+test('source control works like VS Code: groups, menus and the commit button', async ({ page }) => {
+  await page.goto('./?git=1');
+  await openFolder(page);
+  await page.keyboard.press('Control+Shift+G');
+  const scm = page.locator('.scm');
+  await expect(scm.locator('.scm__row')).toHaveCount(2);
+  await expect(scm.locator('.scm__branch-name')).toHaveText('main');
+  await expect(page.getByRole('button', { name: /Sync Changes, 0 to pull, 0 to push/ })).toBeVisible();
+  // The main button commits while there are changes; its menu has the other commit actions.
+  await expect(scm.locator('.scm__main')).toHaveText('Commit');
+  await page.getByRole('button', { name: 'More commit actions' }).click();
+  for (const item of ['Commit & Push', 'Commit & Sync', 'Commit (Amend)', 'Undo Last Commit'])
+    await expect(page.getByRole('menuitem', { name: item })).toBeVisible();
+  await page.getByRole('menuitem', { name: 'Commit (Amend)' }).click();
+  await expect(scm.locator('.scm__main')).toHaveText('Amend Commit');
+  await page.getByRole('button', { name: 'Cancel amend' }).click();
+  await expect(scm.locator('.scm__main')).toHaveText('Commit');
+  // More Actions menu.
+  await page.getByRole('button', { name: 'More Actions' }).click();
+  for (const item of ['Pull', 'Push', 'Fetch', 'Stash (Include Untracked)', 'Pop Latest Stash'])
+    await expect(page.getByRole('menuitem', { name: item })).toBeVisible();
+  await page.keyboard.press('Escape');
+  // Groups collapse; rows have a right-click menu.
+  await scm.locator('.scm__group-head', { hasText: 'Changes' }).click();
+  await expect(scm.locator('.scm__row')).toHaveCount(0);
+  await scm.locator('.scm__group-head', { hasText: 'Changes' }).click();
+  await scm.locator('.scm__row', { hasText: 'util.py' }).click({ button: 'right' });
+  for (const item of ['Open Changes', 'Open File', 'Stage Changes', 'Discard Changes', 'Reveal in Explorer', 'Copy Relative Path'])
+    await expect(page.getByRole('menuitem', { name: item })).toBeVisible();
+  await page.getByRole('menuitem', { name: 'Open Changes' }).click();
+  await expect(scm.locator('.scm__row.is-open', { hasText: 'util.py' })).toBeVisible();
 });

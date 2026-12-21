@@ -532,3 +532,38 @@ fn discard_restores_the_staged_version_and_keeps_staged_changes() {
     assert_eq!(sh(&repo, &["diff", "--cached", "--name-only"]).trim(), "a.txt");
     assert_eq!(sh(&repo, &["diff", "--name-only"]).trim(), "");
 }
+
+#[test]
+fn stash_pop_and_undo_last_commit() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = new_repo(&tmp.path().join("r"));
+    let g = git();
+    // Undo with no commit at all fails; undo of the first commit leaves its files staged.
+    assert!(undo_last_commit(&g, &repo).is_err());
+    write(&repo, "a.txt", "1\n");
+    stage(&g, &repo, &["a.txt".into()]).unwrap();
+    commit(&g, &repo, "first", false).unwrap();
+    undo_last_commit(&g, &repo).unwrap();
+    assert!(!has_head(&g, &repo).unwrap());
+    assert_eq!(sh(&repo, &["diff", "--cached", "--name-only"]).trim(), "a.txt");
+    commit(&g, &repo, "first", false).unwrap();
+    write(&repo, "a.txt", "2\n");
+    stage(&g, &repo, &["a.txt".into()]).unwrap();
+    commit(&g, &repo, "second", false).unwrap();
+    undo_last_commit(&g, &repo).unwrap();
+    assert_eq!(sh(&repo, &["log", "--format=%s"]).trim(), "first");
+    assert_eq!(sh(&repo, &["diff", "--cached", "--name-only"]).trim(), "a.txt");
+    // Stash takes tracked and untracked changes; pop brings them back.
+    write(&repo, "new.txt", "u\n");
+    assert_eq!(stash_count(&g, &repo).unwrap(), 0);
+    stash(&g, &repo, Some("wip")).unwrap();
+    assert_eq!(stash_count(&g, &repo).unwrap(), 1);
+    assert!(!repo.join("new.txt").exists());
+    assert_eq!(fs::read_to_string(repo.join("a.txt")).unwrap(), "1\n");
+    assert!(stash(&g, &repo, None).is_err());
+    stash_pop(&g, &repo).unwrap();
+    assert_eq!(stash_count(&g, &repo).unwrap(), 0);
+    assert!(repo.join("new.txt").exists());
+    assert_eq!(fs::read_to_string(repo.join("a.txt")).unwrap(), "2\n");
+    assert!(stash_pop(&g, &repo).is_err());
+}

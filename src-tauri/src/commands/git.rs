@@ -101,6 +101,42 @@ pub async fn git_discard(paths: Vec<String>, app: AppHandle) -> AppResult<()> {
 }
 
 #[tauri::command]
+pub async fn git_stash(message: Option<String>, app: AppHandle) -> AppResult<()> {
+    blocking(move || {
+        let c = ctx(&app)?;
+        git::stash(&c.git, &c.repo, message.as_deref())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn git_stash_pop(app: AppHandle) -> AppResult<()> {
+    blocking(move || {
+        let c = ctx(&app)?;
+        git::stash_pop(&c.git, &c.repo)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn git_stash_count(app: AppHandle) -> AppResult<usize> {
+    blocking(move || {
+        let c = ctx(&app)?;
+        git::stash_count(&c.git, &c.repo)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn git_undo_last_commit(app: AppHandle) -> AppResult<()> {
+    blocking(move || {
+        let c = ctx(&app)?;
+        git::undo_last_commit(&c.git, &c.repo)
+    })
+    .await
+}
+
+#[tauri::command]
 pub async fn git_commit(message: String, amend: bool, app: AppHandle) -> AppResult<CommitResult> {
     blocking(move || {
         let c = ctx(&app)?;
