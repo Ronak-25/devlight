@@ -185,6 +185,12 @@ function handle(cmd: string, a: Record<string, unknown>): unknown {
       ];
     case 'git_tags':
       return ['v2.0.0', 'v1.0.0'];
+    case 'git_checkout':
+      opened.push({ cmd, ...a });
+      // A plain switch to `develop` is blocked by local changes, as git would refuse it.
+      if (a.name === 'develop' && !a.mode)
+        fail('Git', 'error: Your local changes to the following files would be overwritten by checkout:\n\tREADME.md');
+      return null;
     case 'git_create_branch':
       opened.push({ cmd, ...a });
       return null;

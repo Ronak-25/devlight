@@ -2,7 +2,7 @@ import { useWorkspaceStore } from '../stores/workspace';
 import { useNotifyStore } from '../stores/notify';
 import { EditorStatus } from '../modules/editor/EditorStatus';
 import { useGitStore } from '../modules/git/gitStore';
-import { showSourceControl } from '../modules/git/gitActions';
+import { openBranchPicker } from '../modules/git/gitActions';
 
 export function StatusBar() {
   const workspace = useWorkspaceStore((s) => s.current);
@@ -18,8 +18,9 @@ export function StatusBar() {
           <button
             type="button"
             className="statusbar__item"
-            title={`Branch ${branch.head ?? '(detached)'}${branch.upstream ? ` · ${branch.ahead} to push, ${branch.behind} to pull` : ''} — Source Control (⌃⇧G)`}
-            onClick={showSourceControl}
+            title={`Branch ${branch.head ?? '(detached)'}${branch.upstream ? ` · ${branch.ahead} to push, ${branch.behind} to pull` : ''} — click to switch branch`}
+            aria-label="Switch branch"
+            onClick={openBranchPicker}
           >
             ⎇ {branch.head ?? branch.oid?.slice(0, 7) ?? '?'}
             {branch.upstream && (branch.ahead || branch.behind) ? ` ↑${branch.ahead} ↓${branch.behind}` : ''}

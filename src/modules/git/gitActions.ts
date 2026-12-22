@@ -11,7 +11,7 @@ import { fsService } from '../../services/fs';
 import { setSidebar, useUiStore } from '../../stores/ui';
 import { useLayoutStore } from '../../stores/layout';
 import { useWorkspaceStore } from '../../stores/workspace';
-import type { GitStatusEntry } from '../../types/ipc';
+import type { GitCheckoutMode, GitStatusEntry } from '../../types/ipc';
 import { useGitStore, type DiffTarget } from './gitStore';
 
 const REFRESH_DEBOUNCE_MS = 300;
@@ -238,9 +238,56 @@ export const push = (): Promise<void> => remote('Pushing…', gitService.push);
 export const pull = (): Promise<void> => remote('Pulling…', gitService.pull);
 export const fetchRemote = (): Promise<void> => remote('Fetching…', gitService.fetch);
 
-export async function checkout(name: string, isRemote: boolean): Promise<void> {
+/** Git's refusal when local changes would be overwritten by the switch. */
+const BLOCKED_BY_CHANGES = /would be overwritten by checkout|commit your changes or stash them/i;
+
+/**
+ * Switches branch. When local changes block it, asks like VS Code: Stash & Checkout,
+ * Migrate Changes or Force Checkout.
+ */
+export async function checkout(name: string, isRemote: boolean, mode?: GitCheckoutMode): Promise<void> {
   useGitStore.setState({ branchPicker: false, branchFrom: false });
-  await run('Switching branch…', () => gitService.checkout(name, isRemote));
+  if (useGitStore.getState().busy) return;
+  useGitStore.setState({ busy: 'Switching branch…', error: null });
+  let blocked = false;
+  try {
+    await gitService.checkout(name, isRemote, mode);
+  } catch (e) {
+    const message = toIpcError(e).message;
+    if (!mode && BLOCKED_BY_CHANGES.test(message)) blocked = true;
+    else useGitStore.setState({ error: message });
+  } finally {
+    useGitStore.setState({ busy: null });
+    await refreshStatus();
+  }
+  if (!blocked) return;
+  const choice = await askChoice({
+    title: 'Your local changes would be overwritten by checkout.',
+    message: `Choose what to do with them before switching to “${name}”.`,
+    choices: [
+      { id: 'cancel', label: 'Cancel' },
+      { id: 'force', label: 'Force Checkout', danger: true },
+      { id: 'migrate', label: 'Migrate Changes' },
+      { id: 'stash', label: 'Stash & Checkout', primary: true },
+    ],
+  });
+  if (choice === 'stash' || choice === 'migrate') await checkout(name, isRemote, choice);
+  else if (choice === 'force') {
+    const sure = await askChoice({
+      title: 'Discard your local changes?',
+      message: `Force Checkout switches to “${name}” and permanently loses the uncommitted changes. This cannot be undone.`,
+      choices: [
+        { id: 'cancel', label: 'Cancel' },
+        { id: 'force', label: 'Discard & Checkout', primary: true, danger: true },
+      ],
+    });
+    if (sure === 'force') await checkout(name, isRemote, 'force');
+  }
+}
+
+/** Status bar branch: opens the branch list, as in VS Code. */
+export function openBranchPicker(): void {
+  useGitStore.setState({ branchPicker: true, branchFrom: false });
 }
 
 /** Creates `name` and switches to it, from the current commit or from `from` (a branch or tag). */

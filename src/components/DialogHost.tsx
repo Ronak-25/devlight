@@ -7,7 +7,8 @@ export function DialogHost() {
   return (
     <div className="modal-backdrop" onMouseDown={() => finish(current, null)}>
       <div
-        className="modal"
+        // Four or more buttons need more room than the usual dialog width.
+        className={`modal ${current.kind === 'choice' && current.choices.length > 3 ? 'modal--wide' : ''}`}
         role="dialog"
         aria-modal="true"
         aria-label={current.title}

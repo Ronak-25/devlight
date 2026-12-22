@@ -6,6 +6,7 @@ import type {
   GitDiffContents,
   GitLog,
   GitRemoteResult,
+  GitCheckoutMode,
   GitState,
 } from '../types/ipc';
 
@@ -23,7 +24,8 @@ export const gitService = {
   pull: (): Promise<GitRemoteResult> => call('git_pull'),
   fetch: (): Promise<GitRemoteResult> => call('git_fetch'),
   branches: (): Promise<GitBranch[]> => call('git_branches'),
-  checkout: (name: string, remote: boolean): Promise<null> => call('git_checkout', { name, remote }),
+  checkout: (name: string, remote: boolean, mode?: GitCheckoutMode): Promise<null> =>
+    call('git_checkout', mode ? { name, remote, mode } : { name, remote }),
   createBranch: (name: string, from?: string): Promise<null> =>
     call('git_create_branch', from ? { name, from } : { name }),
   tags: (): Promise<string[]> => call('git_tags'),

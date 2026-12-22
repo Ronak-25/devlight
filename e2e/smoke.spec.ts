@@ -370,6 +370,41 @@ test('creates a branch, and a branch from another branch or tag, like VS Code', 
   await expect(page.getByRole('menuitem', { name: 'Create Branch…' })).toBeVisible();
 });
 
+test('switches branch from the status bar and asks what to do with blocking changes', async ({ page }) => {
+  await page.goto('./?git=1');
+  await openFolder(page);
+  const last = (): Promise<unknown> => page.evaluate(() => (window as any).__e2e.opened.at(-1));
+
+  // Status bar branch opens the branch list, as in VS Code; a clean switch just happens.
+  await page.getByRole('button', { name: 'Switch branch' }).click();
+  const picker = page.getByRole('dialog', { name: 'Switch branch' });
+  await picker.getByRole('option', { name: /origin\/release/ }).click();
+  await expect.poll(last).toEqual({ cmd: 'git_checkout', name: 'origin/release', remote: true });
+  await expect(picker).toHaveCount(0);
+
+  // Blocked by local changes: VS Code's three choices.
+  await page.getByRole('button', { name: 'Switch branch' }).click();
+  await page.getByRole('dialog', { name: 'Switch branch' }).getByRole('option', { name: /^develop/ }).click();
+  const ask = page.getByRole('dialog', { name: 'Your local changes would be overwritten by checkout.' });
+  await expect(ask.getByRole('button', { name: 'Stash & Checkout' })).toBeVisible();
+  await expect(ask.getByRole('button', { name: 'Migrate Changes' })).toBeVisible();
+  await expect(ask.getByRole('button', { name: 'Force Checkout' })).toBeVisible();
+  await ask.getByRole('button', { name: 'Migrate Changes' }).click();
+  await expect.poll(last).toEqual({ cmd: 'git_checkout', name: 'develop', remote: false, mode: 'migrate' });
+
+  // Force asks once more before throwing changes away; Cancel does nothing.
+  await page.getByRole('button', { name: 'Switch branch' }).click();
+  await page.getByRole('dialog', { name: 'Switch branch' }).getByRole('option', { name: /^develop/ }).click();
+  await ask.getByRole('button', { name: 'Force Checkout' }).click();
+  const sure = page.getByRole('dialog', { name: 'Discard your local changes?' });
+  await sure.getByRole('button', { name: 'Cancel' }).click();
+  await expect.poll(last).toEqual({ cmd: 'git_checkout', name: 'develop', remote: false });
+  await page.getByRole('button', { name: 'Switch branch' }).click();
+  await page.getByRole('dialog', { name: 'Switch branch' }).getByRole('option', { name: /^develop/ }).click();
+  await ask.getByRole('button', { name: 'Stash & Checkout' }).click();
+  await expect.poll(last).toEqual({ cmd: 'git_checkout', name: 'develop', remote: false, mode: 'stash' });
+});
+
 test('opens images in a viewer tab with zoom and details', async ({ page }) => {
   await openFolder(page);
   await openFromExplorer(page, 'assets', 'logo.png');

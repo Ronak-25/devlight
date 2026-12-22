@@ -293,7 +293,7 @@ fn branches_match_cli_and_names_are_validated() {
         sh(&repo, &["branch", "--show-current"]).trim(),
         "feature/one"
     );
-    checkout(&g, &repo, "main", false).unwrap();
+    checkout(&g, &repo, "main", false, None).unwrap();
     assert_eq!(sh(&repo, &["branch", "--show-current"]).trim(), "main");
     let ours: BTreeSet<String> = branches(&g, &repo)
         .unwrap()
@@ -319,7 +319,7 @@ fn branches_match_cli_and_names_are_validated() {
             "{bad:?} accepted"
         );
     }
-    assert!(checkout(&g, &repo, "--detach", false).is_err());
+    assert!(checkout(&g, &repo, "--detach", false, None).is_err());
 }
 
 #[test]
@@ -338,7 +338,7 @@ fn checkout_remote_branch_creates_tracking_branch() {
     let g = git();
     let list = branches(&g, &a).unwrap();
     assert!(list.iter().any(|b| b.remote && b.name == "origin/topic"));
-    checkout(&g, &a, "origin/topic", true).unwrap();
+    checkout(&g, &a, "origin/topic", true, None).unwrap();
     assert_eq!(sh(&a, &["branch", "--show-current"]).trim(), "topic");
     assert_eq!(
         sh(&a, &["rev-parse", "--abbrev-ref", "topic@{upstream}"]).trim(),
@@ -639,4 +639,56 @@ fn creates_a_branch_from_another_branch_or_a_tag() {
     assert!(create_branch(&g, &repo, "-z", None).is_err());
     assert!(create_branch(&g, &repo, "feature", None).is_err(), "existing branch");
     assert_eq!(sh(&repo, &["branch", "--show-current"]).trim(), "here");
+}
+
+#[test]
+fn switching_branch_with_blocking_changes_stashes_migrates_or_forces() {
+    let g = git();
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = new_repo(&tmp.path().join("r"));
+    fs::write(repo.join("a.txt"), "base\n").unwrap();
+    sh(&repo, &["add", "a.txt"]);
+    sh(&repo, &["commit", "-q", "-m", "base"]);
+    sh(&repo, &["branch", "other"]);
+    fs::write(repo.join("a.txt"), "main\n").unwrap();
+    sh(&repo, &["commit", "-qam", "main"]);
+    let dirty = |r: &Path| fs::write(r.join("a.txt"), "local edit\n").unwrap();
+    let current = |r: &Path| sh(r, &["branch", "--show-current"]).trim().to_owned();
+    let stashes = |r: &Path| sh(r, &["stash", "list"]).lines().count();
+
+    // Plain switch is refused and nothing changes.
+    dirty(&repo);
+    let err = checkout(&g, &repo, "other", false, None).unwrap_err().to_string();
+    assert!(err.contains("overwritten by checkout"), "{err}");
+    assert_eq!(current(&repo), "main");
+    assert_eq!(fs::read_to_string(repo.join("a.txt")).unwrap(), "local edit\n");
+
+    // Stash & Checkout: switched, clean tree, the change is in the stash.
+    checkout(&g, &repo, "other", false, Some(CheckoutMode::Stash)).unwrap();
+    assert_eq!(current(&repo), "other");
+    assert_eq!(fs::read_to_string(repo.join("a.txt")).unwrap(), "base\n");
+    assert_eq!(stashes(&repo), 1);
+    sh(&repo, &["stash", "drop", "-q"]);
+
+    // Force Checkout: switched and the local edit is gone.
+    sh(&repo, &["switch", "-q", "main"]);
+    dirty(&repo);
+    checkout(&g, &repo, "other", false, Some(CheckoutMode::Force)).unwrap();
+    assert_eq!(current(&repo), "other");
+    assert_eq!(fs::read_to_string(repo.join("a.txt")).unwrap(), "base\n");
+    assert_eq!(stashes(&repo), 0);
+
+    // Migrate Changes: an edit that applies cleanly comes along, and no stash is left.
+    fs::write(repo.join("new.txt"), "untracked\n").unwrap();
+    checkout(&g, &repo, "main", false, Some(CheckoutMode::Migrate)).unwrap();
+    assert_eq!(current(&repo), "main");
+    assert_eq!(fs::read_to_string(repo.join("new.txt")).unwrap(), "untracked\n");
+    assert_eq!(stashes(&repo), 0);
+
+    // Migrate with a conflicting edit: switched, conflict reported, change kept in the stash.
+    dirty(&repo);
+    let err = checkout(&g, &repo, "other", false, Some(CheckoutMode::Migrate)).unwrap_err().to_string();
+    assert!(err.contains("conflict"), "{err}");
+    assert_eq!(current(&repo), "other");
+    assert_eq!(stashes(&repo), 1);
 }

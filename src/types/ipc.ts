@@ -283,7 +283,8 @@ export interface CommandMap {
   git_pull: { args: Record<string, never>; result: GitRemoteResult };
   git_fetch: { args: Record<string, never>; result: GitRemoteResult };
   git_branches: { args: Record<string, never>; result: GitBranch[] };
-  git_checkout: { args: { name: string; remote: boolean }; result: null };
+  /** `mode`: what to do with local changes that block the switch. */
+  git_checkout: { args: { name: string; remote: boolean; mode?: GitCheckoutMode }; result: null };
   /** `from`: a branch or tag to start from (default: the current commit). */
   git_create_branch: { args: { name: string; from?: string }; result: null };
   git_tags: { args: Record<string, never>; result: string[] };
@@ -427,6 +428,8 @@ export interface GitCommitResult {
 export interface GitRemoteResult {
   message: string;
 }
+
+export type GitCheckoutMode = 'stash' | 'migrate' | 'force';
 
 export interface GitBranch {
   name: string;

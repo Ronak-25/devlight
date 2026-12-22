@@ -1081,8 +1081,12 @@
     font-size: 12px;
     color: var(--danger);
   }
+  &--wide {
+    width: min(620px, 92vw);
+  }
   &__actions {
     display: flex;
+    flex-wrap: wrap;
     justify-content: flex-end;
     align-items: center;
     gap: 8px;

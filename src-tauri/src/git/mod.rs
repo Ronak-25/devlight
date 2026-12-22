@@ -514,17 +514,59 @@ fn check_branch_name(git: &Git, repo: &Path, name: &str) -> AppResult<()> {
 }
 
 /// Switches to a local branch, or creates a tracking branch for a remote one (`origin/x` → `x`).
-pub fn checkout(git: &Git, repo: &Path, name: &str, remote: bool) -> AppResult<()> {
+/// What to do with local changes that would block a branch switch (VS Code's choices).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CheckoutMode {
+    /// Stash the changes (untracked included), then switch. The stash is kept.
+    Stash,
+    /// Stash, switch, then pop the stash on the new branch.
+    Migrate,
+    /// Switch and throw the local changes away.
+    Force,
+}
+
+/// Switches to branch `name` (a remote one gets a local tracking branch). With no `mode`,
+/// git refuses when local changes would be overwritten, and its message says so.
+pub fn checkout(git: &Git, repo: &Path, name: &str, remote: bool, mode: Option<CheckoutMode>) -> AppResult<()> {
     check_branch_name(git, repo, name)?;
+    let target = format!("refs/remotes/{name}");
+    let mut args = vec!["switch"];
+    if mode == Some(CheckoutMode::Force) {
+        args.push("--discard-changes");
+    }
     if remote {
-        git.ok(
-            repo,
-            &["switch", "--track", &format!("refs/remotes/{name}")],
-            None,
-            LOCAL_TIMEOUT,
-        )?;
+        args.extend(["--track", &target]);
     } else {
-        git.ok(repo, &["switch", name], None, LOCAL_TIMEOUT)?;
+        args.push(name);
+    }
+    let stashed = match mode {
+        Some(CheckoutMode::Stash | CheckoutMode::Migrate) => {
+            let before = stash_count(git, repo)?;
+            let msg = format!("Stashed before switching to {name}");
+            git.ok(
+                repo,
+                &["--no-literal-pathspecs", "stash", "push", "--include-untracked", "--message", &msg],
+                None,
+                LOCAL_TIMEOUT,
+            )?;
+            stash_count(git, repo)? > before
+        }
+        _ => false,
+    };
+    if let Err(e) = git.ok(repo, &args, None, LOCAL_TIMEOUT) {
+        // Put the changes back where they were.
+        if stashed {
+            let _ = git.ok(repo, &["--no-literal-pathspecs", "stash", "pop"], None, LOCAL_TIMEOUT);
+        }
+        return Err(e);
+    }
+    if stashed && mode == Some(CheckoutMode::Migrate) {
+        if let Err(e) = git.ok(repo, &["--no-literal-pathspecs", "stash", "pop"], None, LOCAL_TIMEOUT) {
+            return Err(AppError::Git(format!(
+                "Switched branch, but your changes conflict with it. Resolve the conflicts; the changes are also kept in the stash. ({e})"
+            )));
+        }
     }
     Ok(())
 }

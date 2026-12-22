@@ -182,10 +182,11 @@ pub async fn git_branches(ws: Ws) -> AppResult<Vec<Branch>> {
 }
 
 #[tauri::command]
-pub async fn git_checkout(name: String, remote: bool, ws: Ws) -> AppResult<()> {
+/// `mode`: what to do with local changes that block the switch (stash, migrate or force).
+pub async fn git_checkout(name: String, remote: bool, mode: Option<git::CheckoutMode>, ws: Ws) -> AppResult<()> {
     blocking(move || {
         let c = ctx(&ws)?;
-        git::checkout(&c.git, &c.repo, &name, remote)
+        git::checkout(&c.git, &c.repo, &name, remote, mode)
     })
     .await
 }
