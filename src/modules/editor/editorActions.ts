@@ -654,6 +654,57 @@ function disposeDoc(path: string): void {
   });
 }
 
+/** Closes tabs of a pane in order, asking about each unsaved one; stops if one is cancelled. */
+export async function closeTabs(pane: number, paths: readonly string[]): Promise<boolean> {
+  for (const path of paths) {
+    if (!(await closeTab(pane, path))) return false;
+  }
+  return true;
+}
+
+/** The tabs a tab-menu command closes, given the tab it was opened on (VS Code's tab context menu). */
+export function tabsToClose(
+  tabs: readonly string[],
+  at: string,
+  which: 'others' | 'right' | 'saved' | 'all',
+  dirty: (path: string) => boolean,
+): string[] {
+  if (which === 'others') return tabs.filter((t) => t !== at);
+  if (which === 'right') return tabs.slice(tabs.indexOf(at) + 1);
+  if (which === 'saved') return tabs.filter((t) => !dirty(t));
+  return [...tabs];
+}
+
+export async function closeTabGroup(pane: number, at: string, which: 'others' | 'right' | 'saved' | 'all'): Promise<boolean> {
+  const tabs = useEditorStore.getState().panes[pane]?.tabs ?? [];
+  if (which === 'others' && tabs.includes(at)) activateTab(pane, at);
+  return closeTabs(pane, tabsToClose(tabs, at, which, isDirty));
+}
+
+/** ⌥⌘T: close the other tabs of the focused pane. */
+export async function closeOtherTabs(): Promise<void> {
+  const s = useEditorStore.getState();
+  const active = s.panes[s.focused]?.active;
+  if (active) await closeTabGroup(s.focused, active, 'others');
+}
+
+/**
+ * After a file or folder is deleted from the Explorer: close its tabs (and those of files inside
+ * it), as VS Code does. Tabs with unsaved changes stay open, marked deleted, so no work is lost.
+ */
+export async function closeDeletedTabs(deleted: string): Promise<void> {
+  for (;;) {
+    const s = useEditorStore.getState();
+    const pane = s.panes.findIndex((p) => p.tabs.some((t) => isWithin(t, deleted) && !isDirty(t)));
+    const path = s.panes[pane]?.tabs.find((t) => isWithin(t, deleted) && !isDirty(t));
+    if (pane < 0 || !path) break;
+    if (!(await closeTab(pane, path))) break;
+  }
+  for (const path of docs.keys()) {
+    if (isWithin(path, deleted)) patchMeta(path, { conflict: 'deleted' });
+  }
+}
+
 export async function closeActiveTab(): Promise<void> {
   const s = useEditorStore.getState();
   const path = s.panes[s.focused]?.active;

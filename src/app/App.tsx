@@ -18,6 +18,7 @@ import { clearSearch } from '../modules/search/searchStore';
 import { setExplorerRoot } from '../modules/explorer/explorerStore';
 import {
   closeActiveTab,
+  closeOtherTabs,
   cycleTab,
   focusPaneEditor,
   saveActive,
@@ -89,6 +90,8 @@ export function App() {
       ['Mod+S', () => void saveActive()],
       ['Mod+Alt+S', () => void saveAll()],
       ['Mod+W', () => void closeActiveTab()],
+      ['Mod+Alt+T', () => void closeOtherTabs()],
+      ['Mod+N', whenWorkspace(() => void import('../modules/explorer/fileActions').then((m) => m.newFileNearActive()))],
       ['Mod+P', whenWorkspace(() => setQuickOpen(true))],
       [
         'Mod+Shift+F',

@@ -246,6 +246,16 @@ function handle(cmd: string, a: Record<string, unknown>): unknown {
       writes.push({ path, content });
       return { exists: true, isDir: false, mtimeMs: m, size: content.length };
     }
+    case 'create_file': {
+      const created = `${String(a.parent)}/${String(a.name)}`;
+      if (files.has(created)) fail('AlreadyExists', created);
+      files.set(created, '');
+      mtimes.set(created, 1_700_000_000_000);
+      return created;
+    }
+    case 'delete_path':
+      for (const f of [...files.keys()]) if (f === path || f.startsWith(`${path}/`)) files.delete(f);
+      return null;
     case 'stat_path':
       if (files.has(path)) return { exists: true, isDir: false, mtimeMs: mtimes.get(path) ?? 0, size: files.get(path)?.length ?? 0 };
       if (dirs().has(path)) return { exists: true, isDir: true, mtimeMs: 0, size: 0 };

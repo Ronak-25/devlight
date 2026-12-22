@@ -59,6 +59,14 @@ export async function closeActiveTab(): Promise<void> {
   return mod?.closeActiveTab();
 }
 
+export async function closeOtherTabs(): Promise<void> {
+  return mod?.closeOtherTabs();
+}
+
+export async function closeDeletedTabs(path: string): Promise<void> {
+  return mod?.closeDeletedTabs(path);
+}
+
 export function cycleTab(delta: number): void {
   mod?.cycleTab(delta);
 }

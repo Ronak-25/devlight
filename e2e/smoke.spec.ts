@@ -848,3 +848,47 @@ test('⌘F opens a VS Code-style find widget: count, options, previous / next, r
   await expect(widget).toHaveCount(0);
   await expect(editor(page)).toBeFocused();
 });
+
+test('file tabs: + makes a new file, the tab menu closes others / to the right / all, and trashing a file closes its tab', async ({ page }) => {
+  await openFolder(page);
+  await openFromExplorer(page, 'src', 'app.ts');
+  await openFromExplorer(page, 'util.py');
+  await openFromExplorer(page, 'README.md');
+  const tabs = page.locator('.tabbar .tab');
+  await expect(tabs).toHaveCount(3);
+
+  // + after the last tab: a new file next to the active one (README.md is at the root).
+  await page.getByRole('button', { name: 'New File' }).click();
+  const dialog = page.getByRole('dialog', { name: 'New File' });
+  await dialog.getByRole('textbox').fill('notes.ts');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('tab', { name: 'notes.ts', selected: true })).toBeVisible();
+  await expect(tabs).toHaveCount(4);
+  // Next to a file in src/, the dialog says where it goes.
+  await page.getByRole('tab', { name: 'app.ts' }).click();
+  await page.getByRole('button', { name: 'New File' }).click();
+  await expect(page.getByRole('dialog', { name: 'New File in src' })).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  // Right-click a tab: Close to the Right, then Close Others.
+  await page.getByRole('tab', { name: 'util.py' }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: /Close to the Right/ }).click();
+  await expect(tabs).toHaveCount(2);
+  await page.getByRole('tab', { name: 'app.ts' }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: /Close Others/ }).click();
+  await expect(tabs).toHaveCount(1);
+  await expect(page.getByRole('tab', { name: 'app.ts', selected: true })).toBeVisible();
+
+  // Moving a file to the Trash from the Explorer closes its tab.
+  await page.locator('.tree-row', { has: page.locator('.tree-row__name', { hasText: /^app\.ts$/ }) }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Move to Trash' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Move to Trash' }).click();
+  await expect(tabs).toHaveCount(0);
+
+  // Close All.
+  await openFromExplorer(page, 'util.py');
+  await openFromExplorer(page, 'README.md');
+  await page.getByRole('tab', { name: 'README.md' }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: /Close All/ }).click();
+  await expect(tabs).toHaveCount(0);
+});

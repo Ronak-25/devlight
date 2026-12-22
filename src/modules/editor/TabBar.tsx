@@ -1,6 +1,11 @@
-import { memo, useRef } from 'react';
+import { memo, useRef, type MouseEvent } from 'react';
 import { OverlayScrollbar } from '../../components/OverlayScrollbar';
-import { activateTab, closeTab } from './editorActions';
+import { activateTab, closeTab, closeTabGroup } from './editorActions';
+import { openContextMenu } from '../../components/ContextMenu';
+import { newFileNearActive } from '../explorer/fileActions';
+import { notify } from '../../stores/notify';
+import { useWorkspaceStore } from '../../stores/workspace';
+import { relativeTo } from '../../utils/path';
 import { useEditorStore } from './editorStore';
 import { baseName, parentPath } from '../../utils/path';
 import { fileIconKey } from '../explorer/fileIcon';
@@ -11,6 +16,30 @@ import { closeDiff, hideDiff, showDiff } from '../git/gitActions';
 import { closeApiTab, setApiOpen, useUiStore } from '../../stores/ui';
 
 const NO_TABS: string[] = [];
+
+function copyText(text: string): void {
+  void navigator.clipboard.writeText(text).then(
+    () => notify('Copied to the clipboard'),
+    () => notify('Could not copy to the clipboard'),
+  );
+}
+
+/** Right-click on a file tab: VS Code's tab menu. */
+function openTabMenu(e: MouseEvent, pane: number, path: string, tabs: readonly string[]): void {
+  e.preventDefault();
+  const i = tabs.indexOf(path);
+  const root = useWorkspaceStore.getState().current?.root;
+  openContextMenu(e.clientX, e.clientY, [
+    { label: 'Close', hint: '⌘W', run: () => void closeTab(pane, path) },
+    { label: 'Close Others', hint: '⌥⌘T', disabled: tabs.length < 2, run: () => void closeTabGroup(pane, path, 'others') },
+    { label: 'Close to the Right', disabled: i === tabs.length - 1, run: () => void closeTabGroup(pane, path, 'right') },
+    { label: 'Close Saved', run: () => void closeTabGroup(pane, path, 'saved') },
+    { label: 'Close All', run: () => void closeTabGroup(pane, path, 'all') },
+    'separator',
+    { label: 'Copy Path', run: () => copyText(path) },
+    { label: 'Copy Relative Path', disabled: !root, run: () => copyText(root ? relativeTo(path, root) : path) },
+  ]);
+}
 
 function TabBarImpl({ pane }: { pane: number }) {
   const strip = useRef<HTMLDivElement>(null);
@@ -119,6 +148,7 @@ function TabBarImpl({ pane }: { pane: number }) {
               activateTab(pane, path);
             }}
             onAuxClick={(e) => e.button === 1 && void closeTab(pane, path)}
+            onContextMenu={(e) => openTabMenu(e, pane, path, tabs)}
           >
             <span className="tree-row__icon tab__icon" data-icon={fileIconKey(name, 'file', false)} aria-hidden="true" />
             <span className="tab__name">{name}</span>
@@ -140,6 +170,14 @@ function TabBarImpl({ pane }: { pane: number }) {
         );
       })}
       {diffTab}
+      {/* New file, after the last tab (like a browser's new tab). */}
+      <button
+        type="button"
+        className="tabbar__new"
+        aria-label="New File"
+        title="New File (⌘N)"
+        onClick={() => void newFileNearActive()}
+      />
       </div>
       <OverlayScrollbar target={strip} />
       </div>

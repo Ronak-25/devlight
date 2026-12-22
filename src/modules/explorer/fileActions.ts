@@ -1,8 +1,10 @@
 import { fsService } from '../../services/fs';
 import { askChoice, askText } from '../../stores/dialog';
 import { notify, notifyError } from '../../stores/notify';
-import { baseName, parentPath, stemLength } from '../../utils/path';
-import { openFile, renameOpenDocuments } from '../editor/editorApi';
+import { baseName, isWithin, parentPath, relativeTo, stemLength } from '../../utils/path';
+import { closeDeletedTabs, openFile, renameOpenDocuments } from '../editor/editorApi';
+import { useEditorStore } from '../editor/editorStore';
+import { useWorkspaceStore } from '../../stores/workspace';
 import { expandDir, loadDir, selectPath } from './explorerStore';
 
 /** Client-side mirror of the backend name rules, for immediate feedback (the backend re-validates). */
@@ -15,8 +17,8 @@ export function validateEntryName(name: string): string | null {
   return null;
 }
 
-export async function createEntry(kind: 'file' | 'dir', dir: string): Promise<void> {
-  const name = await askText({ title: kind === 'file' ? 'New File' : 'New Folder', initial: '', validate: validateEntryName });
+export async function createEntry(kind: 'file' | 'dir', dir: string, title?: string): Promise<void> {
+  const name = await askText({ title: title ?? (kind === 'file' ? 'New File' : 'New Folder'), initial: '', validate: validateEntryName });
   if (!name) return;
   try {
     const path = kind === 'file' ? await fsService.createFile(dir, name) : await fsService.createDir(dir, name);
@@ -27,6 +29,20 @@ export async function createEntry(kind: 'file' | 'dir', dir: string): Promise<vo
   } catch (e) {
     notifyError(`Could not create ${name}`, e);
   }
+}
+
+/**
+ * The tab bar's + (and ⌘N): a new file next to the file being edited, or at the project root,
+ * opened in a new tab.
+ */
+export async function newFileNearActive(): Promise<void> {
+  const root = useWorkspaceStore.getState().current?.root;
+  if (!root) return;
+  const s = useEditorStore.getState();
+  const active = s.panes[s.focused]?.active ?? null;
+  const dir = active && isWithin(active, root) && active !== root ? parentPath(active) : root;
+  const rel = relativeTo(dir, root);
+  await createEntry('file', dir, rel ? `New File in ${rel}` : 'New File');
 }
 
 export async function renameEntry(path: string): Promise<void> {
@@ -56,6 +72,7 @@ export async function trashEntry(path: string): Promise<void> {
   if (choice !== 'trash') return;
   try {
     await fsService.trash(path);
+    await closeDeletedTabs(path);
     await loadDir(parentPath(path));
     notify(`Moved ${name} to the Trash`);
   } catch (e) {

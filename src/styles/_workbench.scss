@@ -928,6 +928,38 @@
 .tabbar__preview::before {
   @include icon($icon-preview, 14px);
 }
+// + after the last tab: a new file next to the one being edited.
+.tabbar__new {
+  display: grid;
+  place-items: center;
+  flex: none;
+  align-self: center;
+  width: 26px;
+  height: 26px;
+  margin: 0 6px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--fg-subtle);
+  cursor: pointer;
+  transition: $transition;
+  &::before {
+    @include icon($icon-plus, 14px);
+  }
+  &:hover {
+    background: var(--bg-hover);
+    border-color: var(--border);
+    color: var(--fg);
+  }
+  &:active {
+    background: var(--bg-active);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--accent-ring);
+    outline-offset: -1px;
+  }
+}
 .tabbar__strip {
   position: relative;
   display: flex;
