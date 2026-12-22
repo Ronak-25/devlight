@@ -54,6 +54,7 @@
   --guide: rgb(255 255 255 / 7%);
   --guide-hover: rgb(255 255 255 / 15%);
   --scrollbar-hover: rgb(100 100 100 / 70%);
+  --scrollbar-active: rgb(191 191 191 / 40%);
   --editor-selection: #264f78;
   // Translucent: the selection is drawn under the lines, so an opaque current-line colour hid it.
   --editor-active-line: rgb(255 255 255 / 4%);
@@ -129,6 +130,7 @@
   --guide: rgb(0 0 0 / 8%);
   --guide-hover: rgb(0 0 0 / 18%);
   --scrollbar-hover: rgb(100 100 100 / 55%);
+  --scrollbar-active: rgb(0 0 0 / 50%);
   --editor-selection: #add6ff;
   --editor-active-line: rgb(0 0 0 / 3.5%);
   --editor-match: rgb(173 214 255 / 50%);
@@ -241,5 +243,7 @@ $icon-minus: "#{$svg-head}<path d='M3.5 8h9'/></svg>";
 $icon-revert-block: "#{$svg-head}<path d='M2.5 8h10M8.5 4l4 4-4 4'/></svg>";
 $icon-replace: "#{$svg-head}<path d='M2.5 5.5h7.5M7.5 3l2.5 2.5L7.5 8M13.5 10.5H6M8.5 13 6 10.5 8.5 8'/></svg>";
 $icon-replace-all: "#{$svg-head}<rect x='1.75' y='2.25' width='5.5' height='5' rx='1'/><rect x='1.75' y='8.75' width='5.5' height='5' rx='1'/><path d='M9.5 5h4M11.75 2.75 14 5l-2.25 2.25M9.5 11.25h4M11.75 9 14 11.25l-2.25 2.25'/></svg>";
+$icon-arrow-up: "#{$svg-head}<path d='M8 13V3.5M3.75 7.5 8 3.25l4.25 4.25'/></svg>";
+$icon-arrow-down: "#{$svg-head}<path d='M8 3v9.5M3.75 8.5 8 12.75l4.25-4.25'/></svg>";
 $icon-check: "#{$svg-head}<path d='M3 8.5l3.2 3.2L13 4.8'/></svg>";
 $icon-more: "#{$svg-head}<circle cx='3.5' cy='8' r='0.6' fill='black'/><circle cx='8' cy='8' r='0.6' fill='black'/><circle cx='12.5' cy='8' r='0.6' fill='black'/></svg>";

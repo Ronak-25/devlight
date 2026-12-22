@@ -1,4 +1,5 @@
-import { memo } from 'react';
+import { memo, useRef } from 'react';
+import { OverlayScrollbar } from '../../components/OverlayScrollbar';
 import { activateTab, closeTab } from './editorActions';
 import { useEditorStore } from './editorStore';
 import { baseName, parentPath } from '../../utils/path';
@@ -12,6 +13,7 @@ import { closeApiTab, setApiOpen, useUiStore } from '../../stores/ui';
 const NO_TABS: string[] = [];
 
 function TabBarImpl({ pane }: { pane: number }) {
+  const strip = useRef<HTMLDivElement>(null);
   const tabs = useEditorStore((s) => s.panes[pane]?.tabs ?? NO_TABS);
   const active = useEditorStore((s) => s.panes[pane]?.active ?? null);
   const meta = useEditorStore((s) => s.meta);
@@ -88,7 +90,16 @@ function TabBarImpl({ pane }: { pane: number }) {
   const fileInFront = (path: string): boolean => path === active && !behind;
   return (
     <div className="tabbar">
-      <div className="tabbar__tabs" role="tablist">
+      <div className="tabbar__strip">
+      <div
+        className="tabbar__tabs"
+        role="tablist"
+        ref={strip}
+        onWheel={(e) => {
+          // A plain wheel scrolls the tabs sideways, as in VS Code.
+          if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) e.currentTarget.scrollLeft += e.deltaY;
+        }}
+      >
       {postmanTab}
       {tabs.map((path, i) => {
         const m = meta[path];
@@ -129,6 +140,8 @@ function TabBarImpl({ pane }: { pane: number }) {
         );
       })}
       {diffTab}
+      </div>
+      <OverlayScrollbar target={strip} />
       </div>
       {activeIsMarkdown ? (
         <div className="tabbar__actions">

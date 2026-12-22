@@ -3,6 +3,7 @@ import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { bracketMatching, foldGutter, foldKeymap, indentOnInput, indentUnit } from '@codemirror/language';
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
+import { findWidget } from '../editor/findWidget';
 import { Compartment, EditorState, Prec } from '@codemirror/state';
 import {
   drawSelection,
@@ -89,6 +90,7 @@ export function BodyEditor({
           bracketMatching(),
           closeBrackets(),
           highlightSelectionMatches(),
+          findWidget(),
           indentGuides,
           indentUnit.of('  '),
           EditorState.tabSize.of(2),

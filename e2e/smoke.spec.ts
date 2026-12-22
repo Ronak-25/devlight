@@ -782,3 +782,69 @@ test('the bottom panel opens with ⌃` or by dragging up its divider under the e
   await expect(panel).toBeVisible();
   await expect(page.locator('.xterm')).toBeVisible();
 });
+
+test('⌘F opens a VS Code-style find widget: count, options, previous / next, replace', async ({ page }) => {
+  await openFolder(page);
+  await openFromExplorer(page, 'src', 'app.ts');
+  await editor(page).click();
+  await page.keyboard.press('ControlOrMeta+Home');
+  const textTop = async (): Promise<number> => (await editor(page).boundingBox())!.y;
+  const before = await textTop();
+  await page.keyboard.press('ControlOrMeta+f');
+  const widget = page.getByRole('search', { name: 'Find and replace' });
+  const find = widget.getByRole('textbox', { name: 'Find' });
+  const count = widget.locator('.fw-count');
+  await expect(widget).toBeVisible();
+  await expect(find).toBeFocused();
+  // It floats over the editor: the text does not move.
+  expect(await textTop()).toBe(before);
+  // Typing jumps to the first match; Enter / ⇧Enter step through them.
+  await find.fill('number');
+  await expect(count).toHaveText('1 of 3');
+  await page.keyboard.press('Enter');
+  await expect(count).toHaveText('2 of 3');
+  await page.keyboard.press('Shift+Enter');
+  await expect(count).toHaveText('1 of 3');
+  await widget.getByRole('button', { name: 'Next Match' }).click();
+  await expect(count).toHaveText('2 of 3');
+  // Options sit inside the input and toggle.
+  const matchCase = widget.getByRole('button', { name: 'Match Case' });
+  // Typing keeps the current match while it still matches, as VS Code does.
+  await find.fill('NUMBER');
+  await expect(count).toHaveText('2 of 3');
+  await matchCase.click();
+  await expect(matchCase).toHaveAttribute('aria-pressed', 'true');
+  await expect(count).toHaveText('No results');
+  await expect(widget).toHaveClass(/has-none/);
+  await matchCase.click();
+  const word = widget.getByRole('button', { name: 'Match Whole Word' });
+  await find.fill('numb');
+  await expect(count).toHaveText('2 of 3');
+  await word.click();
+  await expect(count).toHaveText('No results');
+  await word.click();
+  const regex = widget.getByRole('button', { name: 'Use Regular Expression' });
+  await regex.click();
+  await find.fill('n\\w+r');
+  await expect(count).toHaveText('2 of 3');
+  await find.fill('(');
+  await expect(find).toHaveClass(/is-invalid/);
+  await regex.click();
+  // ⌥⌘F shows the replace row; Replace changes one, Replace All the rest.
+  await find.fill('number');
+  await expect(widget.getByRole('textbox', { name: 'Replace' })).toBeHidden();
+  await page.keyboard.press('ControlOrMeta+Alt+f');
+  const replace = widget.getByRole('textbox', { name: 'Replace' });
+  await expect(replace).toBeFocused();
+  await expect(widget.getByRole('button', { name: 'Toggle Replace' })).toHaveAttribute('aria-expanded', 'true');
+  await replace.fill('int');
+  await widget.getByRole('button', { name: 'Replace', exact: true }).click();
+  await expect(count).toHaveText(/of 2$/);
+  await widget.getByRole('button', { name: 'Replace All' }).click();
+  await expect(count).toHaveText('No results');
+  await expect(editor(page)).toContainText('add(a: int, b: int): int');
+  // Escape closes it and returns to the text.
+  await page.keyboard.press('Escape');
+  await expect(widget).toHaveCount(0);
+  await expect(editor(page)).toBeFocused();
+});

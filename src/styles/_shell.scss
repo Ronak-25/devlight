@@ -86,10 +86,11 @@
   }
 
   // Quiet, icon-led controls: the bar stays calm until you reach for it.
+  // Each control is a bordered pill, so it reads as a button at a glance.
   &__right .btn {
     height: 28px;
     padding: 0 10px;
-    border-color: transparent;
+    border: 1px solid var(--border-strong);
     background: transparent;
     box-shadow: none;
     color: var(--fg-muted);
@@ -99,7 +100,7 @@
     }
     &:hover:not(:disabled) {
       background: var(--bg-hover);
-      border-color: transparent;
+      border-color: color-mix(in srgb, var(--fg) 30%, transparent);
       color: var(--fg);
     }
     &[title^='Toggle Sidebar']::before {
@@ -109,10 +110,6 @@
     &[title^='Toggle Panel']::before {
       -webkit-mask-image: url('data:image/svg+xml;utf8,#{$icon-panel}');
       mask-image: url('data:image/svg+xml;utf8,#{$icon-panel}');
-    }
-    &[title^='Toggle Side']::before {
-      -webkit-mask-image: url('data:image/svg+xml;utf8,#{$icon-side}');
-      mask-image: url('data:image/svg+xml;utf8,#{$icon-side}');
     }
     &[title^='Toggle light']::before {
       -webkit-mask-image: url('data:image/svg+xml;utf8,#{$icon-sun}');
@@ -127,6 +124,7 @@
       padding-right: 8px;
       &.is-on {
         color: var(--fg);
+        border-color: color-mix(in srgb, var(--accent) 55%, transparent);
         &::before {
           color: var(--accent-text);
         }
@@ -134,6 +132,7 @@
     }
     &.btn--toggle.is-on {
       background: var(--accent-soft);
+      border-color: color-mix(in srgb, var(--accent) 55%, transparent);
       color: var(--fg);
       &::before {
         color: var(--accent-text);
@@ -147,6 +146,13 @@
   &__right .btn[title^='Toggle light'],
   &__right .topbar__api {
     margin-left: 8px;
+  }
+  // The theme switch is icon-only: a square button (its name is its aria-label).
+  &__right .topbar__theme {
+    width: 28px;
+    padding: 0;
+    justify-content: center;
+    gap: 0;
   }
 }
 

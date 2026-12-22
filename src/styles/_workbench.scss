@@ -581,49 +581,70 @@
 }
 
 
-// ---- in-file find / replace (CodeMirror's search panel, ⌘F) ----------------------------------
-// The panel's markup is CodeMirror's; this only restyles it. WebKit ignores the `br` between the
-// find and replace rows inside a flex box, so a full-width ::after breaks the line and the
-// replace controls are ordered after it.
-.editor-pane .cm-panels .cm-panel.cm-search {
-  position: relative;
+// ---- in-file find / replace (⌘F): the VS Code-style find widget (findWidget.ts) ----------------
+// It floats at the top right of the editor: the panel strip it lives in takes no height, so the
+// text does not move when it opens.
+.cm-panels.cm-panels-top:has(> .find-widget) {
+  height: 0;
+  border-bottom: 0;
+  background: transparent;
+  overflow: visible;
+  z-index: 20;
+}
+.find-widget {
+  position: absolute;
+  top: 6px;
+  right: 18px;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 4px;
-  padding: 8px 40px 8px 10px;
-  font-family: $font-ui;
-  font-size: 12px;
-  background: var(--bg-elev);
+  align-items: stretch;
+  gap: 2px;
+  max-width: calc(100% - 28px);
+  padding: 4px 4px 4px 2px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--bg-raised);
+  box-shadow: var(--shadow-md);
+  color: var(--fg);
+  font: 13px $font-ui;
+  animation: dl-pop 120ms var(--ease);
 
-  br {
+  .fw-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+  .fw-row {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    min-width: 0;
+  }
+  .fw-row--replace {
     display: none;
   }
-  &::after {
-    content: '';
-    order: 1;
-    flex-basis: 100%;
-    height: 0;
+  &.is-replacing .fw-row--replace {
+    display: flex;
   }
-  .cm-textfield[name='replace'],
-  .cm-button[name='replace'],
-  .cm-button[name='replaceAll'] {
-    order: 2;
+  .fw-field {
+    position: relative;
+    flex: 1 1 250px;
+    width: 250px;
+    min-width: 120px;
   }
-  .cm-textfield {
-    width: 240px;
+  .fw-input {
+    width: 100%;
     height: 26px;
-    margin: 0 4px 0 0;
-    padding: 0 9px;
+    margin: 0;
+    padding: 0 8px;
     border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg-sunken);
+    border-radius: 5px;
+    background: var(--bg);
     color: var(--fg);
     font: 13px $font-ui;
     transition: $transition;
     &::placeholder {
       color: var(--fg-placeholder);
-      text-transform: capitalize;
     }
     &:hover {
       border-color: var(--border-strong);
@@ -631,95 +652,155 @@
     &:focus {
       outline: none;
       border-color: var(--accent);
-      background: var(--bg);
-      box-shadow: 0 0 0 3px var(--accent-soft);
+      box-shadow: 0 0 0 1px var(--accent);
+    }
+    &.is-invalid,
+    &.is-invalid:focus {
+      border-color: var(--danger);
+      box-shadow: 0 0 0 1px var(--danger);
     }
   }
-  .cm-button {
-    height: 26px;
+  // The find input leaves room for the three option toggles inside it.
+  .fw-row:first-child .fw-input {
+    padding-right: 72px;
+  }
+  .fw-opts {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    display: flex;
+    gap: 1px;
+  }
+  .fw-btn {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 24px;
+    height: 24px;
     margin: 0;
-    padding: 0 10px;
+    padding: 0;
     border: 1px solid transparent;
-    border-radius: var(--radius);
+    border-radius: 5px;
     background: none;
-    background-image: none;
     color: var(--fg-muted);
-    font: 500 12px $font-ui;
-    text-transform: capitalize;
     cursor: pointer;
     transition: $transition;
-    &:hover {
+    &:hover:not(:disabled) {
       background: var(--bg-hover);
       color: var(--fg);
     }
-    &:active {
+    &:active:not(:disabled) {
       background: var(--bg-active);
-      background-image: none;
     }
     &:focus-visible {
       outline: 2px solid var(--accent-ring);
-      outline-offset: 0;
+      outline-offset: -1px;
+    }
+    &:disabled {
+      opacity: 0.4;
+      cursor: default;
     }
   }
-  .cm-button[name='next'],
-  .cm-button[name='replace'] {
-    background: var(--bg-raised);
-    border-color: var(--border);
-    color: var(--fg);
-    &:hover {
-      background: var(--bg-hover);
-      border-color: var(--border-strong);
+  .fw-opt {
+    width: 22px;
+    height: 20px;
+    border-radius: 4px;
+    font: 600 11px/1 var(--font-mono);
+    letter-spacing: -0.02em;
+    &[aria-pressed='true'] {
+      border-color: color-mix(in srgb, var(--accent) 70%, transparent);
+      background: var(--accent-soft);
+      color: var(--accent-text);
     }
   }
-  // Match options become toggle chips; the checkbox stays in place for keyboard and screen readers.
-  label {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    height: 26px;
-    padding: 0 9px;
-    border: 1px solid transparent;
-    border-radius: var(--radius);
+  .fw-opt--caseSensitive {
+    font-family: $font-ui;
+    font-size: 12px;
+  }
+  .fw-opt--wholeWord {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .fw-count {
+    flex: none;
+    min-width: 74px;
+    padding: 0 6px;
     color: var(--fg-muted);
     font-size: 12px;
-    text-transform: capitalize;
-    cursor: pointer;
-    transition: $transition;
-    user-select: none;
-    &:hover {
-      background: var(--bg-hover);
-      color: var(--fg);
-    }
-    &:has(input:checked) {
-      color: var(--accent-text);
-      background: var(--accent-soft);
-      border-color: var(--accent-ring);
-    }
-    &:has(input:focus-visible) {
-      outline: 2px solid var(--accent-ring);
-    }
-    input[type='checkbox'] {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      margin: 0;
-      opacity: 0;
-      cursor: pointer;
+    white-space: nowrap;
+  }
+  &.has-none .fw-count {
+    color: var(--danger);
+  }
+  .fw-prev::before {
+    @include icon($icon-arrow-up, 15px);
+  }
+  .fw-next::before {
+    @include icon($icon-arrow-down, 15px);
+  }
+  .fw-close::before {
+    @include icon($icon-close, 13px);
+  }
+  .fw-replace::before {
+    @include icon($icon-replace, 15px);
+  }
+  .fw-replace-all::before {
+    @include icon($icon-replace-all, 15px);
+  }
+  .fw-toggle {
+    width: 18px;
+    height: auto;
+    align-self: stretch;
+    border-radius: 4px;
+    &::before {
+      @include icon($icon-chevron, 12px);
+      transition: transform 120ms var(--ease);
     }
   }
-  .cm-button[name='close'] {
-    position: absolute;
-    top: 8px;
-    right: 8px;
-    width: 26px;
-    padding: 0;
-    font-size: 16px;
-    line-height: 1;
-    color: var(--fg-subtle);
-    &:hover {
-      color: var(--fg);
-    }
+  &.is-replacing .fw-toggle::before {
+    transform: rotate(90deg);
+  }
+  &.is-readonly .fw-toggle {
+    visibility: hidden;
+  }
+}
+
+// ---- overlay scrollbar (OverlayScrollbar.tsx): over the bottom edge of a scrolling strip --------
+.oscroll {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 3;
+  height: 8px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms var(--ease);
+  &.is-needed {
+    pointer-events: auto;
+  }
+  &.is-needed.is-scrolling,
+  &.is-dragging {
+    opacity: 1;
+  }
+}
+.oscroll__thumb {
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  left: 0;
+  border-radius: 6px;
+  background: var(--scrollbar);
+  cursor: default;
+  transition: background-color 120ms var(--ease), top 120ms var(--ease), bottom 120ms var(--ease);
+  .oscroll:hover &,
+  .oscroll.is-dragging & {
+    top: 0;
+    bottom: 0;
+    background: var(--scrollbar-hover);
+  }
+  .oscroll.is-dragging & {
+    background: var(--scrollbar-active, var(--scrollbar-hover));
   }
 }
 
@@ -847,26 +928,25 @@
 .tabbar__preview::before {
   @include icon($icon-preview, 14px);
 }
+.tabbar__strip {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  &:hover > .oscroll.is-needed {
+    opacity: 1;
+  }
+}
 .tabbar__tabs {
   display: flex;
   flex: 1;
   min-width: 0;
   overflow-x: auto;
   overflow-y: hidden;
-  // A slim scrollbar shows on hover when the tabs do not fit, so hidden tabs are discoverable.
+  // Its scrollbar is the overlay below (OverlayScrollbar), so the tabs keep their full height.
   scrollbar-width: none;
-  &:hover {
-    scrollbar-width: thin;
-  }
   &::-webkit-scrollbar {
-    height: 3px;
-  }
-  &::-webkit-scrollbar-thumb {
-    background: transparent;
-    border-radius: 3px;
-  }
-  &:hover::-webkit-scrollbar-thumb {
-    background: var(--scrollbar);
+    display: none;
   }
 }
 

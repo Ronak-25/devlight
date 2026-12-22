@@ -7,9 +7,9 @@ import { updateSettings, useSettingsStore } from '../modules/settings/settingsSt
 import { setApiEnabled, useUiStore } from '../stores/ui';
 
 const TOGGLES: ReadonlyArray<readonly [PanelId, string, string]> = [
-  // The bottom panel has no button: ⌃` opens it, or Control + drag up from the editor's bottom edge.
+  // The bottom panel has no button: ⌃` opens it, or drag up the divider under the editor.
+  // The right panel has none either: ⌘⌥B or "Preview to the Side" opens it.
   ['explorer', 'Sidebar', '⌘B'],
-  ['right', 'Side', '⌘⌥B'],
 ];
 
 export function TopBar() {
@@ -50,12 +50,11 @@ export function TopBar() {
         </button>
         <button
           type="button"
-          className="btn"
+          className="btn topbar__theme"
           title="Toggle light/dark theme"
+          aria-label={theme === 'dark' ? 'Switch to Light Theme' : 'Switch to Dark Theme'}
           onClick={() => updateSettings({ theme: theme === 'dark' ? 'light' : 'dark' })}
-        >
-          {theme === 'dark' ? 'Light' : 'Dark'}
-        </button>
+        />
       </div>
     </header>
   );

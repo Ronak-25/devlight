@@ -40,21 +40,29 @@ button {
   background: var(--editor-selection);
 }
 
-// Thin, unobtrusive scrollbars that only show their thumb.
-* {
-  scrollbar-color: var(--scrollbar) transparent;
-}
+// Scrollbars are styled with ::-webkit-scrollbar below. No `scrollbar-color` / `scrollbar-width`
+// here: WebKit 18.2+ honours those standard properties and then ignores the ::-webkit-scrollbar
+// sizes, falling back to macOS's hairline overlay scrollbars that hide themselves.
+// 12px tracks with an 8px rounded thumb (easy to see and grab, as in VS Code); it fills more of the
+// track while hovered or dragged.
 ::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: 12px;
+  height: 12px;
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  border: 3px solid transparent;
-  border-radius: 10px;
+  min-width: 28px;
+  min-height: 28px;
+  border: 2px solid transparent;
+  border-radius: 12px;
   background: var(--scrollbar) padding-box;
   &:hover {
+    border-width: 1px;
     background-color: var(--scrollbar-hover);
+  }
+  &:active {
+    border-width: 1px;
+    background-color: var(--scrollbar-active);
   }
 }
 ::-webkit-scrollbar-corner {

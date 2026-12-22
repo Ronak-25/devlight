@@ -1,7 +1,7 @@
 import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from '@codemirror/autocomplete';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { bracketMatching, foldGutter, foldKeymap, indentOnInput, indentUnit } from '@codemirror/language';
-import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/search';
+import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
 import { Compartment, EditorState, type Extension } from '@codemirror/state';
 import {
   crosshairCursor,
@@ -17,6 +17,7 @@ import {
 } from '@codemirror/view';
 import type { IndentInfo } from './indent';
 import { devliteTheme } from './theme';
+import { findWidget } from './findWidget';
 import { devliteHighlighting } from '../languages/highlight';
 
 /** Files above this size skip the most expensive per-keystroke extensions. */
@@ -58,7 +59,7 @@ export function buildExtensions(cfg: DocConfig, language: Extension, lsp: Extens
     rectangularSelection(),
     crosshairCursor(),
     highlightActiveLine(),
-    search({ top: true }),
+    findWidget(),
     keymap.of([
       ...closeBracketsKeymap,
       ...defaultKeymap,

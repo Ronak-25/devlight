@@ -71,6 +71,10 @@ export function ProjectTabs() {
   const [overflow, setOverflow] = useState({ any: false, left: false, right: false });
   const [dragging, setDragging] = useState<string | null>(null);
   const [dropAt, setDropAt] = useState<number | null>(null);
+  // The drag also lives in refs: events read them at once, while state only drives the styling
+  // (a quick drag could otherwise drop before the re-render that lets it).
+  const dragRef = useRef<string | null>(null);
+  const dropRef = useRef<number | null>(null);
 
   useEffect(() => startProjectTabs(), []);
 
@@ -137,14 +141,26 @@ export function ProjectTabs() {
         aria-label="Open projects"
         onWheel={onWheel}
         onDragOver={(e) => {
-          if (dragging) e.preventDefault();
+          if (dragRef.current) e.preventDefault();
         }}
         onDrop={(e) => {
           e.preventDefault();
-          if (dragging !== null && dropAt !== null) {
-            const from = tabs.findIndex((t) => t.label === dragging);
-            moveProjectTab(dragging, dropAt > from ? dropAt - 1 : dropAt);
+          const label = dragRef.current;
+          // Where it landed: the tab under the pointer (its left or right half), else the last spot.
+          const over = (e.target as HTMLElement).closest<HTMLElement>('.ptab[data-label]');
+          const index = over ? tabs.findIndex((t) => t.label === over.dataset['label']) : -1;
+          let at = dropRef.current;
+          if (over && index >= 0) {
+            const r = over.getBoundingClientRect();
+            at = e.clientX < r.left + r.width / 2 ? index : index + 1;
           }
+          if (label !== null && at !== null) {
+            const from = tabs.findIndex((t) => t.label === label);
+            const to = at > from ? at - 1 : at;
+            if (to !== from) moveProjectTab(label, to);
+          }
+          dragRef.current = null;
+          dropRef.current = null;
           setDragging(null);
           setDropAt(null);
         }}
@@ -184,14 +200,19 @@ export function ProjectTabs() {
             onDragStart={(e) => {
               e.dataTransfer.effectAllowed = 'move';
               e.dataTransfer.setData('text/plain', t.name);
+              dragRef.current = t.label;
               setDragging(t.label);
             }}
             onDragOver={(e) => {
-              if (!dragging) return;
+              if (!dragRef.current) return;
               e.preventDefault();
-              setDropAt(dropIndex(e, i));
+              const at = dropIndex(e, i);
+              dropRef.current = at;
+              setDropAt(at);
             }}
             onDragEnd={() => {
+              dragRef.current = null;
+              dropRef.current = null;
               setDragging(null);
               setDropAt(null);
             }}
