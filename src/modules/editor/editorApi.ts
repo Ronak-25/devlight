@@ -8,6 +8,7 @@
  */
 import type { OpenOptions } from './editorActions';
 import { EMPTY_PANE, useEditorStore } from './editorStore';
+import { useUiStore } from '../../stores/ui';
 
 type EditorActions = typeof import('./editorActions');
 
@@ -31,6 +32,8 @@ export function editorLoaded(): boolean {
 }
 
 export async function openFile(path: string, opts?: OpenOptions): Promise<void> {
+  // A file opened while API Testing covers the editor brings the editor back to the front.
+  if (useUiStore.getState().apiOpen) useUiStore.setState({ apiOpen: false });
   return (await loadEditor()).openFile(path, opts);
 }
 

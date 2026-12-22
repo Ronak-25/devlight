@@ -9,6 +9,7 @@ pub mod checks;
 pub mod database;
 pub mod fs;
 pub mod git;
+pub mod http;
 pub mod lsp;
 pub mod markdown;
 pub mod resources;

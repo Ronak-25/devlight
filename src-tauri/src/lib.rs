@@ -6,6 +6,7 @@ pub mod database;
 pub mod error;
 pub mod filesystem;
 pub mod git;
+pub mod http;
 pub mod lsp;
 pub mod markdown;
 pub mod menu;
@@ -53,6 +54,9 @@ macro_rules! app_handlers {
             commands::search::cancel_search,
             commands::settings::kv_get,
             commands::settings::kv_set,
+            commands::http::http_send,
+            commands::http::http_cancel,
+            commands::http::http_pick_file,
             commands::git::git_status,
             commands::git::git_stage,
             commands::git::git_unstage,

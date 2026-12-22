@@ -4,13 +4,15 @@ use crate::error::{AppError, AppResult};
 use crate::state::AppState;
 
 const MAX_VALUE_BYTES: usize = 256 * 1024;
+/// The API tool's collections and history (`api.*`) may be larger.
+const MAX_API_VALUE_BYTES: usize = 4 * 1024 * 1024;
 
 /// Only namespaced keys such as `settings.editor` or `session.layout` are accepted.
 fn validate_key(key: &str) -> AppResult<()> {
     let (ns, rest) = key
         .split_once('.')
         .ok_or_else(|| AppError::InvalidPath("invalid key".into()))?;
-    let ok = matches!(ns, "settings" | "session")
+    let ok = matches!(ns, "settings" | "session" | "api")
         && !rest.is_empty()
         && key.len() <= 128
         && rest
@@ -32,7 +34,8 @@ pub async fn kv_get(key: String, state: State<'_, AppState>) -> AppResult<Option
 #[tauri::command]
 pub async fn kv_set(key: String, value: String, state: State<'_, AppState>) -> AppResult<()> {
     validate_key(&key)?;
-    if value.len() > MAX_VALUE_BYTES {
+    let limit = if key.starts_with("api.") { MAX_API_VALUE_BYTES } else { MAX_VALUE_BYTES };
+    if value.len() > limit {
         return Err(AppError::Unsupported("value too large".into()));
     }
     serde_json::from_str::<serde_json::Value>(&value)
@@ -48,6 +51,7 @@ mod tests {
     fn key_validation() {
         assert!(validate_key("settings.editor").is_ok());
         assert!(validate_key("session.layout.v1").is_ok());
+        assert!(validate_key("api.collections").is_ok());
         for bad in [
             "editor",
             "other.x",

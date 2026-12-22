@@ -13,7 +13,8 @@ export type AppErrorKind =
   | 'AlreadyExists'
   | 'Internal'
   | 'Git'
-  | 'Db';
+  | 'Db'
+  | 'Http';
 
 export interface AppErrorPayload {
   kind: AppErrorKind;
@@ -288,6 +289,9 @@ export interface CommandMap {
   /** `from`: a branch or tag to start from (default: the current commit). */
   git_create_branch: { args: { name: string; from?: string }; result: null };
   git_tags: { args: Record<string, never>; result: string[] };
+  http_send: { args: { request: HttpSendRequest }; result: HttpSendResponse };
+  http_cancel: { args: { id: number }; result: null };
+  http_pick_file: { args: Record<string, never>; result: string | null };
   resources_snapshot: { args: Record<string, never>; result: ResourceReport };
   db_list: { args: Record<string, never>; result: DbListing };
   db_save: { args: { id: number | null; config: DbConnectionConfig; password: DbPasswordChange }; result: SavedDbConnection };
@@ -427,6 +431,31 @@ export interface GitCommitResult {
 
 export interface GitRemoteResult {
   message: string;
+}
+
+/** API testing tool: one request as Rust sends it (variables and auth already applied). */
+export interface HttpSendRequest {
+  id: number;
+  method: string;
+  url: string;
+  headers: [string, string][];
+  body: { kind: 'none' } | { kind: 'text'; text: string } | { kind: 'multipart'; parts: { name: string; value: string; file?: string }[] };
+  /** 0: no timeout. */
+  timeoutMs: number;
+  followRedirects: boolean;
+  verifyTls: boolean;
+}
+
+export interface HttpSendResponse {
+  status: number;
+  statusText: string;
+  headers: [string, string][];
+  /** Text, or base64 for images; empty for other binary bodies. */
+  body: string;
+  encoding: 'text' | 'base64' | 'binary';
+  size: number;
+  truncated: boolean;
+  timeMs: number;
 }
 
 export type GitCheckoutMode = 'stash' | 'migrate' | 'force';

@@ -23,11 +23,13 @@ import {
 } from '../modules/editor/editorApi';
 import { loadSettings, useSettingsStore } from '../modules/settings/settingsStore';
 import { useWorkspaceStore } from '../stores/workspace';
+import { loadApiToggle } from '../stores/ui';
 
 /** Backend events, window lifecycle and settings side effects. Registered once. */
 export function useAppEvents(): void {
   useEffect(() => {
     void loadSettings();
+    void loadApiToggle();
     initLsp();
     const stopGit = initGit();
     const unsubSettings = useSettingsStore.subscribe((s, prev) => {

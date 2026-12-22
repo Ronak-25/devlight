@@ -32,6 +32,8 @@ trash = "5"
 portable-pty = "0.9"
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 ammonia = "4.2"
+# API testing tool: a small blocking HTTP client using the OS TLS stack (no async runtime).
+ureq = { version = "3", default-features = false, features = ["native-tls-no-default", "gzip"] }
 # Database tools (Phase 8), behind the `db` feature.
 tokio = { version = "1", features = ["time", "sync", "macros"], optional = true }
 tokio-postgres = { version = "0.7.19", optional = true }

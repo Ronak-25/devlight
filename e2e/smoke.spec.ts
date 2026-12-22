@@ -537,3 +537,114 @@ test('source control works like VS Code: groups, menus and the commit button', a
   await page.getByRole('menuitem', { name: 'Open Changes' }).click();
   await expect(scm.locator('.scm__row.is-open', { hasText: 'util.py' })).toBeVisible();
 });
+
+test('API Testing loads only when turned on, and sends, saves and reuses requests', async ({ page }) => {
+  const apiFiles: string[] = [];
+  page.on('request', (r) => {
+    if (/ApiClient/.test(r.url())) apiFiles.push(r.url());
+  });
+  await page.goto('./?git=1');
+  await openFolder(page);
+  const sent = (): Promise<{ url: string; method: string; headers: [string, string][]; body: unknown }> =>
+    page.evaluate(() => (window as any).__e2e.opened.filter((o: any) => o.cmd === 'http_send').at(-1).request);
+
+  // Off: no API code is loaded and there is no API icon.
+  await expect(page.locator('.sidebar__tab[data-view="api"]')).toHaveCount(0);
+  expect(apiFiles).toEqual([]);
+
+  // On: the view opens (its chunk loads now).
+  await page.getByRole('button', { name: 'API', exact: true }).click();
+  const view = page.getByRole('region', { name: 'API Testing' });
+  await expect(view).toBeVisible();
+  expect(apiFiles.length).toBeGreaterThan(0);
+
+  // Environment with a variable.
+  await view.getByRole('button', { name: 'Manage' }).click();
+  await view.getByRole('button', { name: '+ New Environment' }).click();
+  await page.getByRole('dialog').getByRole('textbox').fill('Local');
+  await page.getByRole('dialog').getByRole('textbox').press('Enter');
+  const vars = view.getByRole('table', { name: /Variables of Local/ });
+  await vars.getByRole('textbox', { name: 'Variable' }).last().fill('baseUrl');
+  await vars.getByRole('textbox', { name: 'Value' }).first().fill('https://api.example.com');
+  await expect(view.getByRole('combobox', { name: 'Environment' })).toHaveValue(/.+/);
+
+  // URL with query and path parameters: the tables follow the URL.
+  await view.getByRole('textbox', { name: 'Request URL' }).fill('{{baseUrl}}/users/:id?page=2');
+  const query = view.getByRole('table', { name: 'Query parameters' });
+  await expect(query.getByRole('textbox', { name: 'Key' }).first()).toHaveValue('page');
+  await view.getByRole('table', { name: 'Path variables' }).getByRole('textbox', { name: 'Value' }).fill('42');
+  // ...and the URL follows the table.
+  await query.getByRole('textbox', { name: 'Key' }).last().fill('q');
+  await query.getByRole('textbox', { name: 'Value' }).nth(1).fill('a b');
+  await expect(view.getByRole('textbox', { name: 'Request URL' })).toHaveValue('{{baseUrl}}/users/:id?page=2&q=a b');
+
+  // Header, bearer auth, JSON body, POST.
+  await view.getByRole('tab', { name: 'Headers' }).click();
+  await view.getByRole('table', { name: 'Headers' }).getByRole('textbox', { name: 'Header' }).last().fill('X-Trace');
+  await view.getByRole('table', { name: 'Headers' }).getByRole('textbox', { name: 'Value' }).first().fill('t1');
+  await view.getByRole('tab', { name: 'Authorization' }).click();
+  await view.getByRole('combobox', { name: 'Auth type' }).selectOption('bearer');
+  await view.getByRole('textbox', { name: 'Token' }).fill('secret');
+  await view.getByRole('tab', { name: /^Body/ }).first().click();
+  await view.getByRole('radio', { name: 'JSON' }).check();
+  await view.getByRole('textbox', { name: 'Request body' }).fill('{"name":"Ann"}');
+  await view.getByRole('button', { name: 'Beautify' }).click();
+  await expect(view.getByRole('textbox', { name: 'Request body' })).toHaveValue('{\n  "name": "Ann"\n}');
+  await view.getByRole('combobox', { name: 'Method' }).selectOption('POST');
+  await view.getByRole('button', { name: 'Send' }).click();
+
+  const req = await sent();
+  expect(req.method).toBe('POST');
+  expect(req.url).toBe('https://api.example.com/users/42?page=2&q=a%20b');
+  expect(req.headers).toEqual([
+    ['X-Trace', 't1'],
+    ['Authorization', 'Bearer secret'],
+    ['Content-Type', 'application/json'],
+  ]);
+  expect(req.body).toEqual({ kind: 'text', text: '{\n  "name": "Ann"\n}' });
+
+  // Response: status, time, size, pretty JSON, headers.
+  const res = view.getByRole('region', { name: 'Response' });
+  await expect(res.getByText('200 OK')).toBeVisible();
+  await expect(res.getByText('42 ms')).toBeVisible();
+  await expect(res.locator('.j-key').first()).toHaveText('"method"');
+  await res.getByRole('tab', { name: /Headers/ }).click();
+  await expect(res.getByText('x-request-id')).toBeVisible();
+
+  // History has it; Save puts it in a collection.
+  await view.getByRole('tab', { name: 'History' }).click();
+  await expect(view.locator('.api-tree__status').first()).toHaveText('200');
+  await view.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByRole('dialog').getByRole('textbox').fill('Create user');
+  await page.getByRole('dialog').getByRole('textbox').press('Enter');
+  await view.getByRole('tab', { name: 'Collections' }).click();
+  await expect(view.getByRole('button', { name: /POST\s*Create user/ })).toBeVisible();
+  await expect(view.locator('.api-tabs__dirty')).toHaveCount(0);
+
+  // Errors and cancelling.
+  await view.getByRole('button', { name: 'New request', exact: true }).click();
+  await view.getByRole('textbox', { name: 'Request URL' }).fill('localhost:9/down');
+  await view.getByRole('button', { name: 'Send' }).click();
+  await expect(view.getByRole('alert')).toContainText('Could not connect to http://localhost:9/down');
+  await view.getByRole('textbox', { name: 'Request URL' }).fill('http://localhost/slow');
+  await view.getByRole('button', { name: 'Send' }).click();
+  await expect(view.getByText('Sending request…')).toBeVisible();
+  await view.getByRole('region', { name: 'Response' }).getByRole('button', { name: 'Cancel' }).click();
+  await expect(view.getByText('Request cancelled')).toBeVisible();
+  expect(await page.evaluate(() => (window as any).__e2e.opened.some((o: any) => o.cmd === 'http_cancel'))).toBe(true);
+
+  // The activity-bar icon hides and shows the view; opening a file brings the editor forward.
+  await page.locator('.sidebar__tab[data-view="api"]').click();
+  await expect(view).toHaveCount(0);
+  await page.locator('.sidebar__tab[data-view="api"]').click();
+  await expect(view).toBeVisible();
+  await openFromExplorer(page, 'README.md');
+  await expect(view).toHaveCount(0);
+
+  // Off: the view and its icon are gone; saved collections come back when it is turned on again.
+  await page.getByRole('button', { name: 'API', exact: true }).click();
+  await expect(page.locator('.sidebar__tab[data-view="api"]')).toHaveCount(0);
+  await page.waitForTimeout(500); // saves are debounced
+  await page.getByRole('button', { name: 'API', exact: true }).click();
+  await expect(view.getByRole('button', { name: /POST\s*Create user/ })).toBeVisible();
+});

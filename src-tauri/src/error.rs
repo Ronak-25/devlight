@@ -32,6 +32,9 @@ pub enum AppError {
     /// A database driver or server error (Phase 8); the message is the server's own.
     #[error("{0}")]
     Db(String),
+    /// An HTTP request from the API testing tool failed before a response arrived.
+    #[error("{0}")]
+    Http(String),
 }
 
 impl AppError {
@@ -49,6 +52,7 @@ impl AppError {
             Self::Internal(_) => "Internal",
             Self::Git(_) => "Git",
             Self::Db(_) => "Db",
+            Self::Http(_) => "Http",
         }
     }
 

@@ -1,7 +1,7 @@
 import { Explorer } from '../explorer/Explorer';
 import { SearchView } from '../search/SearchView';
 import { lazy, Suspense } from 'react';
-import { setSidebar, useUiStore, type SidebarView } from '../../stores/ui';
+import { setApiOpen, setSidebar, useUiStore, type SidebarView } from '../../stores/ui';
 import { changeCount, useGitStore } from '../git/gitStore';
 import { useLayoutStore } from '../../stores/layout';
 
@@ -27,6 +27,8 @@ function pickView(id: SidebarView, current: SidebarView, open: boolean): void {
 export function Sidebar({ root, open = true }: { root: string | null; open?: boolean }) {
   const view = useUiStore((s) => s.sidebar);
   const changes = useGitStore((s) => changeCount(s.status));
+  const apiEnabled = useUiStore((s) => s.apiEnabled);
+  const apiOpen = useUiStore((s) => s.apiOpen);
   return (
     <section className="panel sidebar" aria-label="Sidebar">
       {/* Activity bar: the tabs are drawn as icons (data-view picks the icon; the text stays as the name). */}
@@ -46,6 +48,19 @@ export function Sidebar({ root, open = true }: { root: string | null; open?: boo
             {id === 'git' && changes > 0 ? <span className="count">{changes > 999 ? '999+' : changes}</span> : null}
           </button>
         ))}
+        {/* Only while API Testing is turned on: shows or hides its view over the editor. */}
+        {apiEnabled ? (
+          <button
+            type="button"
+            className={`sidebar__tab sidebar__tab--api ${apiOpen ? 'is-active' : ''}`}
+            data-view="api"
+            aria-pressed={apiOpen}
+            title={apiOpen ? 'Hide API Testing' : 'API Testing'}
+            onClick={() => setApiOpen(!apiOpen)}
+          >
+            API Testing
+          </button>
+        ) : null}
       </header>
       {open ? (
         <div className="sidebar__card">

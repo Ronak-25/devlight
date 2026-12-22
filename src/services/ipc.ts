@@ -14,6 +14,7 @@ const KNOWN_KINDS: ReadonlySet<string> = new Set<AppErrorKind>([
   'Internal',
   'Git',
   'Db',
+  'Http',
 ]);
 
 export class IpcError extends Error {

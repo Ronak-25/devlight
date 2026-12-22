@@ -109,6 +109,10 @@
       -webkit-mask-image: url('data:image/svg+xml;utf8,#{$icon-branch}');
       mask-image: url('data:image/svg+xml;utf8,#{$icon-branch}');
     }
+    &[data-view='api']::before {
+      -webkit-mask-image: url('data:image/svg+xml;utf8,#{$icon-api}');
+      mask-image: url('data:image/svg+xml;utf8,#{$icon-api}');
+    }
     &:hover {
       color: var(--fg);
       background: var(--bg-hover);

@@ -218,6 +218,30 @@ function handle(cmd: string, a: Record<string, unknown>): unknown {
       ];
     case 'git_tags':
       return ['v2.0.0', 'v1.0.0'];
+    // API Testing: echoes the request back as JSON. `/slow` never answers (until cancelled),
+    // `/down` fails like an unreachable server, `/missing` is a 404.
+    case 'http_send': {
+      const r = a.request as { url: string; method: string; headers: [string, string][]; body: unknown };
+      opened.push({ cmd, request: r });
+      if (r.url.includes('/slow')) return new Promise(() => undefined);
+      if (r.url.includes('/down')) fail('Http', `Could not connect to ${r.url}. Is the server running?`);
+      const body = JSON.stringify({ method: r.method, url: r.url, headers: Object.fromEntries(r.headers), body: r.body });
+      return {
+        status: r.url.includes('/missing') ? 404 : 200,
+        statusText: r.url.includes('/missing') ? 'Not Found' : 'OK',
+        headers: [['content-type', 'application/json; charset=utf-8'], ['x-request-id', 'abc123']],
+        body,
+        encoding: 'text',
+        size: body.length,
+        truncated: false,
+        timeMs: 42,
+      };
+    }
+    case 'http_cancel':
+      opened.push({ cmd, ...a });
+      return null;
+    case 'http_pick_file':
+      return '/work/demo/assets/logo.png';
     case 'git_checkout':
       opened.push({ cmd, ...a });
       // A plain switch to `develop` is blocked by local changes, as git would refuse it.

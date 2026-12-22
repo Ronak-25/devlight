@@ -5,6 +5,7 @@ import { openContextMenu, type MenuItem } from '../components/ContextMenu';
 import { useLayoutStore, type PanelId } from '../stores/layout';
 import { useWorkspaceStore } from '../stores/workspace';
 import { updateSettings, useSettingsStore } from '../modules/settings/settingsStore';
+import { setApiEnabled, useUiStore } from '../stores/ui';
 
 const TOGGLES: ReadonlyArray<readonly [PanelId, string, string]> = [
   ['explorer', 'Sidebar', '⌘B'],
@@ -20,6 +21,7 @@ export function TopBar() {
   const visible = useLayoutStore((s) => s.visible);
   const toggle = useLayoutStore((s) => s.toggle);
   const theme = useSettingsStore((s) => s.theme);
+  const apiEnabled = useUiStore((s) => s.apiEnabled);
   const fullscreen = useFullscreen();
 
   return (
@@ -71,6 +73,15 @@ export function TopBar() {
             {label}
           </button>
         ))}
+        <button
+          type="button"
+          className={`btn btn--toggle topbar__api ${apiEnabled ? 'is-on' : ''}`}
+          aria-pressed={apiEnabled}
+          title={apiEnabled ? 'Turn off API Testing (frees its memory)' : 'Turn on API Testing (Postman-like requests)'}
+          onClick={() => setApiEnabled(!apiEnabled)}
+        >
+          API
+        </button>
         <button
           type="button"
           className="btn"

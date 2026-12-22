@@ -38,6 +38,8 @@ const MarkdownPreview = lazy(() => import('../modules/markdown/MarkdownPreview')
 const DiffView = lazy(() => import('../modules/git/DiffView'));
 // Git Graph: its own chunk, loaded the first time it is opened.
 const GitGraph = lazy(() => import('../modules/git/GitGraph'));
+// API testing tool: its code and CSS load only when the tool is turned on and opened.
+const ApiClient = lazy(() => import('../modules/api/ApiClient'));
 const BranchPicker = lazy(() => import('../modules/git/BranchPicker').then((m) => ({ default: m.BranchPicker })));
 
 function whenWorkspace(run: () => void): () => void {
@@ -62,6 +64,7 @@ export function App() {
   const diffOpen = useGitStore((s) => s.diff !== null);
   const graphOpen = useGitStore((s) => s.graph);
   const branchPicker = useGitStore((s) => s.branchPicker);
+  const apiOpen = useUiStore((s) => s.apiEnabled && s.apiOpen);
 
   useAppEvents();
 
@@ -149,6 +152,11 @@ export function App() {
             ) : (
               <Welcome />
             )}
+            {apiOpen ? (
+              <Suspense fallback={null}>
+                <ApiClient />
+              </Suspense>
+            ) : null}
             {graphOpen && workspace ? (
               <Suspense fallback={null}>
                 <GitGraph />
