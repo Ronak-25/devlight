@@ -418,6 +418,9 @@ function handle(cmd: string, a: Record<string, unknown>): unknown {
       return null;
     }
     case 'markdown_render': {
+      // A test (or screenshot) can hand in HTML from the real renderer.
+      const given = (window as unknown as { __e2eMarkdownHtml?: unknown }).__e2eMarkdownHtml;
+      if (typeof given === 'string') return { html: given, renderMs: 1 };
       // Enough Markdown for smoke tests: headings and paragraphs, escaped.
       const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
       const html = String(a.text)

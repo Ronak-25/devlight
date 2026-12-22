@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { openContextMenu } from '../../components/ContextMenu';
+import { BodyEditor, type BodyLanguage } from './BodyEditor';
 import { KeyValueTable } from './KeyValueTable';
 import {
   METHODS,
@@ -9,21 +11,32 @@ import {
   urlWithParams,
   type ApiRequest,
   type AuthType,
-  type BodyMode,
   type RawType,
 } from './apiCore';
 import { looksLikeCurl, requestFromCurl } from './curl';
-import { cancel, pickUploadFile, saveTab, send, updateRequest, type ApiTab } from './apiStore';
+import { cancel, copyAsCurl, duplicateTab, pickUploadFile, saveTab, send, updateRequest, useApiStore, type ApiTab } from './apiStore';
 
 type Part = 'params' | 'auth' | 'headers' | 'body' | 'settings';
 
-const BODY_MODES: [BodyMode, string][] = [
+type BodyKind = 'none' | 'form-data' | 'urlencoded' | 'raw';
+type RawChoice = 'json' | 'text' | 'javascript' | 'html' | 'xml';
+
+const BODY_KINDS: [BodyKind, string][] = [
   ['none', 'none'],
-  ['json', 'JSON'],
-  ['raw', 'raw'],
   ['form-data', 'form-data'],
   ['urlencoded', 'x-www-form-urlencoded'],
+  ['raw', 'raw'],
 ];
+
+const RAW_TYPES: [RawChoice, string][] = [
+  ['json', 'JSON'],
+  ['text', 'Text'],
+  ['javascript', 'JavaScript'],
+  ['html', 'HTML'],
+  ['xml', 'XML'],
+];
+
+const RAW_LANGUAGE: Record<RawType, BodyLanguage> = { text: 'text', json: 'json', javascript: 'javascript', html: 'html', xml: 'xml' };
 
 const AUTH_TYPES: [AuthType, string][] = [
   ['none', 'No Auth'],
@@ -33,6 +46,73 @@ const AUTH_TYPES: [AuthType, string][] = [
 ];
 
 const count = (rows: readonly { enabled: boolean; key: string }[]): number => rows.filter((r) => r.enabled && r.key).length;
+
+/** Title row: where the request lives (collection / name, editable) and Save with its menu. */
+export function RequestTitle({ tab }: { tab: ApiTab }) {
+  const r = tab.request;
+  const collection = useApiStore((s) => (tab.saved ? s.collections.find((c) => c.id === tab.saved?.collectionId)?.name : undefined));
+  const [name, setName] = useState(r.name);
+  useEffect(() => setName(r.name), [r.name]);
+  const commit = (): void => {
+    const next = name.trim();
+    if (next && next !== r.name) updateRequest(tab.id, (x) => ({ ...x, name: next }));
+    else setName(r.name);
+  };
+  return (
+    <div className="api-title">
+      <span className="api-title__badge" aria-hidden="true">
+        HTTP
+      </span>
+      <div className="api-title__crumbs">
+        {collection ? (
+          <>
+            <span className="api-title__collection" title="Collection">
+              {collection}
+            </span>
+            <span className="api-title__sep" aria-hidden="true">
+              /
+            </span>
+          </>
+        ) : null}
+        <input
+          className="api-title__name"
+          aria-label="Request name"
+          value={name}
+          spellCheck={false}
+          size={Math.max(8, Math.min(60, name.length + 1))}
+          onChange={(e) => setName(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') e.currentTarget.blur();
+            else if (e.key === 'Escape') {
+              setName(r.name);
+              requestAnimationFrame(() => (e.target as HTMLInputElement).blur());
+            }
+          }}
+        />
+        {tab.dirty ? <span className="api-title__dirty" title="Unsaved changes" /> : null}
+      </div>
+      <div className="api-split">
+        <button type="button" className={`btn api-split__main api-bar__save ${tab.dirty ? 'is-dirty' : ''}`} title="Save (⌘S)" onClick={() => void saveTab(tab.id)}>
+          Save
+        </button>
+        <button
+          type="button"
+          className="btn api-split__more"
+          aria-label="More save options"
+          aria-haspopup="menu"
+          onClick={(e) => {
+            const b = e.currentTarget.getBoundingClientRect();
+            openContextMenu(b.right - 180, b.bottom + 4, [
+              { label: 'Save As…', hint: '⇧⌘S', run: () => void saveTab(tab.id, true) },
+              { label: 'Duplicate', run: () => duplicateTab(tab.id) },
+            ]);
+          }}
+        />
+      </div>
+    </div>
+  );
+}
 
 export function RequestBar({ tab }: { tab: ApiTab }) {
   const r = tab.request;
@@ -47,46 +127,58 @@ export function RequestBar({ tab }: { tab: ApiTab }) {
       }}
     >
       <div className="api-bar__group">
-      <select
-        className={`api-bar__method ${methodClass(r.method)}`}
-        aria-label="Method"
-        value={(METHODS as readonly string[]).includes(r.method) ? r.method : 'GET'}
-        onChange={(e) => edit((x) => ({ ...x, method: e.target.value }))}
-      >
-        {METHODS.map((m) => (
-          <option key={m} value={m}>
-            {m}
-          </option>
-        ))}
-      </select>
-      <input
-        className="api-bar__url"
-        aria-label="Request URL"
-        placeholder="Enter URL, e.g. https://api.example.com/users/:id or {{baseUrl}}/users"
-        value={r.url}
-        spellCheck={false}
-        autoComplete="off"
-        onChange={(e) => {
-          const url = e.target.value;
-          edit((x) => ({ ...x, url, params: paramsFromUrl(url, x.params), pathVars: syncPathVars(url, x.pathVars) }));
-        }}
-        onPaste={(e) => {
-          // A pasted curl command (e.g. a browser's "Copy as cURL") fills in the whole request.
-          const text = e.clipboardData.getData('text');
-          if (!looksLikeCurl(text)) return;
-          const next = requestFromCurl(text, r);
-          if (!next) return;
-          e.preventDefault();
-          edit(() => next);
-        }}
-      />
+        <select
+          className={`api-bar__method ${methodClass(r.method)}`}
+          aria-label="Method"
+          value={(METHODS as readonly string[]).includes(r.method) ? r.method : 'GET'}
+          onChange={(e) => edit((x) => ({ ...x, method: e.target.value }))}
+        >
+          {METHODS.map((m) => (
+            <option key={m} value={m}>
+              {m}
+            </option>
+          ))}
+        </select>
+        <input
+          className="api-bar__url"
+          aria-label="Request URL"
+          placeholder="Enter URL or paste a curl command"
+          value={r.url}
+          spellCheck={false}
+          autoComplete="off"
+          onChange={(e) => {
+            const url = e.target.value;
+            edit((x) => ({ ...x, url, params: paramsFromUrl(url, x.params), pathVars: syncPathVars(url, x.pathVars) }));
+          }}
+          onPaste={(e) => {
+            // A pasted curl command (e.g. a browser's "Copy as cURL") fills in the whole request.
+            const text = e.clipboardData.getData('text');
+            if (!looksLikeCurl(text)) return;
+            const next = requestFromCurl(text, r);
+            if (!next) return;
+            e.preventDefault();
+            edit(() => next);
+          }}
+        />
       </div>
-      <button type="submit" className={`btn api-bar__send ${tab.loading ? 'is-cancel' : 'btn--primary'}`} title={tab.loading ? 'Cancel' : 'Send (⌘↵)'}>
-        {tab.loading ? 'Cancel' : 'Send'}
-      </button>
-      <button type="button" className={`btn api-bar__save ${tab.dirty ? 'is-dirty' : ''}`} title="Save (⌘S)" onClick={() => void saveTab(tab.id)}>
-        Save
-      </button>
+      <div className={`api-split api-split--send ${tab.loading ? 'is-cancel' : ''}`}>
+        <button type="submit" className={`btn api-split__main api-bar__send ${tab.loading ? 'is-cancel' : 'btn--primary'}`} title={tab.loading ? 'Cancel' : 'Send (⌘↵)'}>
+          {tab.loading ? 'Cancel' : 'Send'}
+        </button>
+        <button
+          type="button"
+          className={`btn api-split__more ${tab.loading ? '' : 'btn--primary'}`}
+          aria-label="More send options"
+          aria-haspopup="menu"
+          onClick={(e) => {
+            const b = e.currentTarget.getBoundingClientRect();
+            openContextMenu(b.right - 200, b.bottom + 4, [
+              { label: 'Send', hint: '⌘↵', disabled: tab.loading, run: () => void send(tab.id) },
+              { label: 'Copy as cURL', run: () => void copyAsCurl(tab.id) },
+            ]);
+          }}
+        />
+      </div>
     </form>
   );
 }
@@ -97,6 +189,25 @@ export function RequestPane({ tab }: { tab: ApiTab }) {
   const edit = (fn: (r: ApiRequest) => ApiRequest): void => updateRequest(tab.id, fn);
   const a = r.auth;
   const b = r.body;
+
+  // Postman's model: none, form-data, x-www-form-urlencoded, or raw of a type (JSON is raw JSON).
+  const kind: BodyKind = b.mode === 'json' || b.mode === 'raw' ? 'raw' : b.mode;
+  const rawValue: RawChoice = b.mode === 'json' ? 'json' : b.rawType === 'json' ? 'json' : b.rawType;
+  const setKind = (k: BodyKind): void =>
+    edit((x) => {
+      if (k !== 'raw') return { ...x, body: { ...x.body, mode: k } };
+      if (x.body.mode === 'json' || x.body.mode === 'raw') return x;
+      // Back to raw: the type it had (JSON unless raw text was written before).
+      return { ...x, body: { ...x.body, mode: x.body.raw.trim() && x.body.rawType !== 'json' ? 'raw' : 'json' } };
+    });
+  // Changing the type keeps the text, as in Postman.
+  const setRawType = (t: RawChoice): void =>
+    edit((x) => {
+      const text = x.body.mode === 'json' ? x.body.json : x.body.raw;
+      return t === 'json'
+        ? { ...x, body: { ...x.body, mode: 'json', json: text } }
+        : { ...x, body: { ...x.body, mode: 'raw', rawType: t, raw: text } };
+    });
 
   const tabs: [Part, string, number | string | null][] = [
     ['params', 'Params', count(r.params) + count(r.pathVars) || null],
@@ -112,7 +223,7 @@ export function RequestPane({ tab }: { tab: ApiTab }) {
         {tabs.map(([id, label, badge]) => (
           <button key={id} type="button" role="tab" aria-selected={part === id} className={part === id ? 'is-active' : ''} onClick={() => setPart(id)}>
             {label}
-            {badge !== null ? <span className="api-count">{badge}</span> : null}
+            {badge === '●' ? <span className="api-dot" aria-label="(set)" /> : badge !== null ? <span className="api-count">({badge})</span> : null}
           </button>
         ))}
       </div>
@@ -206,30 +317,26 @@ export function RequestPane({ tab }: { tab: ApiTab }) {
         {part === 'body' ? (
           <>
             <div className="api-body-modes" role="radiogroup" aria-label="Body type">
-              {BODY_MODES.map(([id, label]) => (
+              {BODY_KINDS.map(([id, label]) => (
                 <label key={id} className="api-radio">
-                  <input type="radio" name={`body-${tab.id}`} checked={b.mode === id} onChange={() => edit((x) => ({ ...x, body: { ...x.body, mode: id } }))} />
+                  <input type="radio" name={`body-${tab.id}`} checked={kind === id} onChange={() => setKind(id)} />
                   {label}
                 </label>
               ))}
-              {b.mode === 'raw' ? (
-                <select
-                  aria-label="Raw type"
-                  className="api-body-modes__raw"
-                  value={b.rawType}
-                  onChange={(e) => edit((x) => ({ ...x, body: { ...x.body, rawType: e.target.value as RawType } }))}
-                >
-                  <option value="text">Text</option>
-                  <option value="json">JSON</option>
-                  <option value="xml">XML</option>
-                  <option value="html">HTML</option>
-                  <option value="javascript">JavaScript</option>
+              {kind === 'raw' ? (
+                <select aria-label="Raw type" className="api-body-modes__raw" value={rawValue} onChange={(e) => setRawType(e.target.value as RawChoice)}>
+                  {RAW_TYPES.map(([id, label]) => (
+                    <option key={id} value={id}>
+                      {label}
+                    </option>
+                  ))}
                 </select>
               ) : null}
+              <span className="api-spacer" />
               {b.mode === 'json' ? (
                 <button
                   type="button"
-                  className="btn btn--small api-body-modes__beautify"
+                  className="api-link-btn api-body-modes__beautify"
                   disabled={prettyJson(b.json) === null}
                   title={prettyJson(b.json) === null && b.json.trim() ? 'Not valid JSON' : 'Format the JSON'}
                   onClick={() => edit((x) => ({ ...x, body: { ...x.body, json: prettyJson(x.body.json) ?? x.body.json } }))}
@@ -238,29 +345,19 @@ export function RequestPane({ tab }: { tab: ApiTab }) {
                 </button>
               ) : null}
             </div>
-            {b.mode === 'none' ? <p className="api-tip">This request does not have a body.</p> : null}
+            {b.mode === 'none' ? (
+              <div className="api-body-none">
+                <p>This request does not have a body.</p>
+              </div>
+            ) : null}
             {b.mode === 'json' || b.mode === 'raw' ? (
               <>
-                <textarea
-                  className="api-textarea"
-                  aria-label="Request body"
-                  spellCheck={false}
-                  placeholder={b.mode === 'json' ? '{\n  "name": "{{name}}"\n}' : 'Request body'}
+                <BodyEditor
+                  key={tab.id}
                   value={b.mode === 'json' ? b.json : b.raw}
-                  onKeyDown={(e) => {
-                    // Tab indents instead of leaving the editor.
-                    if (e.key !== 'Tab' || e.shiftKey) return;
-                    e.preventDefault();
-                    const el = e.currentTarget;
-                    const { selectionStart: s, selectionEnd: end, value } = el;
-                    const next = `${value.slice(0, s)}  ${value.slice(end)}`;
-                    edit((x) => ({ ...x, body: b.mode === 'json' ? { ...x.body, json: next } : { ...x.body, raw: next } }));
-                    requestAnimationFrame(() => el.setSelectionRange(s + 2, s + 2));
-                  }}
-                  onChange={(e) => {
-                    const v = e.target.value;
-                    edit((x) => ({ ...x, body: b.mode === 'json' ? { ...x.body, json: v } : { ...x.body, raw: v } }));
-                  }}
+                  language={b.mode === 'json' ? 'json' : RAW_LANGUAGE[b.rawType]}
+                  placeholder={b.mode === 'json' ? '{\n  "name": "{{name}}"\n}' : 'Request body'}
+                  onChange={(v) => edit((x) => ({ ...x, body: x.body.mode === 'json' ? { ...x.body, json: v } : { ...x.body, raw: v } }))}
                 />
                 {b.mode === 'json' && b.json.trim() && prettyJson(b.json.replace(/\{\{[^{}]*\}\}/g, '0')) === null ? (
                   <p className="api-tip api-tip--warn">This is not valid JSON yet.</p>

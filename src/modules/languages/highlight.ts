@@ -20,6 +20,9 @@ export const devliteHighlightStyle = HighlightStyle.define([
   { tag: t.strong, fontWeight: 'bold' },
   { tag: t.emphasis, fontStyle: 'italic' },
   { tag: t.strikethrough, textDecoration: 'line-through' },
+  // Markdown only: quotes read as asides, inline code as code.
+  { tag: t.quote, color: 'var(--fg-muted)', fontStyle: 'italic' },
+  { tag: t.monospace, color: 'var(--syn-string)' },
   { tag: [t.link, t.url], color: 'var(--syn-link)' },
   { tag: t.link, textDecoration: 'underline' },
   { tag: [t.inserted], color: 'var(--syn-inserted)' },

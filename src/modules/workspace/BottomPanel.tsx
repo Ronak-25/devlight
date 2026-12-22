@@ -1,4 +1,5 @@
 import { setBottomView, useUiStore, type BottomView } from '../../stores/ui';
+import { useLayoutStore } from '../../stores/layout';
 import { TerminalPanel } from '../terminal/TerminalPanel';
 import { closeTerminal, newTerminal } from '../terminal/terminalActions';
 import { useTerminalStore } from '../terminal/terminalStore';
@@ -67,6 +68,15 @@ export function BottomPanel({ hasWorkspace }: { hasWorkspace: boolean }) {
             />
           </div>
         ) : null}
+        <button
+          type="button"
+          className="icon-btn panel__hide"
+          title="Close Panel (⌘J)"
+          aria-label="Hide Panel"
+          onClick={() => {
+            if (useLayoutStore.getState().visible.bottom) useLayoutStore.getState().toggle('bottom');
+          }}
+        />
       </header>
       <div className="panel__body">
         {!hasWorkspace && view !== 'runtimes' && view !== 'database' && view !== 'resources' ? (

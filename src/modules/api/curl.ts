@@ -2,6 +2,7 @@
  * Pasting a curl command (as browsers' "Copy as cURL" gives it) into POSTMAN fills in the
  * request: method, URL, query params, headers, body, basic auth and a few settings.
  */
+import type { HttpSendRequest } from '../../types/ipc';
 import { kv, paramsFromUrl, syncPathVars, uid, type ApiRequest, type FormField, type KV } from './apiCore';
 
 export const looksLikeCurl = (text: string): boolean => /^\s*curl(\.exe)?\s/i.test(text);
@@ -311,4 +312,20 @@ export function requestFromCurl(text: string, base: ApiRequest): ApiRequest | nu
       ...(p.maxTimeS ? { timeoutMs: Math.round(p.maxTimeS * 1000) } : {}),
     },
   };
+}
+
+const shellQuote = (s: string): string => (/^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`);
+
+/** A curl command for a prepared request (Copy as cURL): one option per line. */
+export function toCurl(r: Omit<HttpSendRequest, 'id'>): string {
+  const parts: string[] = [`curl${r.method === 'GET' ? '' : ` -X ${r.method}`} ${shellQuote(r.url)}`];
+  for (const [k, v] of r.headers) parts.push(`-H ${shellQuote(`${k}: ${v}`)}`);
+  if (r.body.kind === 'text') parts.push(`--data-raw ${shellQuote(r.body.text)}`);
+  if (r.body.kind === 'multipart') {
+    for (const p of r.body.parts) parts.push(`-F ${shellQuote(`${p.name}=${p.file !== undefined ? `@${p.file}` : p.value}`)}`);
+  }
+  if (!r.verifyTls) parts.push('-k');
+  if (r.followRedirects) parts.push('-L');
+  if (r.timeoutMs > 0) parts.push(`-m ${Math.ceil(r.timeoutMs / 1000)}`);
+  return parts.join(' \\\n  ');
 }

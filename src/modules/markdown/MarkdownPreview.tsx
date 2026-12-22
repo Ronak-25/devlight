@@ -9,9 +9,13 @@ import { openFile } from '../editor/editorActions';
 import { useEditorStore } from '../editor/editorStore';
 import { docs, onDocChange, shown, views } from '../editor/registry';
 import { highlightCodeBlocks } from './codeHighlight';
-import { previewOffset, type Marker } from './scrollSync';
+import { lineAtOffset, previewOffset, type Marker } from './scrollSync';
+import { usePreviewStore } from './previewActions';
 
 const BASE_DELAY_MS = 150;
+
+/** Where each in-place preview was scrolled when its tab was left (back to the same spot). */
+const previewScroll = new Map<string, number>();
 
 /** The editor view currently showing `path`, preferring the focused pane. */
 function viewFor(path: string) {
@@ -19,6 +23,68 @@ function viewFor(path: string) {
   if (shown.get(focused) === path) return views.get(focused);
   for (const [pane, p] of shown) if (p === path) return views.get(pane);
   return undefined;
+}
+
+const reducedMotion = (): boolean => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+
+// Short fence names shown as their language's name in the code block header.
+const LANG_NAMES: Record<string, string> = {
+  js: 'javascript', jsx: 'jsx', ts: 'typescript', tsx: 'tsx', py: 'python', rb: 'ruby', rs: 'rust',
+  sh: 'shell', bash: 'bash', zsh: 'zsh', yml: 'yaml', md: 'markdown', cs: 'c#', cpp: 'c++', kt: 'kotlin',
+};
+
+/**
+ * After each render: language labels and copy buttons on code blocks, # links on headings.
+ * Plain DOM work on the sanitised HTML; nothing here parses HTML.
+ */
+function enhance(el: HTMLElement): void {
+  for (const pre of el.querySelectorAll<HTMLElement>('pre')) {
+    const code = pre.querySelector(':scope > code');
+    if (!code) continue;
+    const lang = [...code.classList].find((c) => c.startsWith('language-'))?.slice('language-'.length);
+    if (lang) pre.dataset['lang'] = LANG_NAMES[lang.toLowerCase()] ?? lang;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'md-copy';
+    btn.title = 'Copy code';
+    btn.setAttribute('aria-label', 'Copy code');
+    btn.textContent = 'Copy';
+    pre.append(btn);
+  }
+  for (const h of el.querySelectorAll<HTMLElement>('h1[id^="md-"], h2[id^="md-"], h3[id^="md-"], h4[id^="md-"], h5[id^="md-"], h6[id^="md-"]')) {
+    const a = document.createElement('a');
+    a.className = 'md-anchor';
+    a.href = `#${h.id.slice(3)}`;
+    a.setAttribute('aria-label', `Link to ${h.textContent ?? 'section'}`);
+    a.title = 'Link to this section';
+    h.append(a);
+  }
+}
+
+const copyTimers = new WeakMap<HTMLButtonElement, number>();
+
+function copyCode(btn: HTMLButtonElement): void {
+  const text = btn.parentElement?.querySelector(':scope > code')?.textContent ?? '';
+  const done = (ok: boolean): void => {
+    btn.classList.toggle('is-copied', ok);
+    btn.textContent = ok ? 'Copied' : 'Copy failed';
+    window.clearTimeout(copyTimers.get(btn));
+    copyTimers.set(
+      btn,
+      window.setTimeout(() => {
+        btn.classList.remove('is-copied');
+        btn.textContent = 'Copy';
+      }, 1600),
+    );
+  };
+  if (!navigator.clipboard) {
+    done(false);
+    return;
+  }
+  navigator.clipboard.writeText(text).then(
+    () => done(true),
+    () => done(false),
+  );
 }
 
 /**
@@ -82,11 +148,7 @@ export default function MarkdownPreview({ path: inlinePath }: { path?: string } 
           img.replaceWith(note);
         }
       }
-      // Label code blocks with their language (shown by the stylesheet).
-      for (const code of el.querySelectorAll<HTMLElement>('pre > code[class*="language-"]')) {
-        const lang = [...code.classList].find((c) => c.startsWith('language-'))?.slice('language-'.length);
-        if (lang && code.parentElement) code.parentElement.dataset['lang'] = lang;
-      }
+      enhance(el);
       markers.current = [...el.querySelectorAll<HTMLElement>('span[data-line]')].map((m) => ({
         line: Number(m.dataset['line']),
         top: m.offsetTop,
@@ -94,7 +156,12 @@ export default function MarkdownPreview({ path: inlinePath }: { path?: string } 
       setError(null);
       setStale(false);
       setRenderMs(out.renderMs);
-      syncScroll();
+      // Back on a tab whose preview was scrolled: the same spot; otherwise follow the source.
+      const kept = inline ? previewScroll.get(path) : undefined;
+      if (kept !== undefined) {
+        previewScroll.delete(path);
+        el.scrollTop = kept;
+      } else syncScroll();
       void highlightCodeBlocks(el, () => mine === seq.current).then(() => {
         if (mine !== seq.current) return;
         markers.current = markers.current.map((m, i) => ({
@@ -105,7 +172,7 @@ export default function MarkdownPreview({ path: inlinePath }: { path?: string } 
     } catch (e) {
       if (mine === seq.current) setError(toIpcError(e).message);
     }
-  }, [path, syncScroll]);
+  }, [path, inline, syncScroll]);
 
   useEffect(() => {
     if (!path || !isMarkdown) return;
@@ -128,6 +195,41 @@ export default function MarkdownPreview({ path: inlinePath }: { path?: string } 
     };
   }, [path, isMarkdown, large, render]);
 
+  // In place: leaving the preview keeps the place. To the source: it scrolls to the same text.
+  // To another tab: the preview's own spot is kept for when the tab comes back.
+  useEffect(() => {
+    if (!inline || !path) return;
+    const el = box.current;
+    if (!el) return;
+    // Read while it scrolls: by the time this cleanup runs, the preview is out of the page.
+    let top = el.scrollTop;
+    let height = el.scrollHeight;
+    const onScroll = (): void => {
+      top = el.scrollTop;
+      height = el.scrollHeight;
+    };
+    el.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      el.removeEventListener('scroll', onScroll);
+      if (usePreviewStore.getState().inline[path]) {
+        previewScroll.set(path, top);
+        return;
+      }
+      const view = viewFor(path);
+      if (!view) return;
+      const doc = view.state.doc;
+      const line = lineAtOffset(markers.current, top, height, doc.lines);
+      const whole = Math.min(doc.lines, Math.max(1, Math.floor(line) + 1));
+      const block = view.lineBlockAt(doc.line(whole).from);
+      const target = top <= 0 ? 0 : block.top + (line - Math.floor(line)) * block.height;
+      view.scrollDOM.scrollTop = target;
+      // CodeMirror measures lazily: once more after it has laid the lines out.
+      requestAnimationFrame(() => {
+        view.scrollDOM.scrollTop = top <= 0 ? 0 : view.lineBlockAt(doc.line(whole).from).top + (line - Math.floor(line)) * block.height;
+      });
+    };
+  }, [inline, path]);
+
   // Editor → preview scroll sync (side panel only: in place, the editor is hidden).
   useEffect(() => {
     if (!path || !isMarkdown || inline) return;
@@ -146,13 +248,24 @@ export default function MarkdownPreview({ path: inlinePath }: { path?: string } 
   }, [path, isMarkdown, inline, syncScroll]);
 
   const onClick = (e: MouseEvent<HTMLDivElement>): void => {
+    const copy = (e.target as Element).closest<HTMLButtonElement>('button.md-copy');
+    if (copy && box.current?.contains(copy)) {
+      copyCode(copy);
+      return;
+    }
     const a = (e.target as Element).closest('a');
     if (!a || !box.current?.contains(a)) return;
     e.preventDefault(); // never navigate the WebView
     const href = a.getAttribute('href') ?? '';
     if (href.startsWith('#')) {
       const id = `md-${decodeURIComponent(href.slice(1))}`;
-      box.current.querySelector(`[id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'start' });
+      const target = box.current.querySelector<HTMLElement>(`[id="${CSS.escape(id)}"]`);
+      if (target) {
+        target.scrollIntoView?.({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' });
+        target.classList.remove('is-target');
+        void target.offsetWidth; // restart the highlight
+        target.classList.add('is-target');
+      }
     } else if (/^(https?:|mailto:)/i.test(href)) {
       markdownService.openExternal(href).catch((err: unknown) => notifyError('Could not open the link', err));
     } else if (href && path && !/^[a-z][a-z0-9+.-]*:/i.test(href)) {

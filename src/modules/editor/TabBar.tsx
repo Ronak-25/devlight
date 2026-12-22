@@ -4,9 +4,10 @@ import { useEditorStore } from './editorStore';
 import { baseName, parentPath } from '../../utils/path';
 import { fileIconKey } from '../explorer/fileIcon';
 import { pendingFocus } from './registry';
-import { togglePreview, usePreviewStore } from '../markdown/previewActions';
+import { showPreview, showSource, usePreviewStore } from '../markdown/previewActions';
 import { useGitStore } from '../git/gitStore';
 import { closeDiff, hideDiff, showDiff } from '../git/gitActions';
+import { closeApiTab, setApiOpen, useUiStore } from '../../stores/ui';
 
 const NO_TABS: string[] = [];
 
@@ -18,16 +19,48 @@ function TabBarImpl({ pane }: { pane: number }) {
   // The open diff is a tab of the first pane, as in VS Code.
   const diff = useGitStore((s) => (pane === 0 ? s.diff : null));
   const diffShown = useGitStore((s) => s.diffShown);
+  // POSTMAN is the first tab of the first pane while it is open or kept behind a file.
+  const apiTab = useUiStore((s) => pane === 0 && s.apiEnabled && s.apiTab);
+  const apiShown = useUiStore((s) => s.apiOpen);
 
-  if (tabs.length === 0 && !diff) return <div className="tabbar tabbar--empty" />;
+  if (tabs.length === 0 && !diff && !apiTab) return <div className="tabbar tabbar--empty" />;
+
+  const postmanTab = apiTab ? (
+    <div
+      key="__postman"
+      role="tab"
+      aria-selected={apiShown}
+      className={`tab tab--api ${apiShown ? 'is-active' : ''}`}
+      title="POSTMAN: API testing"
+      onClick={() => {
+        hideDiff();
+        setApiOpen(true);
+      }}
+      onAuxClick={(e) => e.button === 1 && closeApiTab()}
+    >
+      <span className="tab__icon tab__api-icon" aria-hidden="true" />
+      <span className="tab__name">POSTMAN</span>
+      <button
+        type="button"
+        className="tab__close"
+        aria-label="Close POSTMAN tab"
+        onClick={(e) => {
+          e.stopPropagation();
+          closeApiTab();
+        }}
+      >
+        <span className="tab__x">×</span>
+      </button>
+    </div>
+  ) : null;
 
   const diffName = diff ? baseName(diff.path) : '';
   const diffTab = diff ? (
     <div
       key="__diff"
       role="tab"
-      aria-selected={diffShown}
-      className={`tab tab--diff ${diffShown ? 'is-active' : ''}`}
+      aria-selected={diffShown && !apiShown}
+      className={`tab tab--diff ${diffShown && !apiShown ? 'is-active' : ''}`}
       title={`${diff.path} (${diff.staged ? 'Index' : 'Working Tree'})`}
       onClick={showDiff}
       onAuxClick={(e) => e.button === 1 && closeDiff()}
@@ -50,11 +83,13 @@ function TabBarImpl({ pane }: { pane: number }) {
   ) : null;
 
   const names = tabs.map((t) => meta[t]?.name ?? baseName(t));
-  const activeIsMarkdown = !(diff && diffShown) && active !== null && meta[active]?.languageId === 'markdown';
-  const fileInFront = (path: string): boolean => path === active && !(diff && diffShown);
+  const behind = (diff !== null && diffShown) || apiShown;
+  const activeIsMarkdown = !behind && active !== null && meta[active]?.languageId === 'markdown';
+  const fileInFront = (path: string): boolean => path === active && !behind;
   return (
     <div className="tabbar">
       <div className="tabbar__tabs" role="tablist">
+      {postmanTab}
       {tabs.map((path, i) => {
         const m = meta[path];
         const name = names[i] ?? '';
@@ -68,6 +103,7 @@ function TabBarImpl({ pane }: { pane: number }) {
             title={path}
             onClick={() => {
               hideDiff();
+              setApiOpen(false);
               pendingFocus.add(pane);
               activateTab(pane, path);
             }}
@@ -96,19 +132,33 @@ function TabBarImpl({ pane }: { pane: number }) {
       </div>
       {activeIsMarkdown ? (
         <div className="tabbar__actions">
-          {/* Preview replaces the source in place; the button then switches back to the source. */}
-          <button
-            type="button"
-            className={`tabbar__action ${inlinePreview ? 'tabbar__source' : 'tabbar__preview'}`}
-            title={inlinePreview ? 'Show the Markdown source (⇧⌘V)' : 'Open Preview (⇧⌘V)'}
-            aria-label={inlinePreview ? 'Show Source' : 'Open Preview'}
-            onClick={() => {
-              hideDiff();
-              togglePreview(active);
-            }}
-          >
-            {inlinePreview ? 'Source' : 'Preview'}
-          </button>
+          {/* Preview (the default for Markdown) or the source, in the same place. ⇧⌘V switches. */}
+          <div className="tabbar__switch" role="group" aria-label="Markdown view">
+            <button
+              type="button"
+              className={`tabbar__seg tabbar__preview ${inlinePreview ? 'is-on' : ''}`}
+              title="Preview (⇧⌘V)"
+              aria-pressed={inlinePreview}
+              onClick={() => {
+                hideDiff();
+                if (active) showPreview(active);
+              }}
+            >
+              Preview
+            </button>
+            <button
+              type="button"
+              className={`tabbar__seg tabbar__source ${inlinePreview ? '' : 'is-on'}`}
+              title="Markdown source (⇧⌘V)"
+              aria-pressed={!inlinePreview}
+              onClick={() => {
+                hideDiff();
+                if (active) showSource(active);
+              }}
+            >
+              Source
+            </button>
+          </div>
         </div>
       ) : null}
     </div>

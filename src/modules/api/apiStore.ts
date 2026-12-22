@@ -3,7 +3,8 @@
  * lazy API chunk, so it does not exist (and nothing is read from disk) until the tool is opened.
  * Saved data goes to the app database under `api.*` keys, debounced.
  */
-import { looksLikeCurl, requestFromCurl } from './curl';
+import { looksLikeCurl, requestFromCurl, toCurl } from './curl';
+import { notify } from '../../stores/notify';
 import { create } from 'zustand';
 import { call, toIpcError } from '../../services/ipc';
 import { kv as storage } from '../../services/kv';
@@ -245,6 +246,38 @@ export async function closeTab(id: string): Promise<void> {
     return { tabs, active };
   });
   persist('session');
+}
+
+/** Closes several tabs, each asking about its unsaved changes; stops if one is cancelled. */
+export async function closeTabs(ids: readonly string[]): Promise<void> {
+  for (const id of ids) {
+    const before = get().tabs.some((t) => t.id === id);
+    await closeTab(id);
+    if (before && get().tabs.some((t) => t.id === id)) return; // cancelled
+  }
+}
+
+export const closeOtherTabs = (id: string): Promise<void> => closeTabs(get().tabs.filter((t) => t.id !== id).map((t) => t.id));
+export const closeAllTabs = (): Promise<void> => closeTabs(get().tabs.map((t) => t.id));
+
+/** A copy of the tab's request in a new, unsaved tab. */
+export function duplicateTab(id: string): void {
+  const tab = get().tabs.find((t) => t.id === id);
+  if (tab) newTab(cloneRequest(tab.request, { name: `${tab.request.name} Copy` }));
+}
+
+/** Copies the request, with the environment's values filled in, as a curl command. */
+export async function copyAsCurl(id: string): Promise<void> {
+  const tab = get().tabs.find((t) => t.id === id);
+  if (!tab) return;
+  const env = get().environments.find((e) => e.id === get().activeEnv);
+  try {
+    const { request } = prepare(tab.request, varMap(env));
+    await navigator.clipboard.writeText(toCurl(request));
+    notify('Copied the request as a curl command.', 'info');
+  } catch (e) {
+    notify(e instanceof Error ? e.message : String(e), 'error');
+  }
 }
 
 /** Edits the request in a tab. */

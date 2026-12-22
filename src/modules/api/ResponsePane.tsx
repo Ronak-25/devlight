@@ -2,35 +2,16 @@ import { useMemo, useState } from 'react';
 import type { HttpSendResponse } from '../../types/ipc';
 import { formatBytes, formatMs, headerValue, prettyJson, statusClass } from './apiCore';
 import { cancel, type ApiTab } from './apiStore';
+import { BodyEditor } from './BodyEditor';
 
 /** Text drawn at most (larger bodies are cut for display; Copy still copies everything). */
 const DISPLAY_LIMIT = 2 * 1024 * 1024;
-/** Pretty JSON is coloured up to this size; larger stays plain (fast). */
-const HIGHLIGHT_LIMIT = 400 * 1024;
 
 type BodyView = 'pretty' | 'raw' | 'preview';
-
-const escapeHtml = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-
-/** Colours pretty-printed JSON: keys, strings, numbers, booleans and null. */
-export function highlightJson(pretty: string): string {
-  const re = /("(?:\\.|[^"\\])*")(\s*:)?|\b(true|false|null)\b|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/g;
-  let out = '';
-  let last = 0;
-  for (let m = re.exec(pretty); m; m = re.exec(pretty)) {
-    out += escapeHtml(pretty.slice(last, m.index));
-    if (m[1]) out += m[2] ? `<span class="j-key">${escapeHtml(m[1])}</span>${m[2]}` : `<span class="j-str">${escapeHtml(m[1])}</span>`;
-    else if (m[3]) out += `<span class="j-${m[3] === 'null' ? 'null' : 'bool'}">${m[3]}</span>`;
-    else out += `<span class="j-num">${m[4]}</span>`;
-    last = re.lastIndex;
-  }
-  return out + escapeHtml(pretty.slice(last));
-}
 
 function Body({ res, view }: { res: HttpSendResponse; view: BodyView }) {
   const contentType = headerValue(res.headers, 'content-type').toLowerCase();
   const pretty = useMemo(() => (res.encoding === 'text' ? prettyJson(res.body) : null), [res]);
-  const highlighted = useMemo(() => (pretty !== null && pretty.length <= HIGHLIGHT_LIMIT ? highlightJson(pretty) : null), [pretty]);
 
   if (res.encoding === 'base64') {
     return (
@@ -49,13 +30,15 @@ function Body({ res, view }: { res: HttpSendResponse; view: BodyView }) {
   }
   const text = view === 'pretty' && pretty !== null ? pretty : res.body;
   const cut = text.length > DISPLAY_LIMIT;
+  const shown = cut ? text.slice(0, DISPLAY_LIMIT) : text;
   return (
     <>
       {cut ? <p className="api-res__note">Showing the first {formatBytes(DISPLAY_LIMIT)}. Copy copies the whole body.</p> : null}
-      {view === 'pretty' && highlighted !== null ? (
-        <pre className="api-res__code" dangerouslySetInnerHTML={{ __html: highlighted }} />
+      {view === 'pretty' && pretty !== null ? (
+        // Pretty JSON in a read-only code view: line numbers, fold arrows, guides, ⌘F.
+        <BodyEditor value={shown} language="json" label="Response body" readOnly fill />
       ) : (
-        <pre className="api-res__code">{cut ? text.slice(0, DISPLAY_LIMIT) : text}</pre>
+        <pre className="api-res__code">{shown}</pre>
       )}
     </>
   );
@@ -145,7 +128,7 @@ export function ResponsePane({ tab }: { tab: ApiTab }) {
             Body
           </button>
           <button type="button" role="tab" aria-selected={part === 'headers'} className={part === 'headers' ? 'is-active' : ''} onClick={() => setPart('headers')}>
-            Headers <span className="api-count">{res.headers.length}</span>
+            Headers <span className="api-count">({res.headers.length})</span>
           </button>
         </div>
         <span className="api-spacer" />

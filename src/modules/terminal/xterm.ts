@@ -16,25 +16,43 @@ function cssVar(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
 
-// xterm's default ANSI colours are made for dark backgrounds (yellow and the bright colours
-// vanish on white), so the light theme gets its own deeper set. Dark keeps xterm's defaults.
+// The 16 terminal colours of VS Code's integrated terminal, for each theme (xterm's defaults are
+// made for dark backgrounds: yellow and the bright colours vanish on white).
+const DARK_ANSI: ITheme = {
+  black: '#000000',
+  red: '#cd3131',
+  green: '#0dbc79',
+  yellow: '#e5e510',
+  blue: '#2472c8',
+  magenta: '#bc3fbc',
+  cyan: '#11a8cd',
+  white: '#e5e5e5',
+  brightBlack: '#666666',
+  brightRed: '#f14c4c',
+  brightGreen: '#23d18b',
+  brightYellow: '#f5f543',
+  brightBlue: '#3b8eea',
+  brightMagenta: '#d670d6',
+  brightCyan: '#29b8db',
+  brightWhite: '#e5e5e5',
+};
 const LIGHT_ANSI: ITheme = {
-  black: '#1f2328',
-  red: '#cf222e',
-  green: '#116329',
-  yellow: '#9a6700',
-  blue: '#0550ae',
-  magenta: '#8250df',
-  cyan: '#1b7c83',
-  white: '#6e7781',
-  brightBlack: '#57606a',
-  brightRed: '#a40e26',
-  brightGreen: '#1a7f37',
-  brightYellow: '#7d4e00',
-  brightBlue: '#0969da',
-  brightMagenta: '#6639ba',
-  brightCyan: '#3192aa',
-  brightWhite: '#8c959f',
+  black: '#000000',
+  red: '#cd3131',
+  green: '#107c10',
+  yellow: '#949800',
+  blue: '#0451a5',
+  magenta: '#bc05bc',
+  cyan: '#0598bc',
+  white: '#555555',
+  brightBlack: '#666666',
+  brightRed: '#cd3131',
+  brightGreen: '#14ce14',
+  brightYellow: '#b5ba00',
+  brightBlue: '#0451a5',
+  brightMagenta: '#bc05bc',
+  brightCyan: '#0598bc',
+  brightWhite: '#a5a5a5',
 };
 
 export function currentTheme(): ITheme {
@@ -42,7 +60,7 @@ export function currentTheme(): ITheme {
   const fg = cssVar('--fg');
   const light = document.documentElement.dataset['theme'] === 'light';
   return {
-    ...(light ? LIGHT_ANSI : {}),
+    ...(light ? LIGHT_ANSI : DARK_ANSI),
     background: bg,
     foreground: fg,
     cursor: fg,

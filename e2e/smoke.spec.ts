@@ -89,6 +89,7 @@ test('quick open finds and opens a file', async ({ page }) => {
 test('closing an edited tab asks first and can discard', async ({ page }) => {
   await openFolder(page);
   await openFromExplorer(page, 'README.md');
+  await page.getByRole('button', { name: 'Source', exact: true }).click();
   await editor(page).click();
   await page.keyboard.type('unsaved ');
   await page.getByRole('button', { name: 'Close README.md' }).click();
@@ -109,7 +110,6 @@ test('split view shows the file in two panes', async ({ page }) => {
 test('markdown preview renders the open document', async ({ page }) => {
   await openFolder(page);
   await openFromExplorer(page, 'README.md');
-  await page.keyboard.press('ControlOrMeta+Shift+v');
   await expect(page.locator('.md-preview h1')).toHaveText('Demo');
   await expect.poll(async () => (await state(page)).calls).toContain('markdown_render');
 });
@@ -225,27 +225,54 @@ test('adds and kills terminals like VS Code', async ({ page }) => {
   await expect(page.locator('.xterm')).toBeVisible();
 });
 
-test('opens the Markdown preview in place of the source, from the tab bar and the Explorer menu', async ({ page }) => {
+test('Markdown opens as its preview; Preview | Source switch in place, keeping the scroll', async ({ page }) => {
   await openFolder(page);
-  // Only Markdown files get the Preview button.
+  // Only Markdown files get the switch.
   await openFromExplorer(page, 'package.json');
-  await expect(page.getByRole('button', { name: 'Open Preview' })).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Markdown view' })).toHaveCount(0);
+  // A long document, to scroll.
+  await page.evaluate(() => {
+    const parts = ['<h1 id="md-demo"><span data-line="1"></span>Demo</h1>'];
+    for (let i = 0; i < 120; i++) parts.push(`<p><span data-line="${3 + i * 2}"></span>Paragraph ${i}</p>`);
+    (window as any).__e2eMarkdownHtml = parts.join('');
+    (window as any).__e2e.files.set(
+      '/work/demo/README.md',
+      ['# Demo', '', ...Array.from({ length: 120 }, (_, i) => [`Paragraph ${i}`, '']).flat()].join('\n'),
+    );
+  });
   await openFromExplorer(page, 'README.md');
-  await page.getByRole('button', { name: 'Open Preview' }).click();
-  // The preview replaces the source in the same place; no side panel opens.
+  // The preview is the default; no side panel opens.
   const inPlace = page.locator('.editor-pane__preview');
   await expect(inPlace.getByRole('heading', { name: 'Demo' })).toBeVisible();
   await expect(page.locator('.shell__right')).toHaveCount(0);
-  // The button switches back to the source.
-  await page.getByRole('button', { name: 'Show Source' }).click();
+  const preview = page.getByRole('button', { name: 'Preview', exact: true });
+  const source = page.getByRole('button', { name: 'Source', exact: true });
+  await expect(preview).toHaveAttribute('aria-pressed', 'true');
+  await expect(source).toHaveAttribute('aria-pressed', 'false');
+  // Little side padding: the text column uses most of the pane.
+  const pad = await page.locator('.md-preview-wrap').evaluate((el) => parseFloat(getComputedStyle(el).paddingLeft));
+  expect(pad).toBeLessThanOrEqual(40);
+
+  // Scrolled to paragraph 60, Source shows the same part of the file.
+  await inPlace.getByText('Paragraph 60', { exact: true }).evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  await source.click();
   await expect(inPlace).toHaveCount(0);
-  await expect(editor(page)).toContainText('Hello from the harness.');
-  // ⇧⌘V toggles it too.
-  await editor(page).click();
+  await expect(source).toHaveAttribute('aria-pressed', 'true');
+  await expect(editor(page).getByText('Paragraph 60', { exact: true })).toBeInViewport();
+  await expect(editor(page).getByText('Paragraph 0', { exact: true })).not.toBeInViewport();
+  // And back: the preview follows the source.
+  await preview.click();
+  await expect(inPlace.getByText('Paragraph 60', { exact: true })).toBeInViewport();
+  // ⇧⌘V switches too; a tab switch keeps the preview's place.
   await page.keyboard.press('Meta+Shift+V');
-  await expect(inPlace.getByRole('heading', { name: 'Demo' })).toBeVisible();
-  await page.getByRole('button', { name: 'Show Source' }).click();
-  // Right-click a Markdown file → Open Preview.
+  await expect(inPlace).toHaveCount(0);
+  await page.keyboard.press('Meta+Shift+V');
+  await expect(inPlace.getByRole('heading', { name: 'Demo' })).toBeAttached();
+  await openFromExplorer(page, 'package.json');
+  await page.getByRole('tab', { name: /README\.md/ }).click();
+  await expect(inPlace.getByText('Paragraph 60', { exact: true })).toBeInViewport();
+  // Right-click a Markdown file → Open Preview still works.
+  await source.click();
   await page.locator('.tree-row', { has: page.locator('.tree-row__name', { hasText: /^README\.md$/ }) }).click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Open Preview' }).click();
   await expect(inPlace.getByRole('heading', { name: 'Demo' })).toBeVisible();
@@ -591,12 +618,12 @@ test('POSTMAN (API testing) loads only when turned on, and sends, saves and reus
   await view.getByRole('combobox', { name: 'Auth type' }).selectOption('bearer');
   await view.getByRole('textbox', { name: 'Token' }).fill('secret');
   await view.getByRole('tab', { name: /^Body/ }).first().click();
-  await view.getByRole('radio', { name: 'JSON' }).check();
+  await view.getByRole('radio', { name: 'raw' }).check();
   await view.getByRole('textbox', { name: 'Request body' }).fill('{"name":"Ann"}');
   await view.getByRole('button', { name: 'Beautify' }).click();
-  await expect(view.getByRole('textbox', { name: 'Request body' })).toHaveValue('{\n  "name": "Ann"\n}');
+  await expect(view.getByRole('textbox', { name: 'Request body' })).toContainText('"name": "Ann"');
   await view.getByRole('combobox', { name: 'Method' }).selectOption('POST');
-  await view.getByRole('button', { name: 'Send' }).click();
+  await view.getByRole('button', { name: 'Send', exact: true }).click();
 
   const req = await sent();
   expect(req.method).toBe('POST');
@@ -612,7 +639,7 @@ test('POSTMAN (API testing) loads only when turned on, and sends, saves and reus
   const res = view.getByRole('region', { name: 'Response' });
   await expect(res.getByText('200 OK')).toBeVisible();
   await expect(res.getByText('42 ms')).toBeVisible();
-  await expect(res.locator('.j-key').first()).toHaveText('"method"');
+  await expect(res.getByRole('textbox', { name: 'Response body' })).toContainText('"method": "POST"');
   await res.getByRole('tab', { name: /Headers/ }).click();
   await expect(res.getByText('x-request-id')).toBeVisible();
 
@@ -629,10 +656,10 @@ test('POSTMAN (API testing) loads only when turned on, and sends, saves and reus
   // Errors and cancelling.
   await view.getByRole('button', { name: 'New request', exact: true }).click();
   await view.getByRole('textbox', { name: 'Request URL' }).fill('localhost:9/down');
-  await view.getByRole('button', { name: 'Send' }).click();
+  await view.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(view.getByRole('alert')).toContainText('Could not connect to http://localhost:9/down');
   await view.getByRole('textbox', { name: 'Request URL' }).fill('http://localhost/slow');
-  await view.getByRole('button', { name: 'Send' }).click();
+  await view.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(view.getByText('Sending request…')).toBeVisible();
   await view.getByRole('region', { name: 'Response' }).getByRole('button', { name: 'Cancel' }).click();
   await expect(view.getByText('Request cancelled')).toBeVisible();
@@ -691,7 +718,12 @@ test('project tabs: switch, close, reorder, overflow list and shortcuts, like Ch
   await expect.poll(opened).toEqual({ cmd: 'project_tab_close', label: 'main-p6' });
 
   // Drag to reorder (two tabs in view: the strip scrolls smoothly, which would move a target).
-  await strip.evaluate((el) => (el.scrollLeft = 0));
+  await strip.evaluate((el) => {
+    el.style.scrollBehavior = 'auto';
+    el.scrollLeft = 0;
+  });
+  await expect.poll(() => strip.evaluate((el) => el.scrollLeft)).toBe(0);
+  await expect(strip.getByRole('tab', { name: 'project-2' })).toBeInViewport({ ratio: 1 });
   await strip.getByRole('tab', { name: 'project-3' }).dragTo(strip.getByRole('tab', { name: 'project-2' }), { targetPosition: { x: 5, y: 10 } });
   await expect.poll(opened).toMatchObject({ cmd: 'project_tab_move', label: 'main-p3' });
 });
@@ -708,4 +740,45 @@ test('each project reopens with the files it had open', async ({ page }) => {
   await expect
     .poll(() => page.evaluate(() => JSON.parse((window as any).__e2e.kv.get('session.files./work/demo') ?? 'null')?.active))
     .toBe('/work/demo/README.md');
+});
+
+test('the bottom panel opens with ⌃` or by dragging up its divider under the editor', async ({ page }) => {
+  await openFolder(page);
+  const panel = page.getByRole('region', { name: 'Bottom panel' });
+  // No top-bar button for it any more; a divider with a grip sits under the editor instead.
+  await expect(page.locator('.topbar').getByRole('button', { name: 'Panel', exact: true })).toHaveCount(0);
+  await expect(panel).toHaveCount(0);
+  const pull = page.getByRole('separator', { name: 'Pull up the bottom panel' });
+  await expect(pull).toBeVisible();
+  const box = (await pull.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  // A click alone opens nothing.
+  await pull.click();
+  await expect(panel).toHaveCount(0);
+  // Dragging it up pulls the panel open, at the height where it is let go.
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y - 120, { steps: 4 });
+  await expect(panel).toBeVisible();
+  await page.mouse.move(x, y - 260, { steps: 6 });
+  await page.mouse.up();
+  const height = (await panel.boundingBox())!.height;
+  expect(height).toBeGreaterThan(220);
+  expect(height).toBeLessThan(300);
+  await expect(pull).toHaveCount(0);
+  // Hide it from its header; Control + drag works too; ⌃` brings it back with the terminal.
+  await panel.getByRole('button', { name: 'Hide Panel' }).click();
+  await expect(panel).toHaveCount(0);
+  await page.keyboard.down('Control');
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y - 200, { steps: 6 });
+  await page.mouse.up();
+  await page.keyboard.up('Control');
+  await expect(panel).toBeVisible();
+  await panel.getByRole('button', { name: 'Hide Panel' }).click();
+  await page.keyboard.press('Control+`');
+  await expect(panel).toBeVisible();
+  await expect(page.locator('.xterm')).toBeVisible();
 });

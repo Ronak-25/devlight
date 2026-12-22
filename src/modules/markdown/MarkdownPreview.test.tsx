@@ -14,7 +14,8 @@ vi.mock('../../services/markdown', () => ({
         html:
           `<span data-line="0"></span><h1 id="md-top">Top</h1>` +
           `<p><img src="https://tracker.example/p.png" alt="pixel"><img src="data:image/png;base64,AA==" alt="ok"></p>` +
-          `<p><a href="https://example.com">ext</a> <a href="../other.md#x">rel</a> <a href="#top">anchor</a> <a href="../../outside.md">out</a></p>`,
+          `<p><a href="https://example.com">ext</a> <a href="../other.md#x">rel</a> <a href="#top">anchor</a> <a href="../../outside.md">out</a></p>` +
+          `<pre><code class="language-ts">let a = 1;\n</code></pre><pre><code>plain\n</code></pre>`,
         renderMs: 1,
       };
     }),
@@ -108,6 +109,31 @@ describe('MarkdownPreview', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('labels code blocks, copies their code, and links headings', async () => {
+    const pres = host.querySelectorAll('pre');
+    expect(pres[0]?.dataset['lang']).toBe('typescript');
+    expect(pres[1]?.dataset['lang']).toBeUndefined();
+    const writes: string[] = [];
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async (t: string) => void writes.push(t) },
+    });
+    const btn = pres[0]?.querySelector<HTMLButtonElement>('button.md-copy');
+    expect(btn?.getAttribute('aria-label')).toBe('Copy code');
+    await act(async () => {
+      btn?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    });
+    expect(writes).toEqual(['let a = 1;\n']);
+    expect(btn?.textContent).toBe('Copied');
+    expect(btn?.classList.contains('is-copied')).toBe(true);
+    // The heading keeps its text; its link points at its own id.
+    const anchor = host.querySelector<HTMLAnchorElement>('h1 > a.md-anchor');
+    expect(anchor?.getAttribute('href')).toBe('#top');
+    expect(host.querySelector('h1')?.textContent).toBe('Top');
+    act(() => anchor?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })));
+    expect(host.querySelector('h1')?.classList.contains('is-target')).toBe(true);
   });
 
   it('shows a hint for non-Markdown files', async () => {

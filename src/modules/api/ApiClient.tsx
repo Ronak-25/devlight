@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import './api.scss';
-import { setApiOpen, useUiStore } from '../../stores/ui';
+import { closeApiTab, useUiStore } from '../../stores/ui';
 import { ApiSidebar } from './ApiSidebar';
-import { RequestBar, RequestPane } from './RequestPane';
+import { RequestBar, RequestPane, RequestTitle } from './RequestPane';
+import { RequestTabs } from './RequestTabs';
 import { ResponsePane } from './ResponsePane';
-import { methodClass } from './apiCore';
-import { activeTab, closeTab, loadApiData, unloadApiData, newTab, saveTab, send, setActive, setActiveEnv, setSide, useApiStore } from './apiStore';
+import { activeTab, closeTab, loadApiData, unloadApiData, newTab, saveTab, send, setActiveEnv, setSide, useApiStore } from './apiStore';
 
 /** Height of the request half, kept while the view is open (0 = automatic). */
 let rememberedRequestHeight = 0;
@@ -40,6 +40,7 @@ export default function ApiClient() {
     if (e.key === 'Enter') void send(tab.id);
     else if (e.key.toLowerCase() === 's') void saveTab(tab.id, e.shiftKey);
     else if (e.key.toLowerCase() === 't' && !e.shiftKey) newTab();
+    else if (e.key.toLowerCase() === 'w' && !e.shiftKey) void closeTab(tab.id);
     else return;
     // Keep the editor's own Save / shortcuts out of it.
     e.preventDefault();
@@ -84,29 +85,7 @@ export default function ApiClient() {
           onClick={() => setSideOpen(!sideOpen)}
         />
         <span className="api__brand">POSTMAN</span>
-        <div className="api-tabs" role="tablist" aria-label="Open requests">
-          {tabs.map((t) => (
-            <div key={t.id} className={`api-tabs__tab ${t.id === active ? 'is-active' : ''}`} role="presentation">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={t.id === active}
-                className="api-tabs__label"
-                title={t.request.url || t.request.name}
-                onClick={() => setActive(t.id)}
-                onAuxClick={(e) => {
-                  if (e.button === 1) void closeTab(t.id);
-                }}
-              >
-                <span className={`api-method ${methodClass(t.request.method)}`}>{t.request.method}</span>
-                <span className="api-tabs__name">{t.request.name}</span>
-              </button>
-              {t.dirty ? <span className="api-tabs__dirty" title="Unsaved changes" /> : null}
-              <button type="button" className="api-tabs__close" title="Close" aria-label={`Close ${t.request.name}`} onClick={() => void closeTab(t.id)} />
-            </div>
-          ))}
-          <button type="button" className="api-tabs__new" title="New request (⌘T)" aria-label="New request" onClick={() => newTab()} />
-        </div>
+        <RequestTabs tabs={tabs} active={active} />
         <label className={`api-envpick ${envName ? 'is-set' : ''}`} title="Variables like {{baseUrl}} come from this environment">
           <span className="api-envpick__dot" aria-hidden="true" />
           <select aria-label="Environment" value={activeEnv ?? ''} onChange={(e) => setActiveEnv(e.target.value || null)}>
@@ -128,7 +107,7 @@ export default function ApiClient() {
             setSideOpen(true);
           }}
         />
-        <button type="button" className="api-icon-btn api-icon-btn--close" title="Close POSTMAN" aria-label="Close POSTMAN" onClick={() => setApiOpen(false)} />
+        <button type="button" className="api-icon-btn api-icon-btn--close" title="Close POSTMAN" aria-label="Close POSTMAN" onClick={closeApiTab} />
       </header>
       {!loaded ? (
         <div className="api-res api-res--center">
@@ -140,6 +119,7 @@ export default function ApiClient() {
           <section className="api__work">
             {tab ? (
               <>
+                <RequestTitle tab={tab} />
                 <RequestBar tab={tab} />
                 <div className="api__split" ref={splitRef}>
                   <div className={`api__req ${reqHeight ? 'is-sized' : ''}`} style={reqHeight ? { height: reqHeight } : undefined}>

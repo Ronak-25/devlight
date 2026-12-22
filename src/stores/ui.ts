@@ -15,6 +15,8 @@ interface UiState {
   apiEnabled: boolean;
   /** The API testing view is shown (only while enabled). */
   apiOpen: boolean;
+  /** POSTMAN has a tab, first in the editor's tab line, while it is open or behind a file. */
+  apiTab: boolean;
 }
 
 export const useUiStore = create<UiState>()(() => ({
@@ -25,6 +27,7 @@ export const useUiStore = create<UiState>()(() => ({
   searchFocusToken: 0,
   apiEnabled: false,
   apiOpen: false,
+  apiTab: false,
 }));
 
 export const setSidebar = (sidebar: SidebarView): void => useUiStore.setState({ sidebar });
@@ -38,12 +41,16 @@ const API_KEY = 'settings.apiTool';
 
 /** Turns the API testing tool on (and opens it) or off (closes it and frees it). */
 export function setApiEnabled(on: boolean): void {
-  useUiStore.setState({ apiEnabled: on, apiOpen: on });
+  useUiStore.setState({ apiEnabled: on, apiOpen: on, apiTab: on });
   void kv.set(API_KEY, { enabled: on }).catch(() => undefined);
 }
 
+/** Shows POSTMAN (its tab comes first in the tab line) or puts it behind the files (its tab stays). */
 export const setApiOpen = (open: boolean): void =>
-  useUiStore.setState((s) => ({ apiOpen: s.apiEnabled && open }));
+  useUiStore.setState((s) => ({ apiOpen: s.apiEnabled && open, apiTab: s.apiEnabled && (open || s.apiTab) }));
+
+/** Closes POSTMAN's tab (POSTMAN stays on; its requests are kept). */
+export const closeApiTab = (): void => useUiStore.setState({ apiOpen: false, apiTab: false });
 
 /** Reads whether the tool is on. The view itself stays closed until asked for. */
 export async function loadApiToggle(): Promise<void> {

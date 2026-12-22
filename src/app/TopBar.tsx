@@ -7,8 +7,8 @@ import { updateSettings, useSettingsStore } from '../modules/settings/settingsSt
 import { setApiEnabled, useUiStore } from '../stores/ui';
 
 const TOGGLES: ReadonlyArray<readonly [PanelId, string, string]> = [
+  // The bottom panel has no button: ⌃` opens it, or Control + drag up from the editor's bottom edge.
   ['explorer', 'Sidebar', '⌘B'],
-  ['bottom', 'Panel', '⌘J'],
   ['right', 'Side', '⌘⌥B'],
 ];
 

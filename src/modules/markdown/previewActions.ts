@@ -20,6 +20,16 @@ export function showPreview(path: string | null = activePath()): void {
   usePreviewStore.setState((s) => ({ inline: { ...s.inline, [path]: true } }));
 }
 
+/** Shows the Markdown source in the editor (the preview goes away). */
+export function showSource(path: string | null = activePath()): void {
+  if (!path || !usePreviewStore.getState().inline[path]) return;
+  usePreviewStore.setState((s) => {
+    const inline = { ...s.inline };
+    delete inline[path];
+    return { inline };
+  });
+}
+
 /** Switches the editor between the Markdown source and its rendered preview. */
 export function togglePreview(path: string | null = activePath()): void {
   if (!path) return;

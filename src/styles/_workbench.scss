@@ -140,7 +140,7 @@
       height: 16px;
       margin: 0;
       padding: 0 4px;
-      font-size: 9.5px;
+      font-size: 10px;
       background: var(--accent);
       color: var(--accent-fg);
       box-shadow: 0 0 0 2px var(--frame);
@@ -201,7 +201,7 @@
     font-size: 0;
     .count {
       margin-left: 4px;
-      font-size: 10.5px;
+      font-size: 11px;
     }
   }
 }
@@ -323,12 +323,12 @@
 }
 :root,
 [data-theme='dark'] {
-  --tree-line: rgb(154 159 179 / 24%);
-  --tree-line-active: rgb(125 121 255 / 75%);
+  --tree-line: rgb(255 255 255 / 14%);
+  --tree-line-active: color-mix(in srgb, var(--accent) 75%, transparent);
 }
 [data-theme='light'] {
-  --tree-line: rgb(31 35 40 / 18%);
-  --tree-line-active: rgb(79 70 229 / 60%);
+  --tree-line: rgb(0 0 0 / 16%);
+  --tree-line-active: color-mix(in srgb, var(--accent) 60%, transparent);
 }
 
 .tree-row[aria-expanded] .tree-row__name {
@@ -529,7 +529,7 @@
   }
   &__summary {
     padding: 0 14px 6px;
-    font-size: 11.5px;
+    font-size: 12px;
     min-height: 20px;
     color: var(--fg-muted);
   }
@@ -582,7 +582,7 @@
   &__dir {
     margin-left: 7px;
     font-weight: 400;
-    font-size: 11.5px;
+    font-size: 12px;
     color: var(--fg-subtle);
   }
   .count {
@@ -642,7 +642,7 @@
     border-radius: var(--radius);
     background: var(--bg-sunken);
     color: var(--fg);
-    font: 12.5px $font-ui;
+    font: 13px $font-ui;
     transition: $transition;
     &::placeholder {
       color: var(--fg-subtle);
@@ -829,8 +829,46 @@
     color: var(--accent);
   }
 }
+// Markdown: Preview | Source, one segmented switch.
+.tabbar__switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 26px;
+  padding: 2px;
+  border-radius: calc(var(--radius) + 2px);
+  background: color-mix(in srgb, var(--fg) 6%, transparent);
+}
+.tabbar__seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 9px 0 7px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--fg-muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: $transition;
+  &:hover:not(.is-on) {
+    color: var(--fg);
+  }
+  &.is-on {
+    background: var(--bg-raised);
+    color: var(--fg);
+    box-shadow: var(--shadow-sm), 0 0 0 1px var(--border);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--accent-ring);
+    outline-offset: -1px;
+  }
+}
 .tabbar__preview::before {
-  @include icon($icon-preview, 15px);
+  @include icon($icon-preview, 14px);
 }
 .tabbar__tabs {
   display: flex;
@@ -864,7 +902,7 @@
   min-width: 0;
   max-width: 220px;
   flex: none;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--fg-muted);
   cursor: pointer;
   white-space: nowrap;
@@ -911,6 +949,24 @@
   }
   &:not(.is-active) &__icon {
     opacity: 0.85;
+  }
+  // POSTMAN's tab, first in the tab line.
+  &__api-icon {
+    display: inline-block;
+    flex: none;
+    width: 14px;
+    height: 14px;
+    background-color: var(--accent);
+    -webkit-mask: url('data:image/svg+xml;utf8,#{$icon-api}') center / contain no-repeat;
+    mask: url('data:image/svg+xml;utf8,#{$icon-api}') center / contain no-repeat;
+  }
+  &--api &__name {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+  }
+  &--api:not(.is-active) &__name {
+    color: var(--fg-muted);
   }
   &__name {
     overflow: hidden;
@@ -1013,7 +1069,7 @@
   .badge {
     height: 18px;
     padding: 0 7px;
-    font-size: 10.5px;
+    font-size: 11px;
     background: var(--bg-active);
   }
   &__notice {
@@ -1274,7 +1330,7 @@
     background: none;
     color: inherit;
     font: inherit;
-    font-size: 12.5px;
+    font-size: 13px;
     text-align: left;
     cursor: pointer;
   }
@@ -1290,7 +1346,7 @@
   }
   &__state {
     flex: none;
-    font-size: 10.5px;
+    font-size: 11px;
     color: var(--fg-subtle);
   }
   &__close {
@@ -1319,6 +1375,62 @@
 }
 
 // Header actions for the terminal view: New, Kill.
+// Hide the bottom panel (it has no top-bar button; ⌃` or Control + drag up opens it).
+.panel__hide {
+  margin-left: auto;
+  display: grid;
+  place-items: center;
+  &::before {
+    @include icon($icon-close, 12px);
+  }
+}
+.panel__actions + .panel__hide {
+  margin-left: 4px;
+}
+// Under the editor while the panel is closed: a divider with a grip, as in POSTMAN. Drag it up.
+.panel-pull {
+  position: relative;
+  flex: none;
+  height: 9px;
+  margin: -1px 0 -4px;
+  z-index: 8;
+  cursor: row-resize;
+  touch-action: none;
+  // The line: quiet until hovered or pulled.
+  &::before {
+    content: '';
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    top: 4px;
+    height: 1px;
+    background: transparent;
+    transition: background-color 120ms var(--ease), height 120ms var(--ease);
+  }
+  // The grip: always visible, so the panel can be found.
+  &::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 50%;
+    width: 36px;
+    height: 5px;
+    margin-left: -18px;
+    border-radius: 3px;
+    background: var(--border-strong);
+    transition: background-color 120ms var(--ease);
+  }
+  &:hover::before,
+  &.is-pulling::before {
+    height: 2px;
+    background: var(--accent);
+  }
+  &:hover::after,
+  &.is-pulling::after {
+    background: var(--accent);
+  }
+}
+
 .terminal-actions {
   gap: 4px;
   flex: 0 1 auto;
@@ -1374,7 +1486,7 @@
   }
   &__hint {
     margin: 0 0 8px;
-    font-size: 12.5px;
+    font-size: 13px;
     color: var(--fg-muted);
   }
   &__keys {
@@ -1645,7 +1757,7 @@
     background: var(--bg-elev);
     color: var(--fg-muted);
     font: inherit;
-    font-size: 11.5px;
+    font-size: 12px;
     font-variant-numeric: tabular-nums;
     cursor: pointer;
     transition: $transition;
@@ -1684,7 +1796,7 @@
     padding: 7px 9px;
     line-height: 18px;
     font-family: inherit;
-    font-size: 12.5px;
+    font-size: 13px;
   }
   &__amend-chip {
     display: flex;
@@ -1696,7 +1808,7 @@
     border-radius: 11px;
     background: var(--accent-soft);
     color: var(--accent);
-    font-size: 11.5px;
+    font-size: 12px;
   }
   &__chip-x {
     flex: none;
@@ -1883,7 +1995,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 11.5px;
+    font-size: 12px;
     color: var(--fg-subtle);
   }
   &__row-actions {
@@ -1919,7 +2031,7 @@
     gap: 6px;
     padding: 28px 20px;
     text-align: center;
-    font-size: 12.5px;
+    font-size: 13px;
     strong {
       font-weight: 600;
     }
@@ -1975,6 +2087,12 @@
   position: relative;
 }
 
+// POSTMAN sits below the tab line, where its tab is (like a diff); over a diff when in front.
+.shell__editor--tabs > .api {
+  top: 36px;
+  z-index: 6;
+}
+
 .diff-view {
   // Below the tab bar, where the diff tab sits (VS Code opens a diff as an editor tab).
   position: absolute;
@@ -2017,7 +2135,7 @@
       gap: 8px;
       margin: 2px 0;
       padding: 3px 12px;
-      font: 500 11.5px $font-ui;
+      font: 500 12px $font-ui;
       color: var(--fg-subtle);
       background: var(--bg-elev);
       border-top: 1px dashed var(--border-strong);
@@ -2222,7 +2340,7 @@
     background: var(--bg-elev);
     border-bottom: 1px solid var(--border-strong);
     font-family: $font-ui;
-    font-size: 11.5px;
+    font-size: 12px;
     font-weight: 600;
     .grid__cell {
       line-height: 24px;
@@ -2558,7 +2676,7 @@
   &__item {
     height: 28px;
     padding: 0 10px;
-    font-size: 12.5px;
+    font-size: 13px;
     line-height: 28px;
     transition: background-color 80ms var(--ease);
     &.has-hint {
@@ -2581,12 +2699,12 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     color: var(--fg-subtle);
-    font-size: 11.5px;
+    font-size: 12px;
   }
   &__heading {
     padding: 6px 10px 2px;
     color: var(--fg-subtle);
-    font-size: 10.5px;
+    font-size: 11px;
     font-weight: 600;
     letter-spacing: 0.06em;
     text-transform: uppercase;
@@ -2733,7 +2851,7 @@
   }
   &__row {
     height: 100%;
-    font-size: 12.5px;
+    font-size: 13px;
     cursor: pointer;
     &:hover {
       background: var(--bg-hover);
@@ -2783,7 +2901,7 @@
     color: var(--fg-muted);
   }
   &__hash {
-    font: 11.5px $font-mono;
+    font: 12px $font-mono;
     color: var(--fg-subtle);
   }
   &__more {
@@ -2835,7 +2953,7 @@
     grid-template-columns: 80px minmax(0, 1fr);
     gap: 4px 12px;
     margin: 0;
-    font-size: 12.5px;
+    font-size: 13px;
     dt {
       color: var(--fg-subtle);
     }
@@ -2878,7 +2996,7 @@
     background: none;
     color: var(--fg);
     font: inherit;
-    font-size: 12.5px;
+    font-size: 13px;
     text-align: left;
     cursor: pointer;
     &:hover:not(:disabled) {
@@ -2898,7 +3016,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 11.5px;
+    font-size: 12px;
   }
   &__status {
     flex: none;
@@ -3162,7 +3280,7 @@
     background: none;
     color: var(--fg-muted);
     font: inherit;
-    font-size: 11.5px;
+    font-size: 12px;
     cursor: pointer;
     transition: $transition;
     &:hover {

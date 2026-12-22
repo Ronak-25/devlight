@@ -4,6 +4,7 @@ import { TopBar } from './TopBar';
 import { StatusBar } from './StatusBar';
 import { useAppEvents } from './useAppEvents';
 import { Panel } from '../components/Panel';
+import { PanelPull } from '../components/PanelPull';
 import { ResizeHandle } from '../components/ResizeHandle';
 import { DialogHost } from '../components/DialogHost';
 import { ContextMenuHost } from '../components/ContextMenu';
@@ -149,7 +150,7 @@ export function App() {
         ) : null}
 
         <div className="shell__center">
-          <main className="shell__editor">
+          <main className={`shell__editor ${workspace ? 'shell__editor--tabs' : ''}`}>
             {workspace ? (
               <Suspense fallback={null}>
                 <EditorArea />
@@ -173,6 +174,7 @@ export function App() {
               </Suspense>
             ) : null}
           </main>
+          <PanelPull target={shell} />
           {visible.bottom ? (
             <>
               <ResizeHandle

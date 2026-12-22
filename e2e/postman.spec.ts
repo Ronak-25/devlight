@@ -66,7 +66,7 @@ const count = (page: Page, cmd: string): Promise<number> =>
 async function sendTo(page: Page, v: Locator, url: string): Promise<Sent> {
   await v.getByRole('textbox', { name: 'Request URL' }).fill(url);
   const before = await count(page, 'http_send');
-  await v.getByRole('button', { name: 'Send' }).click();
+  await v.getByRole('button', { name: 'Send', exact: true }).click();
   await expect.poll(() => count(page, 'http_send')).toBe(before + 1);
   return lastSent(page);
 }
@@ -168,7 +168,7 @@ test('every method, params, path variables, headers and settings are sent as set
   await v.getByRole('checkbox', { name: 'Follow redirects' }).uncheck();
   await v.getByRole('checkbox', { name: /Verify SSL/ }).uncheck();
 
-  await v.getByRole('button', { name: 'Send' }).click();
+  await v.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(v.getByRole('region', { name: 'Response' }).getByText('200 OK')).toBeVisible();
   const r = await lastSent(page);
   expect(r.url).toBe('http://api.test/orgs/acme/users/a%20b%2Fc?page=2');
@@ -184,7 +184,7 @@ test('every method, params, path variables, headers and settings are sent as set
 
   // Bad URLs are explained, not sent.
   await v.getByRole('textbox', { name: 'Request URL' }).fill('ftp://files.test');
-  await v.getByRole('button', { name: 'Send' }).click();
+  await v.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(v.getByRole('alert')).toContainText('Only http:// and https://');
 });
 
@@ -196,13 +196,13 @@ test('Bearer, Basic and API key auth', async ({ page }) => {
 
   await type.selectOption('bearer');
   await v.getByRole('textbox', { name: 'Token' }).fill('tok123');
-  await v.getByRole('button', { name: 'Send' }).click();
+  await v.getByRole('button', { name: 'Send', exact: true }).click();
   await expect.poll(async () => (await lastSent(page)).headers).toEqual([['Authorization', 'Bearer tok123']]);
 
   await type.selectOption('basic');
   await v.getByRole('textbox', { name: 'Username' }).fill('ann');
   await v.getByLabel('Password').fill('pässword');
-  await v.getByRole('button', { name: 'Send' }).click();
+  await v.getByRole('button', { name: 'Send', exact: true }).click();
   // base64 of the UTF-8 bytes of "ann:pässword"
   await expect.poll(async () => (await lastSent(page)).headers).toEqual([['Authorization', 'Basic YW5uOnDDpHNzd29yZA==']]);
 
@@ -210,10 +210,10 @@ test('Bearer, Basic and API key auth', async ({ page }) => {
   const form = v.locator('.api-form');
   await form.getByRole('textbox', { name: 'Key' }).fill('X-Api-Key');
   await form.getByRole('textbox', { name: 'Value' }).fill('k1');
-  await v.getByRole('button', { name: 'Send' }).click();
+  await v.getByRole('button', { name: 'Send', exact: true }).click();
   await expect.poll(async () => (await lastSent(page)).headers).toEqual([['X-Api-Key', 'k1']]);
   await v.getByRole('combobox', { name: 'Add to' }).selectOption('query');
-  await v.getByRole('button', { name: 'Send' }).click();
+  await v.getByRole('button', { name: 'Send', exact: true }).click();
   await expect.poll(async () => (await lastSent(page)).url).toBe('https://api.test/me?X-Api-Key=k1');
 
   // A header set by hand wins over auth.
@@ -222,7 +222,7 @@ test('Bearer, Basic and API key auth', async ({ page }) => {
   const headers = v.getByRole('table', { name: 'Headers' });
   await headers.getByRole('textbox', { name: 'Header' }).last().fill('Authorization');
   await headers.getByRole('textbox', { name: 'Value' }).first().fill('Custom x');
-  await v.getByRole('button', { name: 'Send' }).click();
+  await v.getByRole('button', { name: 'Send', exact: true }).click();
   await expect.poll(async () => (await lastSent(page)).headers).toEqual([['Authorization', 'Custom x']]);
 });
 
@@ -232,23 +232,37 @@ test('JSON, raw, form-data and x-www-form-urlencoded bodies', async ({ page }) =
   await v.getByRole('textbox', { name: 'Request URL' }).fill('https://api.test/items');
   await tab(v, /^Body/).click();
 
-  // JSON with Beautify; bad JSON is pointed out.
-  await v.getByRole('radio', { name: 'JSON' }).check();
+  // raw starts as JSON (Postman's choices); a code editor with Beautify; bad JSON is pointed out.
+  await expect(v.locator('.api-body-none')).toBeVisible();
+  await v.getByRole('radio', { name: 'raw' }).check();
+  await expect(v.getByRole('combobox', { name: 'Raw type' })).toHaveValue('json');
   const text = v.getByRole('textbox', { name: 'Request body' });
   await text.fill('{"a":1,"b":[true,null]}');
   await v.getByRole('button', { name: 'Beautify' }).click();
-  await expect(text).toHaveValue('{\n  "a": 1,\n  "b": [\n    true,\n    null\n  ]\n}');
-  await v.getByRole('button', { name: 'Send' }).click();
+  await expect.poll(() => text.evaluate((el) => (el as HTMLElement).innerText.replace(/\n$/, ''))).toBe(
+    '{\n  "a": 1,\n  "b": [\n    true,\n    null\n  ]\n}',
+  );
+  // It grows with its text: taller than the empty minimum, below the limit.
+  const editorBox = v.locator('.api-code .cm-scroller');
+  const tall = (await editorBox.boundingBox())?.height ?? 0;
+  expect(tall).toBeGreaterThanOrEqual(150);
+  await text.fill(Array.from({ length: 80 }, (_, i) => `"line ${i}"`).join('\n'));
+  const capped = (await editorBox.boundingBox())?.height ?? 0;
+  expect(capped).toBeGreaterThan(tall);
+  expect(capped).toBeLessThanOrEqual(462);
+  expect(await editorBox.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+  await text.fill('{\n  "a": 1,\n  "b": [\n    true,\n    null\n  ]\n}');
+  await v.getByRole('button', { name: 'Send', exact: true }).click();
   await expect.poll(async () => (await lastSent(page)).headers).toEqual([['Content-Type', 'application/json']]);
   expect((await lastSent(page)).body).toEqual({ kind: 'text', text: '{\n  "a": 1,\n  "b": [\n    true,\n    null\n  ]\n}' });
   await text.fill('{"a":');
   await expect(v.locator('.api-tip--warn')).toBeVisible();
 
-  // Raw XML.
-  await v.getByRole('radio', { name: 'raw' }).check();
+  // Raw XML: changing the type keeps the text.
   await v.getByRole('combobox', { name: 'Raw type' }).selectOption('xml');
+  await expect(text).toContainText('{"a":');
   await v.getByRole('textbox', { name: 'Request body' }).fill('<a>1</a>');
-  await v.getByRole('button', { name: 'Send' }).click();
+  await v.getByRole('button', { name: 'Send', exact: true }).click();
   await expect.poll(async () => (await lastSent(page)).headers).toEqual([['Content-Type', 'application/xml']]);
   expect((await lastSent(page)).body).toEqual({ kind: 'text', text: '<a>1</a>' });
 
@@ -259,7 +273,7 @@ test('JSON, raw, form-data and x-www-form-urlencoded bodies', async ({ page }) =
   await fields.getByRole('textbox', { name: 'Value' }).first().fill('Ann Lee');
   await fields.getByRole('textbox', { name: 'Key' }).last().fill('q');
   await fields.getByRole('textbox', { name: 'Value' }).nth(1).fill('a&b=c');
-  await v.getByRole('button', { name: 'Send' }).click();
+  await v.getByRole('button', { name: 'Send', exact: true }).click();
   await expect.poll(async () => (await lastSent(page)).body).toEqual({ kind: 'text', text: 'name=Ann+Lee&q=a%26b%3Dc' });
   expect((await lastSent(page)).headers).toEqual([['Content-Type', 'application/x-www-form-urlencoded']]);
 
@@ -271,11 +285,11 @@ test('JSON, raw, form-data and x-www-form-urlencoded bodies', async ({ page }) =
   await data.getByRole('textbox', { name: 'Key' }).last().fill('upload');
   await data.getByRole('combobox', { name: 'Type' }).nth(1).selectOption('file');
   // No file chosen yet: explained, not sent.
-  await v.getByRole('button', { name: 'Send' }).click();
+  await v.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(v.getByRole('alert')).toContainText('Choose a file for the form field “upload”');
   await data.getByRole('button', { name: 'Choose file…' }).click();
   await expect(data.getByRole('button', { name: 'logo.png' })).toBeVisible();
-  await v.getByRole('button', { name: 'Send' }).click();
+  await v.getByRole('button', { name: 'Send', exact: true }).click();
   await expect.poll(async () => (await lastSent(page)).body).toEqual({
     kind: 'multipart',
     parts: [
@@ -295,7 +309,17 @@ test('responses: JSON, raw, headers, HTML, image, binary, huge, status colours, 
   await expect(res.locator('.api-status')).toHaveText('200 OK');
   await expect(res.locator('.api-status')).toHaveClass(/s-ok/);
   await expect(res.getByText('42 ms')).toBeVisible();
-  await expect(res.locator('.j-key').first()).toHaveText('"method"');
+  // Pretty: a read-only code view with JSON colours; every object or array folds with its arrow.
+  const viewer = res.getByRole('textbox', { name: 'Response body' });
+  await expect(viewer).toContainText('"method": "GET"');
+  await expect(viewer).toHaveAttribute('aria-readonly', 'true');
+  const lines = await viewer.locator('.cm-line').count();
+  await res.locator('.cm-foldGutter span[title="Fold line"]').nth(1).click();
+  await expect(viewer.locator('.cm-foldPlaceholder')).toHaveCount(1);
+  expect(await viewer.locator('.cm-line').count()).toBeLessThan(lines);
+  await res.locator('.cm-foldGutter span[title="Unfold line"]').filter({ visible: true }).click();
+  await expect(viewer.locator('.cm-foldPlaceholder')).toHaveCount(0);
+  await expect(res.locator('.api-code--fill .cm-line').nth(1).locator('span').first()).toHaveText('"method"');
   await res.getByRole('button', { name: 'Raw' }).click();
   await expect(res.locator('.api-res__code')).toContainText('{"method":"GET"');
   await res.getByRole('tab', { name: /Headers/ }).click();
@@ -339,7 +363,7 @@ test('responses: JSON, raw, headers, HTML, image, binary, huge, status colours, 
   await expect(v.getByRole('button', { name: 'Cancel' }).first()).toBeVisible();
   await res.getByRole('button', { name: 'Cancel' }).click();
   await expect(v.getByText('Request cancelled')).toBeVisible();
-  await expect(v.getByRole('button', { name: 'Send' })).toBeVisible();
+  await expect(v.getByRole('button', { name: 'Send', exact: true })).toBeVisible();
 });
 
 // ---- Saving and reusing -------------------------------------------------------------------------
@@ -463,12 +487,12 @@ test('environments: variables everywhere, switch, rename, deactivate, delete', a
   await v.getByRole('textbox', { name: 'Token' }).fill('{{token}}');
   await v.getByRole('combobox', { name: 'Method' }).selectOption('POST');
   await tab(v, /^Body/).click();
-  await v.getByRole('radio', { name: 'JSON' }).check();
+  await v.getByRole('radio', { name: 'raw' }).check();
   await v.getByRole('textbox', { name: 'Request body' }).fill('{"t":"{{token}}"}');
 
   // Local active (the first one made).
   await v.getByRole('combobox', { name: 'Environment' }).selectOption({ label: 'Local' });
-  await v.getByRole('button', { name: 'Send' }).click();
+  await v.getByRole('button', { name: 'Send', exact: true }).click();
   await expect.poll(async () => (await lastSent(page)).url).toBe('http://localhost:3000/v1?t=local-tok');
   let r = await lastSent(page);
   expect(r.headers).toEqual([
@@ -480,7 +504,7 @@ test('environments: variables everywhere, switch, rename, deactivate, delete', a
 
   // Switch to Staging from the head row.
   await v.getByRole('combobox', { name: 'Environment' }).selectOption({ label: 'Staging' });
-  await v.getByRole('button', { name: 'Send' }).click();
+  await v.getByRole('button', { name: 'Send', exact: true }).click();
   await expect.poll(async () => (await lastSent(page)).url).toBe('https://staging.test/v1?t=stg-tok');
 
   // Rename, deactivate, delete.
@@ -491,7 +515,7 @@ test('environments: variables everywhere, switch, rename, deactivate, delete', a
   await v.getByRole('button', { name: 'More actions for Stage' }).click();
   await page.getByRole('menuitem', { name: 'Deactivate' }).click();
   await expect(v.getByRole('combobox', { name: 'Environment' })).toHaveValue('');
-  await v.getByRole('button', { name: 'Send' }).click();
+  await v.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(v.getByText('No value for {{base}}, {{token}} in the active environment.')).toBeVisible();
   await v.getByRole('button', { name: 'More actions for Stage' }).click();
   await page.getByRole('menuitem', { name: 'Delete…' }).click();
@@ -556,7 +580,7 @@ test('pasting a curl command fills in the request', async ({ page }) => {
   await expect(url).toHaveValue('https://api.example.com/api/user/profile');
   await tab(v, /Headers/).click();
   await expect(v.getByRole('textbox', { name: 'Value' }).nth(1)).toHaveValue('Asia/Calcutta');
-  await v.getByRole('button', { name: 'Send' }).click();
+  await v.getByRole('button', { name: 'Send', exact: true }).click();
   await expect.poll(async () => (await lastSent(page)).url).toBe('https://api.example.com/api/user/profile');
   const sent = await lastSent(page);
   expect(sent.method).toBe('GET');
@@ -564,8 +588,149 @@ test('pasting a curl command fills in the request', async ({ page }) => {
 
   // Typed (not pasted) and sent: read in the same way.
   await url.fill(`curl -X POST https://api.example.com/users -d '{"a":1}'`);
-  await v.getByRole('button', { name: 'Send' }).click();
+  await v.getByRole('button', { name: 'Send', exact: true }).click();
   await expect.poll(async () => (await lastSent(page)).url).toBe('https://api.example.com/users');
   expect((await lastSent(page)).method).toBe('POST');
   await expect(url).toHaveValue('https://api.example.com/users');
+});
+
+test('request tabs: rename, menus, close others with a prompt, all-tabs list and Copy as cURL', async ({ page }) => {
+  const v = await turnOn(page);
+  const strip = v.getByRole('tablist', { name: 'Open requests' });
+  // Rename from the title row; the tab follows.
+  const name = v.getByRole('textbox', { name: 'Request name' });
+  await name.fill('List users');
+  await name.press('Enter');
+  await expect(strip.getByRole('tab', { name: /GET\s*List users/ })).toBeVisible();
+  await v.getByRole('textbox', { name: 'Request URL' }).fill('https://api.test/users');
+  await expect(v.locator('.api-tabs__tab.is-dirty')).toHaveCount(1);
+
+  // Copy as cURL from the Send menu (clipboard stubbed: WebKit tests have none).
+  await page.evaluate(() => {
+    (window as any).__copied = '';
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t: string) => ((window as any).__copied = t) }, configurable: true });
+  });
+  await v.getByRole('button', { name: 'More send options' }).click();
+  await page.getByRole('menuitem', { name: 'Copy as cURL' }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).__copied)).toBe('curl https://api.test/users \\\n  -L \\\n  -m 30');
+
+  // Duplicate from the tab's menu, then a new tab with +.
+  await strip.getByRole('tab', { name: /List users/ }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Duplicate Tab' }).click();
+  await expect(strip.getByRole('tab', { name: /List users Copy/ })).toHaveAttribute('aria-selected', 'true');
+  await v.getByRole('textbox', { name: 'Request URL' }).fill('https://api.test/users/copy');
+  await v.locator('.api-tabs-wrap').getByRole('button', { name: 'New request' }).click();
+  await expect(strip.getByRole('tab')).toHaveCount(3);
+
+  // The ⌄ list shows every tab and switches to one.
+  await v.getByRole('button', { name: 'All open tabs' }).click();
+  await page.getByRole('menuitem', { name: /GET\s+List users\s+•/ }).click();
+  await expect(strip.getByRole('tab', { name: /GET\s*List users$/ })).toHaveAttribute('aria-selected', 'true');
+
+  // Close Other Tabs asks about each unsaved one; Cancel stops, Don't Save goes on.
+  await strip.getByRole('tab', { name: /GET\s*List users$/ }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Close Other Tabs' }).click();
+  await expect(dialog(page)).toContainText('List users Copy');
+  await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+  await expect(strip.getByRole('tab')).toHaveCount(3);
+  await strip.getByRole('tab', { name: /GET\s*List users$/ }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Close Other Tabs' }).click();
+  await dialog(page).getByRole('button', { name: "Don't Save" }).click();
+  await expect(strip.getByRole('tab')).toHaveCount(1);
+  await expect(strip.getByRole('tab', { name: /List users/ })).toBeVisible();
+
+  // The dot on an unsaved tab is its close button; it asks first.
+  await v.getByRole('button', { name: 'Close List users' }).click();
+  await dialog(page).getByRole('button', { name: "Don't Save" }).click();
+  await expect(strip.getByRole('tab')).toHaveCount(1);
+  await expect(strip.getByRole('tab', { name: /New Request/ })).toBeVisible();
+
+  // Close POSTMAN (×) only hides it: unsaved work is there when it comes back.
+  await v.getByRole('textbox', { name: 'Request URL' }).fill('https://api.test/kept');
+  await v.getByRole('button', { name: 'Close POSTMAN' }).click();
+  await expect(view(page)).toHaveCount(0);
+  await expect(dialog(page)).toHaveCount(0);
+  await page.locator('.sidebar__tab[data-view="api"]').click();
+  await expect(view(page).getByRole('textbox', { name: 'Request URL' })).toHaveValue('https://api.test/kept');
+  await expect(view(page).locator('.api-tabs__tab.is-dirty')).toHaveCount(1);
+
+  // Removing a row (×) removes only that row.
+  await tab(v, /^Headers/).click();
+  const headers = v.getByRole('table', { name: 'Headers' });
+  await headers.getByRole('textbox', { name: 'Header' }).last().fill('X-One');
+  await headers.getByRole('textbox', { name: 'Header' }).last().fill('X-Two');
+  await headers.getByRole('button', { name: 'Remove row' }).first().click();
+  await expect(headers.getByRole('textbox', { name: 'Header' }).first()).toHaveValue('X-Two');
+});
+
+test('POSTMAN is the first tab in the file tab line and switches with the files', async ({ page }) => {
+  const v = await turnOn(page);
+  const line = page.locator('.tabbar').first();
+  const postman = line.getByRole('tab', { name: /POSTMAN/ });
+  await expect(postman).toHaveAttribute('aria-selected', 'true');
+  // A file opened while POSTMAN is in front: the file comes forward; POSTMAN stays, first.
+  await page.locator('.tree-row', { has: page.locator('.tree-row__name', { hasText: /^README\.md$/ }) }).click();
+  await expect(v).toHaveCount(0);
+  await expect(line.getByRole('tab').first()).toHaveText(/POSTMAN/);
+  await expect(postman).toHaveAttribute('aria-selected', 'false');
+  await expect(line.getByRole('tab', { name: /README\.md/ })).toHaveAttribute('aria-selected', 'true');
+  await page.locator('.tree-row', { has: page.locator('.tree-row__name', { hasText: /^package\.json$/ }) }).click();
+  await expect(line.getByRole('tab')).toHaveText([/POSTMAN/, /README\.md/, /package\.json/]);
+  // Its tab brings it back, under the tab line (the tab line stays visible); a file tab hides it again.
+  await postman.click();
+  await expect(view(page)).toBeVisible();
+  await expect(line).toBeVisible();
+  const top = (await view(page).boundingBox())?.y ?? 0;
+  expect(top).toBeGreaterThanOrEqual(((await line.boundingBox())?.y ?? 0) + 30);
+  await expect(line.getByRole('tab', { name: /package\.json/ })).toHaveAttribute('aria-selected', 'false');
+  await line.getByRole('tab', { name: /package\.json/ }).click();
+  await expect(view(page)).toHaveCount(0);
+  // × closes the tab only: POSTMAN stays on, and its icon opens it again with its tab.
+  await line.getByRole('button', { name: 'Close POSTMAN tab' }).click();
+  await expect(postman).toHaveCount(0);
+  await expect(toggle(page)).toBeChecked();
+  await page.locator('.sidebar__tab[data-view="api"]').click();
+  await expect(view(page)).toBeVisible();
+  await expect(line.getByRole('tab').first()).toHaveText(/POSTMAN/);
+  // The Close button inside POSTMAN closes its tab too.
+  await view(page).getByRole('button', { name: 'Close POSTMAN' }).click();
+  await expect(postman).toHaveCount(0);
+});
+
+test('indent guides draw in the body editor and the Pretty response under the app’s style policy', async ({ page }) => {
+  // Like the desktop app: Tauri adds a nonce to style-src, which turns off 'unsafe-inline', so
+  // style="…" attributes are refused. The guides must not depend on them.
+  await page.route('**/*', async (route) => {
+    if (route.request().resourceType() !== 'document') return route.continue();
+    const res = await route.fetch();
+    await route.fulfill({ response: res, headers: { ...res.headers(), 'content-security-policy': "style-src 'self' 'unsafe-inline' 'nonce-e2e'" } });
+  });
+  await page.reload();
+  await page.getByRole('button', { name: 'Open Folder…' }).click();
+  const v = await turnOn(page);
+  await v.getByRole('combobox', { name: 'Method' }).selectOption('POST');
+  await v.getByRole('textbox', { name: 'Request URL' }).fill('https://api.test/items');
+  await tab(v, /^Body/).click();
+  await v.getByRole('radio', { name: 'raw' }).check();
+  await v.getByRole('textbox', { name: 'Request body' }).fill('{"a":{"b":[1,{"c":2}]}}');
+  await v.getByRole('button', { name: 'Beautify' }).click();
+  const guides = (sel: string): Promise<string[]> =>
+    v.locator(sel).evaluateAll((els) => els.map((el) => getComputedStyle(el).getPropertyValue('--g').trim() || '0'));
+  // {  "a": {  "b": [  1,  {  "c": 2  }  ]  }  }
+  await expect.poll(() => guides('.api-code .cm-line')).toEqual(['0', '1', '2', '3', '3', '4', '3', '2', '1', '0']);
+  // Three guides on a level-3 line, each in its own colour.
+  const layers = await v.locator('.api-code .cm-line').nth(3).evaluate((el) => getComputedStyle(el).backgroundImage);
+  const colours = layers.split(/,\s*(?=linear-gradient)/);
+  expect(colours.length).toBe(3);
+  expect(new Set(colours).size).toBe(3);
+  await v.getByRole('button', { name: 'Send', exact: true }).click();
+  const viewer = v.getByRole('textbox', { name: 'Response body' });
+  await expect(viewer).toBeVisible();
+  const levels = await guides('.api-code--fill .cm-line');
+  expect(Math.max(...levels.map(Number))).toBeGreaterThanOrEqual(2);
+  // This stand-in policy is stricter than the app's about whole style sheets (the app hashes its
+  // own); what matters here is that no inline style attribute was refused.
+  const refusedSheets = errors.filter((e) => e.startsWith('Refused to apply a stylesheet'));
+  errors.splice(0, errors.length, ...errors.filter((e) => !refusedSheets.includes(e)));
+  expect(errors.filter((e) => /inline style/i.test(e))).toEqual([]);
 });

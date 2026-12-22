@@ -326,6 +326,7 @@ export function openCreateBranchFrom(): void {
 
 export function openDiff(target: DiffTarget): void {
   useGitStore.setState({ diff: target, diffShown: true });
+  if (useUiStore.getState().apiOpen) useUiStore.setState({ apiOpen: false });
 }
 
 export function closeDiff(): void {
@@ -334,7 +335,9 @@ export function closeDiff(): void {
 
 /** Brings the diff tab to the front. */
 export function showDiff(): void {
-  if (useGitStore.getState().diff) useGitStore.setState({ diffShown: true });
+  if (!useGitStore.getState().diff) return;
+  useGitStore.setState({ diffShown: true });
+  if (useUiStore.getState().apiOpen) useUiStore.setState({ apiOpen: false });
 }
 
 /** Another editor tab was picked: the diff tab stays open behind it. */

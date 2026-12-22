@@ -1,5 +1,7 @@
-// Loaded with the preview chunk only. Reading layout modelled on GitHub/VS Code previews: a centred
-// column at a comfortable measure, calm headings, and cards for code, tables, quotes and alerts.
+// Loaded with the preview chunk only. A calm reading layout: a centred column at a comfortable
+// measure, clear heading rhythm, and quiet cards for code, tables, quotes and alerts. Colours
+// come from the theme tokens, so dark and light both work; motion is a few short transitions
+// (none when the system asks for reduced motion).
 
 $svg-head: "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'>";
 $alert-note: "#{$svg-head}<circle cx='8' cy='8' r='6.25'/><path d='M8 7.25v4M8 4.9v.1'/></svg>";
@@ -8,11 +10,14 @@ $alert-important: "#{$svg-head}<path d='M2.25 3.25c0-.83.67-1.5 1.5-1.5h8.5c.83 
 $alert-warning: "#{$svg-head}<path d='M7.13 2.3a1 1 0 011.74 0l5.6 9.7a1 1 0 01-.87 1.5H2.4a1 1 0 01-.87-1.5z'/><path d='M8 6.25v3M8 11.1v.1'/></svg>";
 $alert-caution: "#{$svg-head}<path d='M5.4 1.75h5.2l3.65 3.65v5.2l-3.65 3.65H5.4L1.75 10.6V5.4z'/><path d='M8 4.75v3.5M8 10.6v.1'/></svg>";
 $link-out: "#{$svg-head}<path d='M9.5 2.5h4v4M13.5 2.5L7.5 8.5M11.5 9.5v3c0 .55-.45 1-1 1h-7c-.55 0-1-.45-1-1v-7c0-.55.45-1 1-1h3'/></svg>";
+$icon-copy: "#{$svg-head}<rect x='5.25' y='5.25' width='8.5' height='8.5' rx='1.75'/><path d='M10.75 5.25V3.75c0-.83-.67-1.5-1.5-1.5h-5.5c-.83 0-1.5.67-1.5 1.5v5.5c0 .83.67 1.5 1.5 1.5h1.5'/></svg>";
+$icon-check: "#{$svg-head}<path d='M3 8.5l3.2 3.2L13 4.8'/></svg>";
+$icon-hash: "#{$svg-head}<path d='M6.25 2.25l-1.5 11.5M11.25 2.25l-1.5 11.5M2.75 5.75h11M2.25 10.25h11'/></svg>";
 
 // type, title, colour (fixed hues read well on both themes)
 $alerts: (
   ('note', 'Note', #4c8dff, $alert-note),
-  ('tip', 'Tip', #3fb950, $alert-tip),
+  ('tip', 'Tip', #2fa84f, $alert-tip),
   ('important', 'Important', #a371f7, $alert-important),
   ('warning', 'Warning', #d29922, $alert-warning),
   ('caution', 'Caution', #f05252, $alert-caution)
@@ -33,41 +38,62 @@ $alerts: (
   display: flex;
   flex-direction: column;
   height: 100%;
+  container-type: inline-size;
+  container-name: md;
+  background: var(--bg);
 }
 
 .md-preview__bar {
   display: flex;
   gap: 10px;
   align-items: center;
-  padding: 6px 14px;
+  justify-content: space-between;
+  padding: 7px 16px;
   border-bottom: 1px solid var(--border);
-  background: var(--bg-elev);
+  background: color-mix(in srgb, var(--accent) 6%, var(--bg-elev));
   font-size: 12px;
 }
 
 .md-preview {
+  // Local palette: derived from the theme, so both themes follow.
+  --md-text: color-mix(in srgb, var(--fg) 90%, var(--bg));
+  --md-heading: var(--fg);
+  --md-rule: color-mix(in srgb, var(--border) 85%, transparent);
+  --md-card: color-mix(in srgb, var(--fg) 3%, var(--bg));
+  --md-code-bg: var(--bg-sunken);
+  --md-code-head: color-mix(in srgb, var(--fg) 4%, var(--bg-sunken));
+  --md-inline-code: color-mix(in srgb, var(--accent) 80%, var(--fg));
+  --md-gap: 18px;
+
   flex: 1;
   overflow: auto;
   // The bottom room lets the last lines scroll level with the editor (scroll sync).
-  // Side padding centres an 820px reading column on wide panes, so every block (narrow tables
-  // included) lines up on the same left edge.
-  padding: 28px max(clamp(20px, 5%, 48px), calc((100% - 820px) / 2)) 40vh;
-  font-size: 14.5px;
-  line-height: 1.7;
-  color: var(--fg);
+  // Slim side margins use the pane's width; only very wide panes (over ~1180px of text) centre
+  // the column, so lines never get too long to read.
+  padding: 28px max(clamp(18px, 3%, 32px), calc((100% - 1180px) / 2)) 40vh;
+  font-size: 15px;
+  line-height: 1.72;
+  color: var(--md-text);
   user-select: text;
   overflow-wrap: anywhere;
-  font-feature-settings: 'kern', 'liga';
+  font-feature-settings: 'kern', 'liga', 'calt';
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+
+  ::selection {
+    background: color-mix(in srgb, var(--accent) 32%, transparent);
+  }
 
   p,
   ul,
   ol,
+  dl,
   pre,
   table,
   blockquote,
   .footnote-definition {
     margin-top: 0;
-    margin-bottom: 16px;
+    margin-bottom: var(--md-gap);
   }
 
   // ---- headings ----
@@ -77,108 +103,179 @@ $alerts: (
   h4,
   h5,
   h6 {
-    margin: 28px 0 14px;
+    position: relative;
+    margin: 1.8em 0 0.7em;
     font-weight: 650;
-    line-height: 1.3;
-    letter-spacing: -0.01em;
-    color: var(--fg);
-    scroll-margin-top: 16px;
+    line-height: 1.28;
+    letter-spacing: -0.012em;
+    color: var(--md-heading);
+    scroll-margin-top: 20px;
+    text-wrap: balance;
   }
   h1 {
-    font-size: 2em;
-    font-weight: 700;
-    letter-spacing: -0.02em;
-    padding-bottom: 10px;
-    border-bottom: 1px solid var(--border);
+    margin-top: 1.4em;
+    font-size: 2.15em;
+    font-weight: 750;
+    letter-spacing: -0.028em;
+    line-height: 1.18;
+    padding-bottom: 0.45em;
+    border-bottom: 1px solid var(--md-rule);
   }
   h2 {
-    font-size: 1.5em;
-    padding-bottom: 8px;
-    border-bottom: 1px solid var(--border);
+    font-size: 1.55em;
+    letter-spacing: -0.02em;
+    padding-bottom: 0.4em;
+    border-bottom: 1px solid var(--md-rule);
   }
   h3 {
-    font-size: 1.25em;
+    font-size: 1.27em;
   }
   h4 {
-    font-size: 1.05em;
+    font-size: 1.08em;
   }
-  h5,
-  h6 {
-    font-size: 0.9em;
+  h5 {
+    font-size: 0.95em;
     color: var(--fg-muted);
   }
   h6 {
+    font-size: 0.8em;
     text-transform: uppercase;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.07em;
+    color: var(--fg-subtle);
   }
   // The first block follows a line marker span: no gap above the document.
   > span[data-line]:first-child + * {
     margin-top: 0;
   }
+  // Briefly marks the heading a # link jumped to.
+  .is-target {
+    animation: md-target 1.4s var(--ease);
+  }
+
+  // Heading link: a # in the margin, shown on hover (added after rendering).
+  .md-anchor {
+    position: absolute;
+    top: 50%;
+    left: -1.35em;
+    display: grid;
+    place-items: center;
+    width: 1.1em;
+    height: 1.1em;
+    margin-top: -0.55em;
+    border-radius: 5px;
+    color: var(--fg-subtle);
+    opacity: 0;
+    transition: opacity 140ms var(--ease), color 140ms var(--ease), background-color 140ms var(--ease);
+    &::before {
+      @include mask($icon-hash, 0.62em);
+    }
+    &::after {
+      content: none !important;
+    }
+    &:hover {
+      color: var(--accent);
+      background: var(--accent-soft);
+    }
+    &:focus-visible {
+      opacity: 1;
+    }
+  }
+  h1:hover .md-anchor,
+  h2:hover .md-anchor,
+  h3:hover .md-anchor,
+  h4:hover .md-anchor,
+  h5:hover .md-anchor,
+  h6:hover .md-anchor {
+    opacity: 1;
+  }
+  h1 .md-anchor,
+  h2 .md-anchor {
+    top: calc(50% - 0.2em);
+  }
 
   // ---- inline ----
   strong {
     font-weight: 650;
+    color: var(--md-heading);
+  }
+  em {
+    font-style: italic;
   }
   del {
-    color: var(--fg-muted);
+    color: var(--fg-subtle);
+    text-decoration-color: color-mix(in srgb, var(--fg-subtle) 70%, transparent);
   }
   a {
     color: var(--accent);
-    text-decoration: none;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
     text-underline-offset: 3px;
-    border-radius: 2px;
+    text-decoration-color: color-mix(in srgb, var(--accent) 35%, transparent);
+    border-radius: 3px;
+    transition: color 140ms var(--ease), text-decoration-color 140ms var(--ease);
     &:hover {
-      text-decoration: underline;
       color: var(--accent-hover);
+      text-decoration-color: currentColor;
     }
     &:focus-visible {
       outline: 2px solid var(--accent-ring);
-      outline-offset: 1px;
+      outline-offset: 2px;
     }
   }
   a[href^='http']::after {
-    @include mask($link-out, 0.72em);
-    margin-left: 0.2em;
-    vertical-align: 0.05em;
-    opacity: 0.7;
+    @include mask($link-out, 0.7em);
+    margin-left: 0.22em;
+    vertical-align: 0.04em;
+    opacity: 0.65;
   }
   code,
   pre,
-  kbd {
+  kbd,
+  samp {
     font-family: var(--font-mono);
   }
   :not(pre) > code {
-    font-size: 0.86em;
-    padding: 0.15em 0.4em;
-    border-radius: 5px;
-    background: var(--bg-hover);
-    border: 1px solid var(--border);
+    font-size: 0.85em;
+    padding: 0.14em 0.42em;
+    border-radius: 6px;
+    color: var(--md-inline-code);
+    background: color-mix(in srgb, var(--accent) 9%, var(--bg-hover));
+    border: 1px solid color-mix(in srgb, var(--accent) 14%, var(--border));
     white-space: break-spaces;
+  }
+  a > code {
+    color: inherit;
   }
   kbd {
     display: inline-block;
-    min-width: 1.5em;
-    padding: 0.05em 0.45em;
-    font-size: 0.8em;
-    line-height: 1.5;
+    min-width: 1.6em;
+    padding: 0.06em 0.45em;
+    font-size: 0.78em;
+    font-weight: 500;
+    line-height: 1.55;
     text-align: center;
     color: var(--fg);
     background: var(--bg-raised);
     border: 1px solid var(--border-strong);
     border-bottom-width: 2px;
-    border-radius: 5px;
+    border-radius: 6px;
+    box-shadow: 0 1px 0 color-mix(in srgb, var(--fg) 4%, transparent);
   }
   mark {
-    background: rgb(226 179 64 / 30%);
+    background: rgb(226 179 64 / 32%);
     color: inherit;
     border-radius: 3px;
     padding: 0 0.15em;
+  }
+  sup,
+  sub {
+    line-height: 0;
   }
   sup.footnote-reference {
     font-size: 0.72em;
     a {
       padding: 0 0.15em;
+      text-decoration: none;
       &::before {
         content: '[';
       }
@@ -193,48 +290,116 @@ $alerts: (
     position: relative;
     padding: 16px 18px;
     overflow: auto;
-    font-size: 0.86em;
-    line-height: 1.6;
-    background: var(--bg-sunken);
+    font-size: 0.84em;
+    line-height: 1.65;
+    color: var(--fg);
+    background: var(--md-code-bg);
     border: 1px solid var(--border);
-    border-radius: 10px;
+    border-radius: 12px;
     tab-size: 4;
+    scrollbar-width: thin;
     code {
+      display: block;
+      min-width: max-content;
       background: none;
       border: 0;
       padding: 0;
       font-size: inherit;
+      color: inherit;
     }
   }
-  // Language label (data-lang is set from the fence's language class after rendering).
+  // Language label (data-lang is set from the fence's language class after rendering) in a
+  // header strip, with room for the copy button on its right.
   pre[data-lang] {
-    padding-top: 40px;
+    padding-top: 50px;
     &::before {
       content: attr(data-lang);
       position: absolute;
       inset: 0 0 auto;
-      height: 28px;
-      padding: 0 14px;
+      height: 34px;
+      padding: 0 16px;
       display: flex;
       align-items: center;
-      font: 600 10.5px/1 var(--font-mono);
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
-      color: var(--fg-subtle);
-      background: var(--bg-elev);
+      font: 600 11px/1 var(--font-mono);
+      letter-spacing: 0.04em;
+      text-transform: lowercase;
+      color: var(--fg-muted);
+      background: var(--md-code-head);
       border-bottom: 1px solid var(--border);
     }
   }
 
+  // Copy button (added after rendering): in the header of a labelled block, floating otherwise.
+  .md-copy {
+    position: absolute;
+    top: 5px;
+    right: 6px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 24px;
+    padding: 0 9px;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    background: none;
+    color: var(--fg-subtle);
+    font: 500 12px/1 inherit;
+    font-family: inherit;
+    cursor: pointer;
+    transition: color 120ms var(--ease), background-color 120ms var(--ease), border-color 120ms var(--ease), opacity 120ms var(--ease);
+    &::before {
+      @include mask($icon-copy, 13px);
+    }
+    &:hover {
+      color: var(--fg);
+      background: color-mix(in srgb, var(--fg) 8%, transparent);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--accent-ring);
+      outline-offset: 1px;
+    }
+    &.is-copied {
+      color: #2fa84f;
+      &::before {
+        @include mask($icon-check, 13px);
+      }
+    }
+  }
+  pre:not([data-lang]) .md-copy {
+    top: 8px;
+    right: 8px;
+    opacity: 0;
+    background: var(--md-code-bg);
+    border-color: var(--border);
+  }
+  pre:not([data-lang]):hover .md-copy,
+  pre:not([data-lang]) .md-copy:focus-visible,
+  pre:not([data-lang]) .md-copy.is-copied {
+    opacity: 1;
+  }
+
   // ---- quotes and alerts ----
   blockquote {
-    padding: 10px 16px;
+    position: relative;
+    padding: 12px 18px 12px 20px;
     margin-left: 0;
     margin-right: 0;
     color: var(--fg-muted);
-    background: var(--bg-elev);
-    border-left: 3px solid var(--border-strong);
-    border-radius: 0 8px 8px 0;
+    background: var(--md-card);
+    border: 1px solid var(--md-rule);
+    border-left: 0;
+    border-radius: 10px;
+    // The bar sits inside the rounded card.
+    &::after {
+      content: '';
+      position: absolute;
+      top: -1px;
+      bottom: -1px;
+      left: 0;
+      width: 3px;
+      border-radius: 10px 0 0 10px;
+      background: color-mix(in srgb, var(--accent) 55%, var(--border-strong));
+    }
     > :last-child {
       margin-bottom: 0;
     }
@@ -243,56 +408,61 @@ $alerts: (
     }
   }
   blockquote[class*='markdown-alert'] {
-    color: var(--fg);
+    color: var(--md-text);
+    padding-top: 12px;
     &::before {
       display: flex;
       align-items: center;
       gap: 8px;
-      margin-bottom: 6px;
+      margin-bottom: 4px;
       font-weight: 650;
-      font-size: 0.92em;
+      font-size: 0.9em;
+      letter-spacing: 0.01em;
     }
   }
   @each $type, $title, $color, $svg in $alerts {
     .markdown-alert-#{$type} {
-      border-left-color: $color;
-      background: color-mix(in srgb, #{$color} 8%, var(--bg));
+      background: color-mix(in srgb, #{$color} 7%, var(--bg));
+      border-color: color-mix(in srgb, #{$color} 22%, var(--border));
+      &::after {
+        background: $color;
+      }
       &::before {
         content: '#{$title}';
         color: $color;
         padding-left: 24px;
       }
-      &::after {
+      // The icon (the card's ::after is its colour bar): on the first child, placed in the card.
+      > :first-child::before {
         @include mask($svg, 16px);
         position: absolute;
-        top: 13px;
-        left: 16px;
+        top: 16px;
+        left: 20px;
         color: $color;
       }
     }
-  }
-  blockquote[class*='markdown-alert'] {
-    position: relative;
   }
 
   // ---- lists ----
   ul,
   ol {
-    padding-left: 1.75em;
+    padding-left: 1.6em;
   }
   li {
-    margin: 4px 0;
-    padding-left: 0.2em;
+    margin: 0.3em 0;
+    padding-left: 0.3em;
     &::marker {
-      color: var(--fg-subtle);
+      color: color-mix(in srgb, var(--accent) 60%, var(--fg-subtle));
     }
   }
   ol > li::marker {
     font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    font-size: 0.92em;
   }
   li > ul,
   li > ol {
-    margin: 4px 0 0;
+    margin: 0.3em 0 0;
   }
   li > p {
     margin-bottom: 8px;
@@ -301,13 +471,34 @@ $alerts: (
     list-style: none;
   }
   li > input[type='checkbox'] {
-    width: 14px;
-    height: 14px;
-    margin: 0 0.55em 0 -1.5em;
-    vertical-align: -0.12em;
-    accent-color: var(--accent);
+    appearance: none;
+    display: inline-grid;
+    place-content: center;
+    width: 15px;
+    height: 15px;
+    margin: 0 0.6em 0 -1.55em;
+    vertical-align: -0.16em;
+    border: 1.5px solid var(--border-strong);
+    border-radius: 4px;
+    background: var(--bg);
+    &:checked {
+      border-color: var(--accent);
+      background: var(--accent);
+      &::before {
+        @include mask($icon-check, 11px);
+        color: var(--accent-fg);
+      }
+    }
   }
   li:has(> input[type='checkbox']:checked) {
+    color: var(--fg-muted);
+  }
+  dt {
+    font-weight: 650;
+    color: var(--md-heading);
+  }
+  dd {
+    margin: 0 0 8px 1.2em;
     color: var(--fg-muted);
   }
 
@@ -320,42 +511,60 @@ $alerts: (
     border-collapse: separate;
     border-spacing: 0;
     border: 1px solid var(--border);
-    border-radius: 10px;
-    font-size: 0.94em;
+    border-radius: 12px;
+    font-size: 0.92em;
     font-variant-numeric: tabular-nums;
+    scrollbar-width: thin;
   }
   th,
   td {
-    padding: 8px 14px;
-    border-bottom: 1px solid var(--border);
+    padding: 9px 16px;
+    border-bottom: 1px solid var(--md-rule);
     line-height: 1.5;
     & + th,
     & + td {
-      border-left: 1px solid var(--border);
+      border-left: 1px solid var(--md-rule);
     }
   }
   tbody tr:last-child td {
     border-bottom: 0;
   }
   th {
+    font-size: 0.86em;
     font-weight: 650;
-    color: var(--fg);
-    background: var(--bg-elev);
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    color: var(--fg-muted);
+    background: var(--md-code-head);
+    border-bottom-color: var(--border);
+    white-space: nowrap;
+  }
+  tbody tr:nth-child(even) td {
+    background: var(--md-card);
+  }
+  tbody tr td {
+    transition: background-color 120ms var(--ease);
   }
   tbody tr:hover td {
-    background: var(--bg-hover);
+    background: color-mix(in srgb, var(--accent) 7%, var(--bg));
   }
 
   // ---- media and rules ----
   img {
     max-width: 100%;
-    border-radius: 8px;
+    height: auto;
+    border-radius: 10px;
+  }
+  p > img:only-child {
+    display: block;
+    margin: 4px auto;
+    border: 1px solid var(--md-rule);
   }
   hr {
     height: 1px;
     border: 0;
-    margin: 28px 0;
-    background: var(--border);
+    margin: 2.2em 0;
+    background: linear-gradient(90deg, transparent, var(--border-strong) 15%, var(--border-strong) 85%, transparent);
   }
   .md-image-blocked {
     display: inline-flex;
@@ -364,9 +573,24 @@ $alerts: (
     padding: 2px 10px;
     font-size: 0.85em;
     color: var(--fg-muted);
-    background: var(--bg-elev);
+    background: var(--md-card);
     border: 1px dashed var(--border-strong);
-    border-radius: 6px;
+    border-radius: 7px;
+  }
+  details {
+    margin-bottom: var(--md-gap);
+    padding: 10px 16px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--md-card);
+    > summary {
+      cursor: pointer;
+      font-weight: 600;
+      color: var(--md-heading);
+    }
+    &[open] > summary {
+      margin-bottom: 8px;
+    }
   }
 
   // ---- footnotes ----
@@ -381,14 +605,76 @@ $alerts: (
   }
   // A rule above the first footnote separates notes from the text.
   :not(.footnote-definition) + span[data-line] + .footnote-definition {
-    border-top: 1px solid var(--border);
-    padding-top: 14px;
-    margin-top: 28px;
+    border-top: 1px solid var(--md-rule);
+    padding-top: 16px;
+    margin-top: 2.2em;
   }
   .footnote-definition-label {
     flex: none;
     min-width: 1.4em;
+    line-height: inherit;
+    vertical-align: baseline;
+    font-size: 0.9em;
     color: var(--accent);
     font-weight: 600;
+  }
+}
+
+// Narrow panes (the side panel, small windows): tighter type and spacing; wide content scrolls
+// inside its own card.
+@container md (max-width: 620px) {
+  .md-preview {
+    --md-gap: 14px;
+    padding: 18px 14px 40vh;
+    font-size: 14px;
+    line-height: 1.66;
+    h1 {
+      font-size: 1.75em;
+    }
+    h2 {
+      font-size: 1.36em;
+    }
+    h3 {
+      font-size: 1.16em;
+    }
+    pre {
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+    pre[data-lang] {
+      padding-top: 44px;
+    }
+    th,
+    td {
+      padding: 7px 11px;
+    }
+    // No margin for the heading link: it sits after the text instead.
+    .md-anchor {
+      position: static;
+      display: inline-grid;
+      margin: 0 0 0 0.3em;
+      vertical-align: middle;
+    }
+  }
+}
+
+@keyframes md-target {
+  0%,
+  35% {
+    background: var(--accent-soft);
+    box-shadow: 0 0 0 6px var(--accent-soft);
+    border-radius: 4px;
+  }
+  100% {
+    background: transparent;
+    box-shadow: 0 0 0 6px transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .md-preview,
+  .md-preview * {
+    transition: none !important;
+    animation: none !important;
   }
 }

@@ -13,6 +13,7 @@ import { detectLanguageId } from '../languages/detect';
 import { loadLanguage } from '../languages/loader';
 import { languageById, PLAINTEXT_ID } from '../languages/registry';
 import type { Extension } from '@codemirror/state';
+import { showPreview, showSource, usePreviewStore } from '../markdown/previewActions';
 import { docs, emitDocChange, emitDocEvent, pendingFocus, pendingReveal, shown, views, type DocRecord } from './registry';
 
 /** Marks transactions that mirror an edit from another pane (or a reload), so they aren't re-propagated. */
@@ -45,18 +46,26 @@ export async function openFile(path: string, opts: OpenOptions = {}): Promise<vo
     openImage(path, opts);
     return;
   }
+  const fresh = !docs.has(path);
   const rec = docs.get(path) ?? (await loadDoc(path));
   if (!rec) return;
+  // Markdown opens as its rendered preview; opened at a line (search, a problem, go to), the source.
+  if (useEditorStore.getState().meta[path]?.languageId === 'markdown') {
+    if (opts.line !== undefined) showSource(path);
+    else if (fresh) showPreview(path);
+  }
   const st = useEditorStore.getState();
   const pane = Math.min(opts.pane ?? st.focused, st.panes.length - 1);
   ensurePaneState(rec, pane);
-  if (opts.focus !== false) pendingFocus.add(pane);
+  // The hidden source under a preview must not take the keyboard (typing would edit it unseen).
+  const previewing = usePreviewStore.getState().inline[path] === true;
+  if (opts.focus !== false && !previewing) pendingFocus.add(pane);
   useEditorStore.setState((s) => ({
     panes: s.panes.map((p, i) => (i === pane ? withTab(p, path) : p)),
     focused: pane,
   }));
   if (opts.line !== undefined) reveal(pane, path, opts.line, opts.column ?? 0, opts.length ?? 0);
-  else if (opts.focus !== false && shown.get(pane) === path) {
+  else if (opts.focus !== false && !previewing && shown.get(pane) === path) {
     // Already displayed: no re-render will happen, so focus now.
     pendingFocus.delete(pane);
     views.get(pane)?.focus();

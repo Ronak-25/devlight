@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { newRequest } from './apiCore';
-import { looksLikeCurl, requestFromCurl, shellWords } from './curl';
+import { looksLikeCurl, requestFromCurl, shellWords, toCurl } from './curl';
 
 const base = newRequest({ name: 'Mine' });
 const from = (text: string) => {
@@ -82,5 +82,26 @@ describe('curl import', () => {
     expect(looksLikeCurl('  curl https://x.dev')).toBe(true);
     expect(requestFromCurl('curl -s', base)).toBeNull();
     expect(shellWords(`a 'b c' "d\\"e" f\\ g`)).toEqual(['a', 'b c', 'd"e', 'f g']);
+  });
+});
+
+describe('copy as curl', () => {
+  it('writes a command that reads back as the same request', () => {
+    const text = toCurl({
+      method: 'PATCH',
+      url: 'https://x.dev/items/1?q=a b',
+      headers: [['Content-Type', 'application/json'], ['X-Note', "it's"]],
+      body: { kind: 'text', text: '{"a":1}' },
+      timeoutMs: 30_000,
+      followRedirects: true,
+      verifyTls: false,
+    });
+    expect(text.split(' \\\n  ')[0]).toBe("curl -X PATCH 'https://x.dev/items/1?q=a b'");
+    const back = requestFromCurl(text, base);
+    expect(back?.method).toBe('PATCH');
+    expect(back?.url).toBe('https://x.dev/items/1?q=a b');
+    expect(back?.headers.map((h) => [h.key, h.value])).toEqual([['X-Note', "it's"]]);
+    expect(back?.body.mode).toBe('json');
+    expect(back?.settings).toMatchObject({ verifyTls: false, followRedirects: true, timeoutMs: 30_000 });
   });
 });
