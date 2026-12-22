@@ -1,5 +1,7 @@
 //! DevLite native core. See docs/ARCHITECTURE.md.
 
+#[cfg(feature = "ai")]
+pub mod ai;
 pub mod commands;
 #[cfg(feature = "db")]
 pub mod database;
@@ -108,7 +110,31 @@ macro_rules! app_handlers {
     };
 }
 
-#[cfg(feature = "db")]
+#[cfg(all(feature = "db", feature = "ai"))]
+fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
+    app_handlers![
+        commands::database::db_list,
+        commands::database::db_save,
+        commands::database::db_delete,
+        commands::database::db_pick_sqlite_file,
+        commands::database::db_test,
+        commands::database::db_connect,
+        commands::database::db_disconnect,
+        commands::database::db_query,
+        commands::database::db_cancel,
+        commands::database::db_tools,
+        commands::ai::ai_status,
+        commands::ai::ai_set_key,
+        commands::ai::ai_clear_key,
+        commands::ai::ai_chat,
+        commands::ai::ai_edit,
+        commands::ai::ai_complete,
+        commands::ai::ai_cancel,
+        commands::ai::ai_decide,
+    ]
+}
+
+#[cfg(all(feature = "db", not(feature = "ai")))]
 fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
     app_handlers![
         commands::database::db_list,

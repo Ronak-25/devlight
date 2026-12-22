@@ -6,7 +6,7 @@
  * actions that work on open documents (save, close, update on disk changes …) have nothing to
  * do and return immediately.
  */
-import type { OpenOptions } from './editorActions';
+import type { ActiveContext, OpenOptions } from './editorActions';
 import { EMPTY_PANE, useEditorStore } from './editorStore';
 import { useUiStore } from '../../stores/ui';
 
@@ -104,4 +104,24 @@ export function applyWordWrap(on: boolean): void {
 
 export function remeasureEditors(): void {
   mod?.remeasureEditors();
+}
+
+/** The focused editor's document and selection (Claude's context), or `null`. */
+export function activeContext(): ActiveContext | null {
+  return mod ? mod.activeContext() : null;
+}
+
+/** The current (maybe unsaved) text of an open document, or `null` if it is not open. */
+export function docText(path: string): string | null {
+  return mod ? mod.docText(path) : null;
+}
+
+/** Inserts text at the focused editor's cursor; `false` when no editable document is focused. */
+export function insertAtCursor(text: string): boolean {
+  return mod ? mod.insertAtCursor(text) : false;
+}
+
+/** Replaces a document's text (opening it) as one undoable edit, left unsaved. */
+export async function replaceDocText(path: string, text: string): Promise<boolean> {
+  return (await loadEditor()).replaceDocText(path, text);
 }

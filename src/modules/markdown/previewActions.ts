@@ -46,10 +46,10 @@ export function previewShortcut(): void {
   const path = activePath();
   const meta = path ? useEditorStore.getState().meta[path] : undefined;
   if (path && meta?.languageId === 'markdown') togglePreview(path);
-  else useLayoutStore.getState().toggle('right');
+  else useLayoutStore.getState().toggleRight('preview');
 }
 
 /** The side panel preview (VS Code: Open Preview to the Side). */
 export function togglePreviewToSide(): void {
-  useLayoutStore.getState().toggle('right');
+  useLayoutStore.getState().toggleRight('preview');
 }

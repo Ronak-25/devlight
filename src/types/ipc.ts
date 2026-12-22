@@ -14,7 +14,8 @@ export type AppErrorKind =
   | 'Internal'
   | 'Git'
   | 'Db'
-  | 'Http';
+  | 'Http'
+  | 'Ai';
 
 export interface AppErrorPayload {
   kind: AppErrorKind;
@@ -163,6 +164,69 @@ export interface TerminalExitPayload {
 export interface RenderedMarkdown {
   html: string;
   renderMs: number;
+}
+
+// ---- Claude AI
+
+/** Which credential Claude uses: a key saved in DevLite, the environment, or `ant auth login`. */
+export type AiCredential = 'key' | 'environment' | 'signIn' | 'none';
+export type AiModel = 'claude-opus-5-5' | 'claude-sonnet-5-5' | 'claude-haiku-5-5';
+
+export interface AiStatus {
+  credential: AiCredential;
+  models: AiModel[];
+}
+
+export type AiApproval =
+  | { kind: 'edit'; path: string; before: string | null; after: string }
+  | { kind: 'command'; command: string };
+
+export type AiEvent =
+  | { type: 'text'; delta: string }
+  | { type: 'thinking'; delta: string }
+  /** Another model answers: what this reply showed so far is replaced. */
+  | { type: 'fallback' }
+  | { type: 'toolCall'; id: string; name: string; summary: string; approval: AiApproval | null }
+  | { type: 'toolResult'; id: string; ok: boolean; summary: string }
+  | { type: 'usage'; inputTokens: number; outputTokens: number; cacheReadTokens: number }
+  | { type: 'done'; stop: string };
+
+export interface AiChatTurn {
+  role: 'user' | 'assistant';
+  text: string;
+}
+
+export interface AiAttachment {
+  label: string;
+  text: string;
+}
+
+export interface AiChatRequest {
+  id: string;
+  model: AiModel;
+  mode: 'ask' | 'agent';
+  messages: AiChatTurn[];
+  attached: AiAttachment[];
+}
+
+export interface AiEditRequest {
+  id: string;
+  model: AiModel;
+  path: string;
+  language: string;
+  instruction: string;
+  before: string;
+  selection: string;
+  after: string;
+}
+
+export interface AiCompleteRequest {
+  id: string;
+  model: AiModel;
+  path: string;
+  language: string;
+  before: string;
+  after: string;
 }
 
 // ---- Database (Phase 8)
@@ -344,6 +408,14 @@ export interface CommandMap {
   check_run: { args: { tool: CheckTool; path: string | null }; result: CheckResult };
   format_prettier: { args: { path: string; text: string }; result: string | null };
   markdown_render: { args: { text: string; path: string | null }; result: RenderedMarkdown };
+  ai_status: { args: NoArgs; result: AiStatus };
+  ai_set_key: { args: { key: string }; result: AiStatus };
+  ai_clear_key: { args: NoArgs; result: AiStatus };
+  ai_chat: { args: { request: AiChatRequest; onEvent: Channel<AiEvent> }; result: null };
+  ai_edit: { args: { request: AiEditRequest; onEvent: Channel<AiEvent> }; result: string | null };
+  ai_complete: { args: { request: AiCompleteRequest }; result: string | null };
+  ai_cancel: { args: { id: string }; result: null };
+  ai_decide: { args: { id: string; toolId: string; approved: boolean }; result: null };
   open_external: { args: { url: string }; result: null };
   terminal_create: {
     args: { cwd: string | null; cols: number; rows: number; onData: Channel<ArrayBuffer> };

@@ -3,7 +3,7 @@ name = "devlite"
 version = "0.1.0"
 description = "Lightweight universal code editor"
 edition = "2021"
-rust-version = "1.85"
+rust-version = "1.94.1"
 publish = false
 
 [lib]
@@ -42,6 +42,10 @@ postgres-native-tls = { version = "0.5.3", optional = true }
 native-tls = { version = "0.2.18", optional = true }
 mysql_async = { version = "0.37.1", default-features = false, features = ["minimal", "native-tls-tls"], optional = true }
 futures-util = { version = "0.3", default-features = false, optional = true }
+# Claude AI (chat, inline edit, agent, autocomplete), behind the `ai` feature. The official SDK,
+# with the OS TLS stack like the rest of the app.
+anthropic = { version = "0.4", default-features = false, features = ["native-tls", "schemars"], optional = true }
+schemars = { version = "1.2", optional = true }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
@@ -55,14 +59,17 @@ keyring = { version = "3.6", features = ["windows-native"], optional = true }
 keyring = { version = "3.6", features = ["linux-native-sync-persistent", "crypto-rust"], optional = true }
 
 [features]
-default = ["db"]
+default = ["db", "ai"]
 # Database connections (PostgreSQL, MySQL, SQLite files, MongoDB via mongosh). Build without it
 # (`--no-default-features`) for a smaller binary.
 db = ["dep:tokio", "dep:tokio-postgres", "dep:postgres-native-tls", "dep:native-tls", "dep:mysql_async", "dep:futures-util", "dep:keyring"]
+# Claude AI. Uses the OS credential store and async runtime that `db` brings.
+ai = ["db", "dep:anthropic", "dep:schemars"]
 
 [dev-dependencies]
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"] }
 tempfile = "3"
+anthropic = { version = "0.4", default-features = false, features = ["native-tls", "schemars", "test-util"] }
 
 
 [profile.release]

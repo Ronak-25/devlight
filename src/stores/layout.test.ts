@@ -15,6 +15,18 @@ describe('layout store', () => {
     expect(useLayoutStore.getState().size.explorer).toBe(max);
   });
 
+  it('shows a right-panel view, and toggles it closed only from that same view', () => {
+    const st = () => useLayoutStore.getState();
+    st().showRight('claude');
+    expect([st().visible.right, st().rightView]).toEqual([true, 'claude']);
+    st().toggleRight('preview'); // another view: switches to it, stays open
+    expect([st().visible.right, st().rightView]).toEqual([true, 'preview']);
+    st().toggleRight('preview'); // the same view: closes
+    expect(st().visible.right).toBe(false);
+    st().toggleRight('claude'); // closed: opens on that view
+    expect([st().visible.right, st().rightView]).toEqual([true, 'claude']);
+  });
+
   it('does not create a new state object when size is unchanged', () => {
     useLayoutStore.getState().setSize('right', 500);
     const before = useLayoutStore.getState();

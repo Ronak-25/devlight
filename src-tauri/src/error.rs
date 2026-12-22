@@ -35,6 +35,9 @@ pub enum AppError {
     /// An HTTP request from the API testing tool failed before a response arrived.
     #[error("{0}")]
     Http(String),
+    /// A Claude AI request failed; the message says why in plain words.
+    #[error("{0}")]
+    Ai(String),
 }
 
 impl AppError {
@@ -53,6 +56,7 @@ impl AppError {
             Self::Git(_) => "Git",
             Self::Db(_) => "Db",
             Self::Http(_) => "Http",
+            Self::Ai(_) => "Ai",
         }
     }
 

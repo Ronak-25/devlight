@@ -3,7 +3,6 @@ import { lazy, Suspense, useEffect, useMemo, useRef, type CSSProperties } from '
 import { TopBar } from './TopBar';
 import { StatusBar } from './StatusBar';
 import { useAppEvents } from './useAppEvents';
-import { Panel } from '../components/Panel';
 import { PanelPull } from '../components/PanelPull';
 import { ResizeHandle } from '../components/ResizeHandle';
 import { DialogHost } from '../components/DialogHost';
@@ -33,11 +32,12 @@ import { useGitStore } from '../modules/git/gitStore';
 import { showSourceControl } from '../modules/git/gitActions';
 import { useGlobalShortcuts, type ShortcutTable } from '../hooks/useGlobalShortcuts';
 import { formatDocument } from '../modules/lsp/lspEntry';
+import { RightPanel } from './RightPanel';
+import { openClaudeChat } from '../modules/ai/aiActions';
 
-// Separate chunk (with its CSS): loaded the first time the preview panel opens.
-// The editor (CodeMirror) is its own chunk: the welcome screen never loads it.
+// The editor (CodeMirror) is its own chunk: the welcome screen never loads it. The right panel's
+// views (Markdown preview, Claude) load in RightPanel the first time each opens.
 const EditorArea = lazy(() => import('../modules/editor/EditorArea').then((m) => ({ default: m.EditorArea })));
-const MarkdownPreview = lazy(() => import('../modules/markdown/MarkdownPreview'));
 const DiffView = lazy(() => import('../modules/git/DiffView'));
 // Git Graph: its own chunk, loaded the first time it is opened.
 const GitGraph = lazy(() => import('../modules/git/GitGraph'));
@@ -86,7 +86,9 @@ export function App() {
       ['Mod+Shift+N', () => void import('../services/workspace').then((m) => m.workspaceService.newWindow())],
       ['Mod+B', () => layout.toggle('explorer')],
       ['Mod+J', () => layout.toggle('bottom')],
-      ['Mod+Alt+B', () => layout.toggle('right')],
+      ['Mod+Alt+B', () => layout.toggleRight('preview')],
+      // Claude: open the chat (with the cursor in it).
+      ['Mod+L', openClaudeChat],
       ['Mod+S', () => void saveActive()],
       ['Mod+Alt+S', () => void saveAll()],
       ['Mod+W', () => void closeActiveTab()],
@@ -209,11 +211,7 @@ export function App() {
               onCommit={(px) => setSize('right', px)}
               label="Resize side panel"
             />
-            <Panel title="Preview" className="shell__right">
-              <Suspense fallback={null}>
-                <MarkdownPreview />
-              </Suspense>
-            </Panel>
+            <RightPanel />
           </>
         ) : null}
       </div>

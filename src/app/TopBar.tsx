@@ -5,6 +5,7 @@ import { useLayoutStore, type PanelId } from '../stores/layout';
 import { ProjectTabs } from './ProjectTabs';
 import { updateSettings, useSettingsStore } from '../modules/settings/settingsStore';
 import { setApiEnabled, useUiStore } from '../stores/ui';
+import { toggleClaudeChat } from '../modules/ai/aiActions';
 
 const TOGGLES: ReadonlyArray<readonly [PanelId, string, string]> = [
   // The bottom panel has no button: ⌃` opens it, or drag up the divider under the editor.
@@ -17,6 +18,7 @@ export function TopBar() {
   const toggle = useLayoutStore((s) => s.toggle);
   const theme = useSettingsStore((s) => s.theme);
   const apiEnabled = useUiStore((s) => s.apiEnabled);
+  const claudeOpen = useLayoutStore((s) => s.visible.right && s.rightView === 'claude');
   const fullscreen = useFullscreen();
 
   return (
@@ -37,6 +39,15 @@ export function TopBar() {
             {label}
           </button>
         ))}
+        <button
+          type="button"
+          className={`btn btn--toggle topbar__claude ${claudeOpen ? 'is-on' : ''}`}
+          aria-pressed={claudeOpen}
+          title="Claude: chat about your code and let it edit (⌘L)"
+          onClick={toggleClaudeChat}
+        >
+          Claude
+        </button>
         <button
           type="button"
           role="switch"

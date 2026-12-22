@@ -115,6 +115,10 @@
       -webkit-mask-image: url('data:image/svg+xml;utf8,#{$icon-sun}');
       mask-image: url('data:image/svg+xml;utf8,#{$icon-sun}');
     }
+    &.topbar__claude::before {
+      -webkit-mask-image: url('data:image/svg+xml;utf8,#{$icon-claude}');
+      mask-image: url('data:image/svg+xml;utf8,#{$icon-claude}');
+    }
     &.topbar__api::before {
       -webkit-mask-image: url('data:image/svg+xml;utf8,#{$icon-api}');
       mask-image: url('data:image/svg+xml;utf8,#{$icon-api}');
@@ -144,7 +148,8 @@
     margin-left: 8px;
   }
   &__right .btn[title^='Toggle light'],
-  &__right .topbar__api {
+  &__right .topbar__api,
+  &__right .topbar__claude {
     margin-left: 8px;
   }
   // The theme switch is icon-only: a square button (its name is its aria-label).
@@ -492,6 +497,54 @@
   }
 }
 
+
+// The right panel's view tabs (Preview | Claude), in the panel header.
+.right-tabs {
+  padding: 0 6px;
+  &__list {
+    display: flex;
+    align-items: stretch;
+    gap: 2px;
+    height: 100%;
+  }
+  &__tab {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 8px;
+    border: 0;
+    background: none;
+    color: var(--fg-muted);
+    font: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
+    cursor: pointer;
+    &::before {
+      @include icon($icon-preview, 13px);
+    }
+    &--claude::before {
+      -webkit-mask-image: url('data:image/svg+xml;utf8,#{$icon-claude}');
+      mask-image: url('data:image/svg+xml;utf8,#{$icon-claude}');
+    }
+    &:hover {
+      color: var(--fg);
+    }
+    &.is-active {
+      color: var(--fg);
+      &::after {
+        content: '';
+        position: absolute;
+        left: 8px;
+        right: 8px;
+        bottom: 0;
+        height: 2px;
+        border-radius: 2px;
+        background: var(--accent);
+      }
+    }
+  }
+}
 
 .resize-handle {
   flex: none;

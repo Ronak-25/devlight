@@ -801,3 +801,93 @@ export function updateDocPanes(path: string, spec: (state: EditorState) => Trans
   const any = rec.states.values().next().value;
   rec.latest = any ?? rec.latest.update(spec(rec.latest)).state;
 }
+
+// ---------------------------------------------------------------------------------------------
+// Claude AI: what the focused editor shows, and edits from Claude.
+
+export interface ActiveSelection {
+  from: number;
+  to: number;
+  text: string;
+  /** 1-based. */
+  startLine: number;
+  endLine: number;
+}
+
+export interface ActiveContext {
+  path: string;
+  languageId: string;
+  text: string;
+  selection: ActiveSelection | null;
+}
+
+function paneView(path: string): EditorView | null {
+  const focused = useEditorStore.getState().focused;
+  if (shown.get(focused) === path) return views.get(focused) ?? null;
+  for (const [pane, p] of shown) if (p === path) return views.get(pane) ?? null;
+  return null;
+}
+
+/** The focused editor's document and selection, or `null` without a text document. */
+export function activeContext(): ActiveContext | null {
+  const s = useEditorStore.getState();
+  const path = s.panes[s.focused]?.active;
+  const rec = path ? docs.get(path) : undefined;
+  if (!path || !rec) return null;
+  const state = paneView(path)?.state ?? rec.latest;
+  const main = state.selection.main;
+  return {
+    path,
+    languageId: s.meta[path]?.languageId ?? PLAINTEXT_ID,
+    text: state.doc.toString(),
+    selection: main.empty
+      ? null
+      : {
+          from: main.from,
+          to: main.to,
+          text: state.sliceDoc(main.from, main.to),
+          startLine: state.doc.lineAt(main.from).number,
+          endLine: state.doc.lineAt(main.to).number,
+        },
+  };
+}
+
+/** The current (maybe unsaved) text of open document `path`, or `null` if it is not open. */
+export function docText(path: string): string | null {
+  return docs.get(path)?.latest.doc.toString() ?? null;
+}
+
+/** Inserts `text` at the focused editor's cursor, replacing the selection. */
+export function insertAtCursor(text: string): boolean {
+  const s = useEditorStore.getState();
+  const path = shown.get(s.focused);
+  const view = views.get(s.focused);
+  if (!path || !view || view.state.readOnly) return false;
+  view.dispatch(view.state.replaceSelection(text), { userEvent: 'input.paste', scrollIntoView: true });
+  view.focus();
+  return true;
+}
+
+/**
+ * Replaces the whole text of `path` (opening it) as one edit the user can undo. The document is
+ * left unsaved, like any other edit. Only the changed middle is replaced, so the cursor and
+ * scroll position stay where they are when they can.
+ */
+export async function replaceDocText(path: string, text: string): Promise<boolean> {
+  await openFile(path);
+  const view = paneView(path);
+  if (!view || view.state.readOnly) return false;
+  const cur = view.state.doc.toString();
+  if (cur === text) return true;
+  let start = 0;
+  const max = Math.min(cur.length, text.length);
+  while (start < max && cur.charCodeAt(start) === text.charCodeAt(start)) start++;
+  let end = 0;
+  while (end < max - start && cur.charCodeAt(cur.length - 1 - end) === text.charCodeAt(text.length - 1 - end)) end++;
+  view.dispatch({
+    changes: { from: start, to: cur.length - end, insert: text.slice(start, text.length - end) },
+    userEvent: 'input.ai',
+    scrollIntoView: true,
+  });
+  return true;
+}

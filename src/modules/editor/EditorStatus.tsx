@@ -21,7 +21,7 @@ export function EditorStatus() {
     const path = s.panes[s.focused]?.active;
     return path ? s.meta[path] : undefined;
   });
-  const previewOpen = useLayoutStore((s) => s.visible.right);
+  const previewOpen = useLayoutStore((s) => s.visible.right && s.rightView === 'preview');
   const server = useLspStore((s) => (meta ? s.docServers[meta.path] : undefined));
   const progress = useLspStore((s) => Object.values(s.progress)[0]);
   if (!meta || meta.image) return null;
@@ -34,7 +34,7 @@ export function EditorStatus() {
           type="button"
           className="statusbar__item"
           title="Open the Markdown preview beside the editor"
-          onClick={() => useLayoutStore.getState().toggle('right')}
+          onClick={() => useLayoutStore.getState().showRight('preview')}
         >
           Preview to the Side
         </button>

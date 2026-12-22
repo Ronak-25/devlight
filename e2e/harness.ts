@@ -30,6 +30,15 @@ if (new URLSearchParams(location.search).has('session')) {
   kv.set(`session.files.${ROOT}`, JSON.stringify({ files: [`${ROOT}/README.md`, `${ROOT}/src/app.ts`, `${ROOT}/gone.txt`], active: `${ROOT}/src/app.ts` }));
 }
 const calls: string[] = [];
+// Claude (mocked): `?claude=none` starts with no credential; the requests sent, for assertions.
+const ai = {
+  credential: new URLSearchParams(location.search).get('claude') ?? 'key',
+  requests: [] as Record<string, unknown>[],
+  decisions: new Map<string, (approved: boolean) => void>(),
+  cancelled: new Set<string>(),
+};
+const aiModels = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'];
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const writes: { path: string; content: string }[] = [];
 const unknown = new Set<string>();
 let terminals = 0;
@@ -443,6 +452,40 @@ function handle(cmd: string, a: Record<string, unknown>): unknown {
         .join('');
       return { html, renderMs: 1 };
     }
+    // ---- Claude (mocked; the real requests run in the Rust backend) ----
+    case 'ai_status':
+      return { credential: ai.credential, models: aiModels };
+    case 'ai_set_key': {
+      const key = String(a.key).trim();
+      if (!key.startsWith('sk-ant-')) fail('Ai', 'That is not a Claude API key. Keys start with sk-ant-.');
+      ai.credential = 'key';
+      return { credential: 'key', models: aiModels };
+    }
+    case 'ai_clear_key':
+      ai.credential = 'none';
+      return { credential: 'none', models: aiModels };
+    case 'ai_cancel':
+      ai.cancelled.add(String(a.id));
+      ai.decisions.get(String(a.id))?.(false);
+      return null;
+    case 'ai_decide': {
+      const decide = ai.decisions.get(`${String(a.id)} ${String(a.toolId)}`);
+      decide?.(Boolean(a.approved));
+      return null;
+    }
+    case 'ai_chat':
+      return mockChat(a.request as AiRequest, a.onEvent as { onmessage?: (e: unknown) => void });
+    case 'ai_edit': {
+      const r = a.request as { id: string; instruction: string; selection: string };
+      ai.requests.push({ kind: 'edit', ...r });
+      // "Apply" sends the code block in the instruction: the file becomes that block.
+      const block = /```\n([\s\S]*?)\n```/.exec(r.instruction);
+      if (block) return `${block[1]}\n`;
+      return `// ${r.instruction}\n${r.selection}`;
+    }
+    case 'ai_complete':
+      ai.requests.push({ kind: 'complete', ...(a.request as Record<string, unknown>) });
+      return 'subtract(a, b);';
     // The top bar asks whether the window is in full screen (it never is here).
     case 'plugin:window|is_fullscreen':
       return false;
@@ -452,9 +495,62 @@ function handle(cmd: string, a: Record<string, unknown>): unknown {
   }
 }
 
+interface AiRequest {
+  id: string;
+  mode: 'ask' | 'agent';
+  messages: { role: string; text: string }[];
+  attached: { label: string; text: string }[];
+}
+
+/** Claude's reply to a chat message, streamed on the channel like the backend does. */
+async function mockChat(r: AiRequest, ch: { onmessage?: (e: unknown) => void }): Promise<null> {
+  ai.requests.push({ kind: 'chat', ...r });
+  const emit = (e: unknown) => ch.onmessage?.(e);
+  const question = r.messages[r.messages.length - 1]?.text ?? '';
+  const stopped = () => ai.cancelled.has(r.id);
+  if (question.includes('slow')) {
+    for (let i = 0; i < 200 && !stopped(); i++) {
+      emit({ type: 'text', delta: 'word ' });
+      await pause(20);
+    }
+    emit({ type: 'done', stop: stopped() ? 'cancelled' : 'endTurn' });
+    return null;
+  }
+  if (r.mode === 'agent') {
+    const path = `${ROOT}/src/app.ts`;
+    const before = files.get(path) ?? '';
+    const after = before.replace('a + b', 'a + b + 0');
+    emit({ type: 'thinking', delta: 'I will edit app.ts.' });
+    emit({ type: 'toolCall', id: 'tool-1', name: 'edit_file', summary: 'Edit src/app.ts', approval: { kind: 'edit', path: 'src/app.ts', before, after } });
+    const approved = await new Promise<boolean>((resolve) => ai.decisions.set(`${r.id} tool-1`, resolve));
+    ai.decisions.delete(`${r.id} tool-1`);
+    if (approved) {
+      files.set(path, after);
+      writes.push({ path, content: after });
+    }
+    emit({ type: 'toolResult', id: 'tool-1', ok: approved, summary: approved ? 'Edited src/app.ts' : 'The user declined this.' });
+    emit({ type: 'text', delta: approved ? 'Done: `add` now adds zero.' : 'OK, I left it unchanged.' });
+    emit({ type: 'done', stop: 'endTurn' });
+    return null;
+  }
+  const reply = [
+    'Here is a version with **subtraction**:\n\n',
+    '`src/app.ts`\n```ts\nexport function sub(a: number, b: number): number {\n',
+    '  return a - b;\n}\n```\n',
+    'It returns the difference.',
+  ];
+  for (const delta of reply) {
+    await pause(15);
+    emit({ type: 'text', delta });
+  }
+  emit({ type: 'usage', inputTokens: 120, outputTokens: 40, cacheReadTokens: 0 });
+  emit({ type: 'done', stop: 'endTurn' });
+  return null;
+}
+
 (globalThis as { isTauri?: boolean }).isTauri = true;
 mockWindows('main');
 mockIPC((cmd, payload) => handle(cmd, (payload ?? {}) as Record<string, unknown>), { shouldMockEvents: true });
-(window as unknown as { __e2e: unknown }).__e2e = { calls, writes, files, unknown, kv, git: gitHealth, opened, get newWindows() { return newWindows; } };
+(window as unknown as { __e2e: unknown }).__e2e = { calls, writes, files, unknown, kv, git: gitHealth, opened, ai, get newWindows() { return newWindows; } };
 
 await import('../src/main');

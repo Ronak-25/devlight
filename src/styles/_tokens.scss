@@ -247,3 +247,5 @@ $icon-arrow-up: "#{$svg-head}<path d='M8 13V3.5M3.75 7.5 8 3.25l4.25 4.25'/></sv
 $icon-arrow-down: "#{$svg-head}<path d='M8 3v9.5M3.75 8.5 8 12.75l4.25-4.25'/></svg>";
 $icon-check: "#{$svg-head}<path d='M3 8.5l3.2 3.2L13 4.8'/></svg>";
 $icon-more: "#{$svg-head}<circle cx='3.5' cy='8' r='0.6' fill='black'/><circle cx='8' cy='8' r='0.6' fill='black'/><circle cx='12.5' cy='8' r='0.6' fill='black'/></svg>";
+// Claude: a soft eight-point spark (generic, not a brand mark).
+$icon-claude: "#{$svg-head}<path d='M8 1.75v4.1M8 10.15v4.1M1.75 8h4.1M10.15 8h4.1M3.6 3.6l2.9 2.9M9.5 9.5l2.9 2.9M3.6 12.4l2.9-2.9M9.5 6.5l2.9-2.9'/></svg>";

@@ -3,6 +3,8 @@
 //! Commands that touch the disk are `async` so they run on the async runtime, never on the
 //! main (UI) thread. Long-running work uses `spawn_blocking`.
 
+#[cfg(feature = "ai")]
+pub mod ai;
 pub mod app;
 pub mod checks;
 #[cfg(feature = "db")]

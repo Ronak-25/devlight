@@ -112,6 +112,8 @@ pub struct AppState {
     pub closing: Mutex<Option<CloseChain>>,
     #[cfg(feature = "db")]
     pub databases: crate::database::DbManager,
+    #[cfg(feature = "ai")]
+    pub ai: crate::ai::AiManager,
     pub resources: std::sync::Arc<crate::resources::Sampler>,
 }
 
@@ -124,6 +126,8 @@ impl AppState {
             closing: Mutex::new(None),
             #[cfg(feature = "db")]
             databases: crate::database::DbManager::default(),
+            #[cfg(feature = "ai")]
+            ai: crate::ai::AiManager::default(),
             resources: std::sync::Arc::default(),
         }
     }
