@@ -124,7 +124,7 @@ body.api-resizing {
       box-shadow: 0 0 0 3px var(--accent-soft);
     }
     &::placeholder {
-      color: var(--fg-subtle);
+      color: var(--fg-placeholder);
     }
   }
   input,
@@ -178,7 +178,7 @@ body.api-resizing {
   letter-spacing: 0.08em;
   &::before {
     @include mask($i-plane, 14px);
-    color: var(--accent);
+    color: var(--accent-text);
   }
 }
 @container (max-width: 700px) {
@@ -212,7 +212,7 @@ body.api-resizing {
     @include mask($i-sidebar, 16px);
   }
   &--side.is-on {
-    color: var(--accent);
+    color: var(--accent-text);
   }
   &--manage::before {
     @include mask($i-sliders, 16px);
@@ -521,7 +521,7 @@ body.api-resizing {
       color: var(--fg);
       box-shadow: var(--shadow-sm);
       &::before {
-        color: var(--accent);
+        color: var(--accent-text);
       }
     }
   }
@@ -595,7 +595,7 @@ body.api-resizing {
     height: 40px;
     border-radius: 12px;
     background: var(--accent-soft);
-    color: var(--accent);
+    color: var(--accent-text);
     &::before {
       @include mask($i-folder, 20px);
     }
@@ -736,7 +736,7 @@ body.api-resizing {
   padding: 0 5px;
   border-radius: 9px;
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: 11px;
   font-weight: 700;
 }
@@ -859,7 +859,7 @@ body.api-resizing {
       color: var(--fg-muted);
     }
     &.is-dirty::before {
-      color: var(--accent);
+      color: var(--accent-text);
     }
   }
 }
@@ -1133,6 +1133,10 @@ body.api-resizing {
   &--warn {
     color: var(--client);
   }
+  // Inline code sits on a grey chip, so it takes the stronger secondary colour to stay readable.
+  code {
+    color: var(--fg-muted);
+  }
 }
 
 // Key/value rows.
@@ -1204,7 +1208,7 @@ body.api-resizing {
   &__file {
     overflow: hidden;
     padding: 0 8px;
-    color: var(--accent);
+    color: var(--accent-text);
     text-align: left;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -1271,7 +1275,7 @@ body.api-resizing {
     padding: 0 4px;
     border-color: transparent;
     background: transparent;
-    color: var(--accent);
+    color: var(--accent-text);
     font-weight: 600;
     font-size: 13px;
     cursor: pointer;
@@ -1307,7 +1311,7 @@ body.api-resizing {
   border: 0;
   border-radius: 5px;
   background: none;
-  color: var(--accent);
+  color: var(--accent-text);
   font: inherit;
   font-size: 13px;
   font-weight: 600;
@@ -1497,7 +1501,7 @@ body.api-resizing {
     border-radius: 20px;
     background: linear-gradient(145deg, var(--accent-soft), transparent);
     box-shadow: inset 0 0 0 1px var(--accent-soft);
-    color: var(--accent);
+    color: var(--accent-text);
     &::before {
       @include mask($i-plane, 28px);
     }

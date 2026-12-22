@@ -7,7 +7,7 @@ import { openFile } from '../editor/editorApi';
 import { flattenTree, type TreeRow } from './flatten';
 import { collapseAll, collapseDir, expandDir, loadDir, selectPath, toggleDir, useExplorerStore } from './explorerStore';
 import { createEntry, renameEntry, trashEntry } from './fileActions';
-import { fileIconKey } from './fileIcon';
+import { fileIconKey, folderKind } from './fileIcon';
 import { treeGuides, type RowGuides } from './treeGuides';
 import { isMarkdownPath, showPreview } from '../markdown/previewActions';
 
@@ -179,6 +179,7 @@ export function Explorer({ root }: { root: string }) {
             <span
               className="tree-row__icon"
               data-icon={fileIconKey(row.entry.name, row.entry.kind, row.expanded)}
+              data-folder={row.entry.kind === 'dir' ? folderKind(row.entry.name) : undefined}
               aria-hidden="true"
             />
             <span className={`tree-row__name ${row.entry.isSymlink ? 'is-link' : ''}`}>{row.entry.name}</span>

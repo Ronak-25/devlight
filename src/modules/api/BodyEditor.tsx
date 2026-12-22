@@ -28,7 +28,7 @@ const bodyTheme = EditorView.theme({
   '.cm-content': { padding: '8px 0' },
   '.cm-gutters': { backgroundColor: 'transparent', color: 'var(--fg-subtle)', paddingLeft: '4px' },
   '.cm-lineNumbers .cm-gutterElement': { minWidth: '28px', padding: '0 10px 0 4px' },
-  '.cm-placeholder': { color: 'var(--fg-subtle)' },
+  '.cm-placeholder': { color: 'var(--fg-placeholder)' },
   '&.cm-focused': { outline: 'none' },
 });
 

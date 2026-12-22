@@ -14,8 +14,9 @@ export const devliteTheme = EditorView.theme({
   '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection':
     { backgroundColor: 'var(--editor-selection) !important' },
   '.cm-activeLine': { backgroundColor: 'var(--editor-active-line)' },
-  '.cm-gutters': { backgroundColor: 'var(--bg)', color: 'var(--fg-muted)', border: 'none' },
+  '.cm-gutters': { backgroundColor: 'var(--bg)', color: 'var(--fg-subtle)', border: 'none' },
   '.cm-activeLineGutter': { backgroundColor: 'var(--editor-active-line)', color: 'var(--fg)' },
+  '.cm-placeholder': { color: 'var(--fg-placeholder)' },
   '.cm-foldPlaceholder': { backgroundColor: 'var(--bg-hover)', border: 'none', color: 'var(--fg-muted)' },
   '.cm-selectionMatch': { backgroundColor: 'var(--editor-match)' },
   '&.cm-focused .cm-matchingBracket': { backgroundColor: 'var(--editor-match)', outline: '1px solid var(--border)' },

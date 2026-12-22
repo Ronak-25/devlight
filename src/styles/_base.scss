@@ -110,10 +110,10 @@ button {
     transition:
       filter 120ms var(--ease),
       transform 80ms var(--ease);
+    // Hover deepens the blue (as VS Code does), so the white label keeps its contrast.
     &:hover:not(:disabled) {
-      background: var(--accent-grad);
+      background: var(--accent-hover);
       border-color: transparent;
-      filter: brightness(1.08);
     }
     &:active:not(:disabled) {
       background: var(--accent-grad);
@@ -132,7 +132,7 @@ button {
   border: 0;
   padding: 0;
   background: none;
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 500;
   cursor: pointer;
   &:hover:not(:disabled) {
@@ -180,11 +180,12 @@ button {
   }
 }
 .btn.btn--primary.btn--danger {
-  background: var(--danger);
+  background: var(--danger-solid);
   border-color: transparent;
   color: #fff;
   &:hover:not(:disabled) {
-    filter: brightness(1.08);
+    background: var(--danger-solid);
+    filter: brightness(0.92);
   }
 }
 
@@ -201,7 +202,7 @@ textarea.input {
   user-select: text;
   transition: $transition;
   &::placeholder {
-    color: var(--fg-subtle);
+    color: var(--fg-placeholder);
   }
   &:hover {
     border-color: var(--border-strong);
@@ -253,7 +254,7 @@ select {
   padding: 0 6px;
   border-radius: 999px;
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0;

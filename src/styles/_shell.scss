@@ -128,7 +128,7 @@
       &.is-on {
         color: var(--fg);
         &::before {
-          color: var(--accent);
+          color: var(--accent-text);
         }
       }
     }
@@ -136,7 +136,7 @@
       background: var(--accent-soft);
       color: var(--fg);
       &::before {
-        color: var(--accent);
+        color: var(--accent-text);
       }
     }
   }
@@ -357,7 +357,7 @@
     color: var(--fg-muted);
   }
   &.is-active &__icon::before {
-    color: var(--accent);
+    color: var(--accent-text);
   }
   &__name {
     flex: 1;
@@ -558,6 +558,7 @@
     align-items: center;
     gap: 14px;
     margin: 0 0 10px;
+    color: var(--fg-strong);
     font-size: 34px;
     font-weight: 700;
     letter-spacing: -0.025em;
@@ -572,17 +573,17 @@
       background:
         url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M8.5 7.5L4 12l4.5 4.5M15.5 7.5L20 12l-4.5 4.5'/></svg>")
           center / 24px no-repeat,
-        linear-gradient(135deg, #9c98ff, #6457f0 55%, #a25cf0);
-      box-shadow: 0 8px 20px rgb(100 87 240 / 35%), inset 0 1px 0 rgb(255 255 255 / 25%);
+        linear-gradient(135deg, #3d9df2, var(--accent) 55%, #0a5fb0);
+      box-shadow: 0 8px 20px color-mix(in srgb, var(--accent) 32%, transparent), inset 0 1px 0 rgb(255 255 255 / 25%);
     }
   }
   > .btn--primary {
     margin-top: 24px;
     height: 36px;
     padding: 0 18px;
-    font-size: 13.5px;
+    font-size: 14px;
     border-radius: 8px;
-    box-shadow: 0 6px 16px rgb(100 87 240 / 28%);
+    box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 26%, transparent);
     &::before {
       @include icon($icon-folder, 16px);
     }
@@ -635,7 +636,7 @@
       color: var(--fg);
       font-weight: 600;
       &:hover:not(:disabled) {
-        color: var(--accent);
+        color: var(--accent-text);
       }
     }
     .path {

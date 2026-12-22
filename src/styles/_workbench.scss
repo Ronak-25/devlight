@@ -1,4 +1,5 @@
 @use 'tokens' as *;
+@use 'file-icons' as *;
 
 // Row heights here must match the JS constants (22px in Explorer, SearchView and ResultGrid):
 // the virtual lists position rows from them.
@@ -141,8 +142,8 @@
       margin: 0;
       padding: 0 4px;
       font-size: 10px;
-      background: var(--accent);
-      color: var(--accent-fg);
+      background: var(--badge-bg);
+      color: var(--badge-fg);
       box-shadow: 0 0 0 2px var(--frame);
     }
   }
@@ -223,9 +224,10 @@
     flex: 1;
     min-height: 0;
   }
+  // The focused list's selection is a little stronger; no outline box around the row.
   .vlist:focus-within .tree-row.is-selected,
   .vlist:focus .tree-row.is-selected {
-    box-shadow: inset 0 0 0 1px var(--accent-ring);
+    background: var(--selection-row-focus);
   }
 }
 
@@ -245,6 +247,7 @@
   }
   &.is-selected {
     background: var(--selection-row);
+    color: var(--fg-strong);
   }
   &__chevron {
     display: inline-flex;
@@ -335,10 +338,11 @@
   font-weight: 500;
 }
 .tree-row.is-selected .tree-row__name {
-  color: var(--fg);
+  color: var(--fg-strong);
 }
 
-// File-type icons: tinted glyphs for markup and data, small letter badges for languages.
+// File-type icons: full-colour SVGs (see _file-icons.scss): lettered tiles for languages,
+// coloured glyphs for data and media, two-tone folders coloured by what they hold.
 .tree-row__icon {
   display: inline-flex;
   align-items: center;
@@ -347,34 +351,7 @@
   height: 16px;
   flex: none;
   margin: 0 6px 0 2px;
-  color: var(--fg-subtle);
-  &::before {
-    @include icon($icon-files, 15px);
-  }
-  @each $key, $svg, $color in $file-glyphs {
-    &[data-icon='#{$key}'] {
-      color: $color;
-      &::before {
-        -webkit-mask-image: url('data:image/svg+xml;utf8,#{$svg}');
-        mask-image: url('data:image/svg+xml;utf8,#{$svg}');
-      }
-    }
-  }
-  @each $key, $label, $bg, $fg in $file-badges {
-    &[data-icon='#{$key}']::before {
-      content: '#{$label}';
-      width: 15px;
-      height: 13px;
-      border-radius: 3px;
-      background: $bg;
-      color: $fg;
-      -webkit-mask: none;
-      mask: none;
-      font: 800 7px/13px $font-ui;
-      letter-spacing: -0.02em;
-      text-align: center;
-    }
-  }
+  @include file-icon-rules;
 }
 
 // The explorer's actions sit on the view-title row. They are positioned against the card, so the
@@ -478,7 +455,7 @@
       background: none;
     }
     &:not(:disabled) {
-      color: var(--accent);
+      color: var(--accent-text);
     }
   }
   // One field with the match toggles inside it (VS Code style): the box draws the border and
@@ -506,7 +483,7 @@
       background: var(--bg);
       box-shadow: 0 0 0 3px var(--accent-soft);
       &::before {
-        color: var(--accent);
+        color: var(--accent-text);
       }
     }
     .input {
@@ -556,7 +533,7 @@
     color: var(--fg);
   }
   &.is-on {
-    color: var(--accent);
+    color: var(--accent-text);
     background: var(--accent-soft);
     border-color: var(--accent-ring);
   }
@@ -645,7 +622,7 @@
     font: 13px $font-ui;
     transition: $transition;
     &::placeholder {
-      color: var(--fg-subtle);
+      color: var(--fg-placeholder);
       text-transform: capitalize;
     }
     &:hover {
@@ -714,7 +691,7 @@
       color: var(--fg);
     }
     &:has(input:checked) {
-      color: var(--accent);
+      color: var(--accent-text);
       background: var(--accent-soft);
       border-color: var(--accent-ring);
     }
@@ -826,7 +803,7 @@
   &.is-on {
     background: var(--accent-soft);
     border-color: color-mix(in srgb, var(--accent) 30%, transparent);
-    color: var(--accent);
+    color: var(--accent-text);
   }
 }
 // Markdown: Preview | Source, one segmented switch.
@@ -923,7 +900,7 @@
   }
   &.is-active {
     background: var(--bg);
-    color: var(--fg);
+    color: var(--fg-strong);
     box-shadow:
       inset 1px 0 0 var(--border),
       inset -1px 0 0 var(--border);
@@ -1125,6 +1102,7 @@
   animation: dl-pop 140ms var(--ease);
   &__title {
     margin: 0 0 8px;
+    color: var(--fg-strong);
     font-size: 15px;
     font-weight: 600;
     line-height: 1.35;
@@ -1199,7 +1177,7 @@
     white-space: nowrap;
     overflow: hidden;
     b {
-      color: var(--accent);
+      color: var(--accent-text);
     }
   }
   &__name {
@@ -1305,7 +1283,7 @@
         background: var(--accent-soft);
         color: var(--fg);
         .terminal-panel__icon {
-          color: var(--accent);
+          color: var(--accent-text);
         }
       }
       &.is-exited .terminal-panel__name {
@@ -1724,7 +1702,7 @@
     transition: $transition;
     &::before {
       @include icon($icon-branch, 14px);
-      color: var(--accent);
+      color: var(--accent-text);
     }
     &::after {
       @include icon($icon-chevron, 10px);
@@ -1807,7 +1785,7 @@
     padding: 0 4px 0 9px;
     border-radius: 11px;
     background: var(--accent-soft);
-    color: var(--accent);
+    color: var(--accent-text);
     font-size: 12px;
   }
   &__chip-x {
@@ -2150,7 +2128,7 @@
         @include icon($icon-unfold, 12px);
       }
       &:hover {
-        color: var(--accent);
+        color: var(--accent-text);
         background: var(--accent-soft);
       }
     }
@@ -2549,7 +2527,7 @@
   }
   &.is-active::before {
     opacity: 1;
-    color: var(--accent);
+    color: var(--accent-text);
   }
   @each $view, $svg in $panel-icons {
     &[data-view='#{$view}']::before {
@@ -2635,7 +2613,7 @@
     z-index: 1;
   }
   &:focus-within::before {
-    color: var(--accent);
+    color: var(--accent-text);
   }
   > .input {
     padding-left: 36px;
@@ -2967,7 +2945,7 @@
     .link {
       margin-right: 8px;
       font: inherit;
-      color: var(--accent);
+      color: var(--accent-text);
     }
   }
   &__message {
@@ -3036,7 +3014,7 @@
     }
     &.s-R,
     &.s-C {
-      color: var(--accent);
+      color: var(--accent-text);
     }
   }
 }
@@ -3171,7 +3149,7 @@
   }
   &:hover {
     opacity: 1;
-    color: var(--accent);
+    color: var(--accent-text);
     background: var(--accent-soft);
   }
 }
@@ -3303,7 +3281,7 @@
   &__text-btn {
     padding: 0 8px;
     &.is-on {
-      color: var(--accent);
+      color: var(--accent-text);
       background: var(--accent-soft);
       border-color: var(--accent-ring);
     }

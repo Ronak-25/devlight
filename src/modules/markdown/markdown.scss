@@ -56,13 +56,15 @@ $alerts: (
 
 .md-preview {
   // Local palette: derived from the theme, so both themes follow.
-  --md-text: color-mix(in srgb, var(--fg) 90%, var(--bg));
-  --md-heading: var(--fg);
+  --md-text: var(--fg);
+  --md-heading: var(--fg-strong);
   --md-rule: color-mix(in srgb, var(--border) 85%, transparent);
   --md-card: color-mix(in srgb, var(--fg) 3%, var(--bg));
   --md-code-bg: var(--bg-sunken);
   --md-code-head: color-mix(in srgb, var(--fg) 4%, var(--bg-sunken));
-  --md-inline-code: color-mix(in srgb, var(--accent) 80%, var(--fg));
+  // Inline code: a quiet neutral chip (as in VS Code's preview), so links stay the only blue text.
+  --md-inline-code: var(--fg-strong);
+  --md-inline-code-bg: color-mix(in srgb, var(--fg) 9%, transparent);
   --md-gap: 18px;
 
   flex: 1;
@@ -173,7 +175,7 @@ $alerts: (
       content: none !important;
     }
     &:hover {
-      color: var(--accent);
+      color: var(--accent-text);
       background: var(--accent-soft);
     }
     &:focus-visible {
@@ -206,7 +208,7 @@ $alerts: (
     text-decoration-color: color-mix(in srgb, var(--fg-subtle) 70%, transparent);
   }
   a {
-    color: var(--accent);
+    color: var(--link);
     text-decoration: underline;
     text-decoration-thickness: 1px;
     text-underline-offset: 3px;
@@ -214,7 +216,7 @@ $alerts: (
     border-radius: 3px;
     transition: color 140ms var(--ease), text-decoration-color 140ms var(--ease);
     &:hover {
-      color: var(--accent-hover);
+      color: var(--link-hover);
       text-decoration-color: currentColor;
     }
     &:focus-visible {
@@ -239,8 +241,8 @@ $alerts: (
     padding: 0.14em 0.42em;
     border-radius: 6px;
     color: var(--md-inline-code);
-    background: color-mix(in srgb, var(--accent) 9%, var(--bg-hover));
-    border: 1px solid color-mix(in srgb, var(--accent) 14%, var(--border));
+    background: var(--md-inline-code-bg);
+    border: 0;
     white-space: break-spaces;
   }
   a > code {
@@ -359,7 +361,7 @@ $alerts: (
       outline-offset: 1px;
     }
     &.is-copied {
-      color: #2fa84f;
+      color: var(--success);
       &::before {
         @include mask($icon-check, 13px);
       }
@@ -545,8 +547,9 @@ $alerts: (
   tbody tr td {
     transition: background-color 120ms var(--ease);
   }
+  // A soft neutral wash, not a coloured band.
   tbody tr:hover td {
-    background: color-mix(in srgb, var(--accent) 7%, var(--bg));
+    background: color-mix(in srgb, var(--fg) 5%, var(--bg));
   }
 
   // ---- media and rules ----
@@ -615,7 +618,7 @@ $alerts: (
     line-height: inherit;
     vertical-align: baseline;
     font-size: 0.9em;
-    color: var(--accent);
+    color: var(--accent-text);
     font-weight: 600;
   }
 }
