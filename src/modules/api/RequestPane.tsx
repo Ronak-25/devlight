@@ -12,6 +12,7 @@ import {
   type BodyMode,
   type RawType,
 } from './apiCore';
+import { looksLikeCurl, requestFromCurl } from './curl';
 import { cancel, pickUploadFile, saveTab, send, updateRequest, type ApiTab } from './apiStore';
 
 type Part = 'params' | 'auth' | 'headers' | 'body' | 'settings';
@@ -68,6 +69,15 @@ export function RequestBar({ tab }: { tab: ApiTab }) {
         onChange={(e) => {
           const url = e.target.value;
           edit((x) => ({ ...x, url, params: paramsFromUrl(url, x.params), pathVars: syncPathVars(url, x.pathVars) }));
+        }}
+        onPaste={(e) => {
+          // A pasted curl command (e.g. a browser's "Copy as cURL") fills in the whole request.
+          const text = e.clipboardData.getData('text');
+          if (!looksLikeCurl(text)) return;
+          const next = requestFromCurl(text, r);
+          if (!next) return;
+          e.preventDefault();
+          edit(() => next);
         }}
       />
       </div>

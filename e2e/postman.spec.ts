@@ -539,3 +539,33 @@ test('tabs, shortcuts, closing unsaved work and resizing', async ({ page }) => {
   await v.getByRole('button', { name: 'Toggle collections sidebar' }).click();
   await expect(v.getByRole('complementary')).toBeVisible();
 });
+
+test('pasting a curl command fills in the request', async ({ page }) => {
+  const v = await turnOn(page);
+  const url = v.getByRole('textbox', { name: 'Request URL' });
+  const curl = `curl --url 'https://api.example.com/api/user/profile' \\
+  -H 'Authorization: eyJfake.token' \\
+  -H 'Timezone: Asia/Calcutta' \\
+  -H 'Accept: application/json, text/plain, */*'`;
+  await url.focus();
+  await url.evaluate((el, text) => {
+    const data = new DataTransfer();
+    data.setData('text/plain', text);
+    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  }, curl);
+  await expect(url).toHaveValue('https://api.example.com/api/user/profile');
+  await tab(v, /Headers/).click();
+  await expect(v.getByRole('textbox', { name: 'Value' }).nth(1)).toHaveValue('Asia/Calcutta');
+  await v.getByRole('button', { name: 'Send' }).click();
+  await expect.poll(async () => (await lastSent(page)).url).toBe('https://api.example.com/api/user/profile');
+  const sent = await lastSent(page);
+  expect(sent.method).toBe('GET');
+  expect(sent.headers).toEqual(expect.arrayContaining([['Authorization', 'eyJfake.token'], ['Timezone', 'Asia/Calcutta']]));
+
+  // Typed (not pasted) and sent: read in the same way.
+  await url.fill(`curl -X POST https://api.example.com/users -d '{"a":1}'`);
+  await v.getByRole('button', { name: 'Send' }).click();
+  await expect.poll(async () => (await lastSent(page)).url).toBe('https://api.example.com/users');
+  expect((await lastSent(page)).method).toBe('POST');
+  await expect(url).toHaveValue('https://api.example.com/users');
+});

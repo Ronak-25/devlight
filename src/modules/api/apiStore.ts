@@ -3,6 +3,7 @@
  * lazy API chunk, so it does not exist (and nothing is read from disk) until the tool is opened.
  * Saved data goes to the app database under `api.*` keys, debounced.
  */
+import { looksLikeCurl, requestFromCurl } from './curl';
 import { create } from 'zustand';
 import { call, toIpcError } from '../../services/ipc';
 import { kv as storage } from '../../services/kv';
@@ -257,8 +258,17 @@ export function updateRequest(id: string, fn: (r: ApiRequest) => ApiRequest): vo
 let nextSendId = 1;
 
 export async function send(id: string): Promise<void> {
-  const tab = get().tabs.find((t) => t.id === id);
+  let tab = get().tabs.find((t) => t.id === id);
   if (!tab || tab.loading) return;
+  // A curl command typed (not pasted) into the URL: read it into the request first.
+  if (looksLikeCurl(tab.request.url)) {
+    const next = requestFromCurl(tab.request.url, tab.request);
+    if (next) {
+      updateRequest(id, () => next);
+      tab = get().tabs.find((t) => t.id === id);
+      if (!tab) return;
+    }
+  }
   const env = get().environments.find((e) => e.id === get().activeEnv);
   let prepared;
   try {
