@@ -49,6 +49,12 @@ macro_rules! app_handlers {
             commands::tabs::project_tab_close,
             commands::tabs::project_show_self,
             commands::tabs::close_check_reply,
+            commands::claude_tab::claude_tab_open,
+            commands::claude_tab::claude_tab_close,
+            commands::claude_tab::claude_tab_reload,
+            commands::claude_tab::claude_tab_open_in_browser,
+            commands::claude_tab::claude_tab_cover,
+            commands::claude_tab::claude_tab_hide,
             commands::fs::list_dir,
             commands::fs::read_text_file,
             commands::fs::read_image_file,
@@ -188,12 +194,17 @@ pub fn run() {
             menu::install(app)?;
             Ok(())
         })
-        .on_window_event(|window, event| {
+        .on_window_event(|window, event| match event {
             // The close button: every project tab of the window settles its unsaved work first.
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+            tauri::WindowEvent::CloseRequested { api, .. } => {
                 api.prevent_close();
                 commands::tabs::start_window_close(window.app_handle(), window.label());
             }
+            // The Claude tab (a webview of fixed size) follows the window's size.
+            tauri::WindowEvent::Resized(_) | tauri::WindowEvent::ScaleFactorChanged { .. } => {
+                commands::claude_tab::on_resized(window.app_handle(), window.label());
+            }
+            _ => {}
         })
         .invoke_handler(handlers())
         .build(tauri::generate_context!())

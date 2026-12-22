@@ -29,6 +29,16 @@ function close(): void {
   useMenuStore.setState({ open: null });
 }
 
+/** Whether a context menu is open now, and a hook for when that changes. */
+export function contextMenuOpen(): boolean {
+  return useMenuStore.getState().open !== null;
+}
+export function onContextMenuToggle(fn: (open: boolean) => void): () => void {
+  return useMenuStore.subscribe((s, prev) => {
+    if ((s.open === null) !== (prev.open === null)) fn(s.open !== null);
+  });
+}
+
 export function ContextMenuHost() {
   const open = useMenuStore((s) => s.open);
   const ref = useRef<HTMLDivElement>(null);

@@ -2,14 +2,66 @@ import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type Mous
 import { openContextMenu, type MenuItem } from '../components/ContextMenu';
 import { useWorkspaceStore } from '../stores/workspace';
 import {
+  closeClaudeTab,
   closeProjectTab,
+  hideClaudeTab,
   moveProjectTab,
+  openClaudeInBrowser,
+  openClaudeTab,
   refreshProjectTabs,
+  reloadClaudeTab,
   startProjectTabs,
   switchProjectTab,
   useProjectTabs,
 } from '../stores/projectTabs';
 import type { ProjectTab } from '../types/ipc';
+
+function claudeMenu(e: MouseEvent): void {
+  e.preventDefault();
+  openContextMenu(e.clientX, e.clientY, [
+    { label: 'Reload', run: reloadClaudeTab },
+    { label: 'Open in Browser', run: openClaudeInBrowser },
+    'separator',
+    { label: 'Close', run: closeClaudeTab },
+  ]);
+}
+
+/** The Claude tab (claude.ai), pinned before the project tabs while it is open. */
+function ClaudeTab({ active }: { active: boolean }) {
+  return (
+    <div
+      className={`ptab ptab--claude ${active ? 'is-active' : ''}`}
+      role="tab"
+      aria-selected={active}
+      title="Claude (claude.ai)"
+      tabIndex={0}
+      onClick={openClaudeTab}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          openClaudeTab();
+        }
+      }}
+      onAuxClick={(e) => {
+        if (e.button === 1) closeClaudeTab();
+      }}
+      onContextMenu={claudeMenu}
+    >
+      <span className="ptab__icon ptab__icon--claude" aria-hidden="true" />
+      <span className="ptab__name">Claude</span>
+      <button
+        type="button"
+        className="ptab__close"
+        title="Close Claude"
+        aria-label="Close Claude"
+        onClick={(e) => {
+          e.stopPropagation();
+          closeClaudeTab();
+        }}
+      />
+    </div>
+  );
+}
 
 /** Folder shown beside a recent project: its parent, with the home folder as ~. */
 function parentLabel(path: string): string {
@@ -65,6 +117,7 @@ function tabMenu(e: MouseEvent, tab: ProjectTab, tabs: ProjectTab[]): void {
  */
 export function ProjectTabs() {
   const tabs = useProjectTabs((s) => s.tabs);
+  const claude = useProjectTabs((s) => s.claude);
   const busy = useWorkspaceStore((s) => s.busy);
   const current = useWorkspaceStore((s) => s.current);
   const scroller = useRef<HTMLDivElement>(null);
@@ -134,6 +187,11 @@ export function ProjectTabs() {
 
   return (
     <div className="ptabs" data-tauri-drag-region>
+      {claude.open ? (
+        <div className="ptabs__pinned" role="tablist" aria-label="Claude">
+          <ClaudeTab active={claude.active} />
+        </div>
+      ) : null}
       <div
         ref={scroller}
         className={`ptabs__scroll ${overflow.left ? 'fade-left' : ''} ${overflow.right ? 'fade-right' : ''}`}
@@ -166,7 +224,13 @@ export function ProjectTabs() {
         }}
       >
         {tabs.length === 0 ? (
-          <div className="ptab is-active is-welcome" role="tab" aria-selected="true">
+          <div
+            className={`ptab is-welcome ${claude.active ? '' : 'is-active'}`}
+            role="tab"
+            aria-selected={!claude.active}
+            tabIndex={0}
+            onClick={hideClaudeTab}
+          >
             <span className="ptab__icon ptab__icon--home" aria-hidden="true" />
             <span className="ptab__name">Welcome</span>
           </div>
@@ -175,11 +239,11 @@ export function ProjectTabs() {
           <div
             key={t.label}
             data-label={t.label}
-            className={`ptab ${t.active ? 'is-active' : ''} ${dragging === t.label ? 'is-dragging' : ''} ${
+            className={`ptab ${t.active && !claude.active ? 'is-active' : ''} ${dragging === t.label ? 'is-dragging' : ''} ${
               dropAt === i ? 'drop-before' : ''
             } ${dropAt === i + 1 && i === tabs.length - 1 ? 'drop-after' : ''}`}
             role="tab"
-            aria-selected={t.active}
+            aria-selected={t.active && !claude.active}
             title={t.root}
             tabIndex={t.active ? 0 : -1}
             draggable
@@ -253,6 +317,15 @@ export function ProjectTabs() {
         disabled={busy}
         onClick={(e) => openProjectMenu(e.currentTarget)}
       />
+      {claude.open ? null : (
+        <button
+          type="button"
+          className="ptabs__btn ptabs__btn--claude"
+          title="Open Claude (claude.ai) in a tab"
+          aria-label="Open Claude in a tab"
+          onClick={openClaudeTab}
+        />
+      )}
     </div>
   );
 }

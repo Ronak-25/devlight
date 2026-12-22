@@ -93,27 +93,30 @@ pub fn external_url(url: &str) -> AppResult<&str> {
 #[tauri::command]
 pub async fn open_external(url: String) -> AppResult<()> {
     let url = external_url(&url)?.to_string();
-    blocking(move || {
-        #[cfg(target_os = "macos")]
-        let mut cmd = std::process::Command::new("/usr/bin/open");
-        #[cfg(all(unix, not(target_os = "macos")))]
-        let mut cmd = std::process::Command::new("xdg-open");
-        #[cfg(windows)]
-        let mut cmd = {
-            let mut c = std::process::Command::new("rundll32.exe");
-            c.arg("url.dll,FileProtocolHandler");
-            c
-        };
-        let status = cmd.arg(&url).stdin(std::process::Stdio::null()).status()?;
-        if status.success() {
-            Ok(())
-        } else {
-            Err(AppError::Internal(
-                "the system could not open the link".into(),
-            ))
-        }
-    })
-    .await
+    blocking(move || open_in_browser(&url)).await
+}
+
+/// Opens a validated (see `external_url`) link in the default browser or mail app. Blocking.
+pub fn open_in_browser(url: &str) -> AppResult<()> {
+    let url = external_url(url)?;
+    #[cfg(target_os = "macos")]
+    let mut cmd = std::process::Command::new("/usr/bin/open");
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let mut cmd = std::process::Command::new("xdg-open");
+    #[cfg(windows)]
+    let mut cmd = {
+        let mut c = std::process::Command::new("rundll32.exe");
+        c.arg("url.dll,FileProtocolHandler");
+        c
+    };
+    let status = cmd.arg(url).stdin(std::process::Stdio::null()).status()?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(AppError::Internal(
+            "the system could not open the link".into(),
+        ))
+    }
 }
 
 #[cfg(test)]

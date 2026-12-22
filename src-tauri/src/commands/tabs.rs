@@ -41,6 +41,8 @@ pub struct TabsDto {
     tabs: Vec<TabDto>,
     /// The page asking: lets it tell which tab is its own.
     me: String,
+    /// The window's Claude tab.
+    claude: super::claude_tab::ClaudeDto,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -78,7 +80,7 @@ pub fn window_of(app: &AppHandle, state: &AppState, page: &str) -> String {
         .unwrap_or_else(|| page.to_owned())
 }
 
-fn with_tabs<T>(state: &AppState, window: &str, f: impl FnOnce(&mut WindowTabs) -> T) -> AppResult<T> {
+pub(crate) fn with_tabs<T>(state: &AppState, window: &str, f: impl FnOnce(&mut WindowTabs) -> T) -> AppResult<T> {
     let mut all = lock(&state.tabs)?;
     let tabs = all.entry(window.to_owned()).or_insert_with(|| WindowTabs {
         pages: vec![window.to_owned()],
@@ -107,11 +109,12 @@ fn dto(state: &AppState, tabs: &WindowTabs, me: &str) -> TabsDto {
             })
             .collect(),
         me: me.to_owned(),
+        claude: super::claude_tab::dto(&tabs.claude),
     }
 }
 
 /// Tells every page of the window, updates the title, and remembers the main window's tabs.
-fn broadcast(app: &AppHandle, state: &AppState, window: &str) -> AppResult<()> {
+pub(crate) fn broadcast(app: &AppHandle, state: &AppState, window: &str) -> AppResult<()> {
     let tabs = snapshot(state, window)?;
     for page in &tabs.pages {
         let _ = app.emit_to(page.as_str(), TABS_CHANGED_EVENT, dto(state, &tabs, page));
@@ -205,6 +208,8 @@ pub fn on_opened(app: &AppHandle, state: &AppState, page: &str) -> AppResult<()>
         }
         t.active = Some(page.to_owned());
     })?;
+    // A folder opened while the Claude tab was in front (File > Open Folder): the folder shows.
+    super::claude_tab::deactivate(app, state, &window)?;
     broadcast(app, state, &window)
 }
 
@@ -344,6 +349,7 @@ pub fn open_in_tab(app: &AppHandle, state: &AppState, from: &str, path: &Path) -
         })
     };
     if let Some((w, label)) = existing {
+        super::claude_tab::deactivate(app, state, &w)?;
         show(app, state, &w, &label)?;
         if let Some(win) = app.get_window(&w) {
             let _ = win.unminimize();
@@ -370,6 +376,7 @@ pub fn open_in_tab(app: &AppHandle, state: &AppState, from: &str, path: &Path) -
             .map_or(t.order.len(), |i| i + 1);
         t.order.insert(at, label.clone());
     })?;
+    super::claude_tab::deactivate(app, state, &window)?;
     show(app, state, &window, &label)?;
     if spare.is_some() {
         // The spare page has loaded already: tell it to open its folder.
@@ -526,6 +533,7 @@ pub async fn project_tab_switch(label: String, app: AppHandle, state: State<'_, 
     if !snapshot(&state, &window)?.order.contains(&label) {
         return Err(AppError::NotFound("project tab".into()));
     }
+    super::claude_tab::deactivate(&app, &state, &window)?;
     show(&app, &state, &window, &label)?;
     broadcast(&app, &state, &window)
 }
@@ -570,6 +578,7 @@ pub async fn project_show_self(app: AppHandle, state: State<'_, AppState>, webvi
     let page = webview.label().to_owned();
     let window = window_of(&app, &state, &page);
     if snapshot(&state, &window)?.order.contains(&page) {
+        super::claude_tab::deactivate(&app, &state, &window)?;
         show(&app, &state, &window, &page)?;
         broadcast(&app, &state, &window)?;
     }

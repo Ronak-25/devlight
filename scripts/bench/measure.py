@@ -337,7 +337,11 @@ def cmd_workload(a: argparse.Namespace) -> None:
     open(log, "w").close()
     webkit_before = {pid for pid, _, comm in ps_table() if WEBKIT_RE.search(comm)}
     before_app = {pid for pid, _, comm in ps_table() if comm == exe}
-    subprocess.run(open_args(a, wait=False, env={"DEVLITE_BENCH_WORKLOAD": spec_path}, log=log), check=True)
+    env = {"DEVLITE_BENCH_WORKLOAD": spec_path}
+    # The app's own log level (e.g. RUST_LOG=info to see page loads in the log file).
+    if os.environ.get("RUST_LOG"):
+        env["RUST_LOG"] = os.environ["RUST_LOG"]
+    subprocess.run(open_args(a, wait=False, env=env, log=log), check=True)
     events, pid, pos, exited = [], None, 0, False
     deadline = time.time() + a.timeout
     try:
@@ -437,7 +441,7 @@ def main() -> None:
     vs.add_argument("--runs", type=int, default=5)
     vs.add_argument("--launch", default="none", help="folder to open, or \"none\" for an empty window")
     w = sub.add_parser("workload")
-    w.add_argument("scenario", choices=["tabs", "typing", "languages", "terminal", "markdown", "git", "database"])
+    w.add_argument("scenario", choices=["tabs", "typing", "languages", "terminal", "markdown", "git", "database", "claude"])
     w.add_argument("--app", default=DEFAULT_APP)
     w.add_argument("--open", required=True, help="folder to open (the workload's workspace)")
     w.add_argument("--spec", help="JSON object with scenario parameters (see src/bench/workload.ts)")

@@ -7,6 +7,7 @@
 pub mod ai;
 pub mod app;
 pub mod checks;
+pub mod claude_tab;
 #[cfg(feature = "db")]
 pub mod database;
 pub mod fs;

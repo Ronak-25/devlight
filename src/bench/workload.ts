@@ -408,7 +408,44 @@ async function database(spec: Spec): Promise<void> {
   }
 }
 
-const SCENARIOS: Record<string, (spec: Spec) => Promise<void>> = { tabs, typing, languages, terminal, markdown, git, database };
+/**
+ * The Claude tab (claude.ai in a webview of its own): memory and CPU before it is ever opened,
+ * open, hidden behind the project, shown again, closed, reopened and closed again. The same
+ * calls the tab strip makes. `loadSeconds`: time given to claude.ai to load and settle.
+ */
+async function claude(spec: Spec & { loadSeconds?: number }): Promise<void> {
+  const { claudeTabService } = await import('../services/claudeTab');
+  const { workspaceService } = await import('../services/workspace');
+  const { claudeInsets, refreshProjectTabs, useProjectTabs } = await import('../stores/projectTabs');
+  const load = (spec.loadSeconds ?? 25) * 1000;
+  const project = await waitFor('project tab', () => useProjectTabs.getState().tabs.find((t) => t.active)?.label);
+  const step = async (what: string, run: () => Promise<unknown>): Promise<void> => {
+    const t0 = performance.now();
+    await run();
+    refreshProjectTabs();
+    await log({ event: 'result', kind: 'claude-tab', label: what, ms: round(performance.now() - t0), claude: useProjectTabs.getState().claude });
+  };
+
+  await checkpoint('claude-never-opened');
+  await step('open', () => claudeTabService.open(claudeInsets()));
+  await sleep(load);
+  await checkpoint('claude-open', { claude: useProjectTabs.getState().claude });
+  await step('switch-to-project', () => workspaceService.switchTab(project));
+  await checkpoint('claude-hidden');
+  await sleep(30_000);
+  await checkpoint('claude-hidden-longer');
+  await step('show-again', () => claudeTabService.open(claudeInsets()));
+  await checkpoint('claude-shown-again');
+  await step('close', () => claudeTabService.close());
+  await checkpoint('claude-closed');
+  await step('reopen', () => claudeTabService.open(claudeInsets()));
+  await sleep(load);
+  await checkpoint('claude-reopened');
+  await step('close-again', () => claudeTabService.close());
+  await checkpoint('claude-closed-again');
+}
+
+const SCENARIOS: Record<string, (spec: Spec) => Promise<void>> = { tabs, typing, languages, terminal, markdown, git, database, claude };
 
 export async function run(raw: unknown): Promise<void> {
   const spec = raw as Spec;

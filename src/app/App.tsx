@@ -33,6 +33,7 @@ import { showSourceControl } from '../modules/git/gitActions';
 import { useGlobalShortcuts, type ShortcutTable } from '../hooks/useGlobalShortcuts';
 import { formatDocument } from '../modules/lsp/lspEntry';
 import { RightPanel } from './RightPanel';
+import { ClaudeStage } from './ClaudeStage';
 import { openClaudeChat } from '../modules/ai/aiActions';
 
 // The editor (CodeMirror) is its own chunk: the welcome screen never loads it. The right panel's
@@ -215,6 +216,7 @@ export function App() {
           </>
         ) : null}
       </div>
+      <ClaudeStage />
       <StatusBar />
       {quickOpen && workspace ? <QuickOpen /> : null}
       {languagePicker && workspace ? <LanguagePicker /> : null}

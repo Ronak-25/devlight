@@ -87,6 +87,21 @@ pub struct WindowTabs {
     pub pages: Vec<String>,
     /// Pages whose frontend has loaded and listens for events.
     pub ready: Vec<String>,
+    /// The window's Claude tab (claude.ai in a webview of its own, not one of `pages`).
+    pub claude: ClaudeTab,
+}
+
+/// The Claude tab of a window. See `commands::claude_tab`.
+#[derive(Debug, Default, Clone)]
+pub struct ClaudeTab {
+    /// In the tab strip: its webview exists.
+    pub open: bool,
+    /// In front of the project tabs.
+    pub active: bool,
+    /// Why claude.ai could not be loaded; the page shows it with Retry.
+    pub error: Option<String>,
+    /// Where it sits, measured by the page.
+    pub insets: crate::commands::claude_tab::Insets,
 }
 
 /// Closing a window or quitting: each page in turn settles its unsaved work.

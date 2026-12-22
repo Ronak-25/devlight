@@ -77,6 +77,12 @@ function openTab(name: string, root: string): void {
   }
   projectTabs = projectTabs.map((t) => ({ ...t, active: t.label === label }));
 }
+// The Claude tab (claude.ai in a native webview of its own): only its state here.
+// `?claude=offline`: claude.ai cannot be reached until a test sets `__e2e.claudeNet.offline = false`.
+const claudeNet = { offline: new URLSearchParams(location.search).get('claude') === 'offline' };
+const CLAUDE_OFFLINE = 'DevLite could not reach claude.ai. Check your internet connection, then try again.';
+let claudeTab: { open: boolean; active: boolean; error: string | null } = { open: false, active: false, error: null };
+const claudeCover: boolean[] = [];
 const g = (n: number): string => `${n.toString(16).padStart(4, '0')}`.repeat(10);
 const bigLog = [
   [20, [19, 18], ['HEAD -> refs/heads/main', 'refs/remotes/origin/main'], 'Merge branch feature/login'],
@@ -153,10 +159,33 @@ function handle(cmd: string, a: Record<string, unknown>): unknown {
       if (projectTabs.length && !projectTabs.some((t) => t.active)) projectTabs[0]!.active = true;
       return null;
     case 'project_tabs':
-      return { tabs: projectTabs, me: 'main' };
+      return { tabs: projectTabs, me: 'main', claude: claudeTab };
     case 'project_tab_switch':
       opened.push({ cmd, ...a });
       projectTabs = projectTabs.map((t) => ({ ...t, active: t.label === a.label }));
+      claudeTab = { ...claudeTab, active: false };
+      return null;
+    case 'claude_tab_open':
+      opened.push({ cmd, ...a });
+      claudeTab = { open: true, active: true, error: claudeTab.open ? claudeTab.error : claudeNet.offline ? CLAUDE_OFFLINE : null };
+      return null;
+    case 'claude_tab_close':
+      opened.push({ cmd });
+      claudeTab = { open: false, active: false, error: null };
+      return null;
+    case 'claude_tab_reload':
+      opened.push({ cmd });
+      claudeTab = { ...claudeTab, error: claudeNet.offline ? CLAUDE_OFFLINE : null };
+      return null;
+    case 'claude_tab_hide':
+      opened.push({ cmd });
+      claudeTab = { ...claudeTab, active: false };
+      return null;
+    case 'claude_tab_open_in_browser':
+      opened.push({ cmd });
+      return null;
+    case 'claude_tab_cover':
+      claudeCover.push(Boolean(a.covered));
       return null;
     case 'project_tab_close':
       opened.push({ cmd, ...a });
@@ -173,8 +202,10 @@ function handle(cmd: string, a: Record<string, unknown>): unknown {
       if (tab) projectTabs.splice(Number(a.to), 0, tab);
       return null;
     }
-    case 'project_page_ready':
     case 'project_show_self':
+      claudeTab = { ...claudeTab, active: false };
+      return null;
+    case 'project_page_ready':
     case 'close_check_reply':
       return null;
     case 'mark_ready':
@@ -551,6 +582,6 @@ async function mockChat(r: AiRequest, ch: { onmessage?: (e: unknown) => void }):
 (globalThis as { isTauri?: boolean }).isTauri = true;
 mockWindows('main');
 mockIPC((cmd, payload) => handle(cmd, (payload ?? {}) as Record<string, unknown>), { shouldMockEvents: true });
-(window as unknown as { __e2e: unknown }).__e2e = { calls, writes, files, unknown, kv, git: gitHealth, opened, ai, get newWindows() { return newWindows; } };
+(window as unknown as { __e2e: unknown }).__e2e = { calls, writes, files, unknown, kv, git: gitHealth, opened, ai, claudeNet, claudeCover, get newWindows() { return newWindows; } };
 
 await import('../src/main');

@@ -410,6 +410,80 @@
   }
 }
 
+// The Claude tab (claude.ai), pinned before the project tabs: as wide as its name.
+.ptabs__pinned {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 100%;
+  margin-right: 4px;
+}
+.ptab--claude {
+  flex: none;
+  width: auto;
+  min-width: 0;
+  padding-right: 5px;
+}
+.ptab__icon--claude::before,
+.ptabs__btn--claude::before {
+  @include icon($icon-claude, 15px);
+}
+
+// Where the Claude tab shows, between the top bar and the status bar. claude.ai itself is a
+// native view laid over this area; this is seen only while it loads, while a DevLite menu or
+// dialog is open over it, or with the message and Retry when it cannot be loaded.
+.claude-stage {
+  position: fixed;
+  top: $topbar-h;
+  right: 0;
+  bottom: $statusbar-h;
+  left: 0;
+  z-index: 50; // over the workbench, under menus and dialogs
+  display: grid;
+  place-items: center;
+  background: var(--frame);
+  color: var(--fg-muted);
+
+  &__placeholder {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    opacity: 0.7;
+  }
+  &__icon::before {
+    @include icon($icon-claude, 18px);
+    display: block;
+  }
+  &__card {
+    display: grid;
+    justify-items: center;
+    gap: 10px;
+    max-width: 440px;
+    padding: 24px 28px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--bg);
+    text-align: center;
+  }
+  &__title {
+    margin: 0;
+    color: var(--fg);
+    font-size: 15px;
+    font-weight: 600;
+  }
+  &__text {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  &__actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 6px;
+  }
+}
+
 [data-theme='light'] .ptab.is-active {
   box-shadow:
     0 0 0 1px var(--border),

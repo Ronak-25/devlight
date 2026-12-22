@@ -2,22 +2,27 @@ import { create } from 'zustand';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { runningInTauri } from '../services/ipc';
 import { workspaceService } from '../services/workspace';
-import type { ProjectTab, ProjectTabs } from '../types/ipc';
-import { notifyError } from './notify';
+import { claudeTabService } from '../services/claudeTab';
+import type { ClaudeDownload, ClaudeInsets, ClaudeTabState, ProjectTab, ProjectTabs } from '../types/ipc';
+import { notify, notifyError } from './notify';
 
 /**
  * The project tabs of this window (Chrome-like). The backend owns the list: every tab is a
  * page of its own, and each page shows the same strip. This store mirrors it for this page.
+ * The Claude tab (claude.ai in a webview of its own) sits pinned before them.
  */
 interface ProjectTabsState {
   tabs: ProjectTab[];
   /** This page's own label: the tab that is this page. */
   me: string;
+  claude: ClaudeTabState;
 }
 
-export const useProjectTabs = create<ProjectTabsState>()(() => ({ tabs: [], me: '' }));
+const CLAUDE_CLOSED: ClaudeTabState = { open: false, active: false, error: null };
 
-const apply = (t: ProjectTabs): void => useProjectTabs.setState({ tabs: t.tabs, me: t.me });
+export const useProjectTabs = create<ProjectTabsState>()(() => ({ tabs: [], me: '', claude: CLAUDE_CLOSED }));
+
+const apply = (t: ProjectTabs): void => useProjectTabs.setState({ tabs: t.tabs, me: t.me, claude: t.claude ?? CLAUDE_CLOSED });
 
 let started = false;
 
@@ -28,10 +33,17 @@ export function startProjectTabs(): () => void {
   void workspaceService.tabs().then(apply, () => undefined);
   if (!runningInTauri()) return () => undefined;
   // For this page only (a listener without a target would also hear the other tabs' events).
-  const un = getCurrentWebviewWindow().listen<ProjectTabs>('project-tabs-changed', (e) => apply(e.payload));
+  const page = getCurrentWebviewWindow();
+  const un = page.listen<ProjectTabs>('project-tabs-changed', (e) => apply(e.payload));
+  const unDownload = page.listen<ClaudeDownload>('claude-download', (e) => {
+    const { name, ok } = e.payload;
+    if (ok) notify(`Downloaded ${name} to your Downloads folder`);
+    else notify(`Could not download ${name}`, 'error');
+  });
   return () => {
     started = false;
     void un.then((fn) => fn());
+    void unDownload.then((fn) => fn());
   };
 }
 
@@ -41,10 +53,11 @@ export function refreshProjectTabs(): void {
 }
 
 export function switchProjectTab(label: string): void {
-  const { tabs } = useProjectTabs.getState();
-  if (tabs.find((t) => t.label === label)?.active) return;
+  const { tabs, claude } = useProjectTabs.getState();
+  // The project behind the Claude tab is still the active one: clicking it brings it forward.
+  if (tabs.find((t) => t.label === label)?.active && !claude.active) return;
   // Feels instant: the strip updates at once; the backend shows the page.
-  useProjectTabs.setState({ tabs: tabs.map((t) => ({ ...t, active: t.label === label })) });
+  useProjectTabs.setState({ tabs: tabs.map((t) => ({ ...t, active: t.label === label })), claude: { ...claude, active: false } });
   void workspaceService.switchTab(label).catch((e) => {
     notifyError('Could not switch project', e);
     refreshProjectTabs();
@@ -73,8 +86,59 @@ export function closeProjectTab(label: string): void {
 }
 
 export function closeActiveProjectTab(): void {
-  const t = useProjectTabs.getState().tabs.find((x) => x.active);
+  const { tabs, claude } = useProjectTabs.getState();
+  if (claude.active) {
+    closeClaudeTab();
+    return;
+  }
+  const t = tabs.find((x) => x.active);
   if (t) closeProjectTab(t.label);
+}
+
+/** Where the Claude tab goes: under the top bar, above the status bar, full width. */
+export function claudeInsets(): ClaudeInsets {
+  const top = document.querySelector('.topbar')?.getBoundingClientRect().bottom ?? 40;
+  const status = document.querySelector('.statusbar')?.getBoundingClientRect();
+  const bottom = status ? Math.max(0, window.innerHeight - status.top) : 0;
+  return { top: Math.round(top), right: 0, bottom: Math.round(bottom), left: 0 };
+}
+
+/** Opens the Claude tab (claude.ai), creating it the first time, and brings it to the front. */
+export function openClaudeTab(): void {
+  const { claude } = useProjectTabs.getState();
+  useProjectTabs.setState({ claude: { ...claude, open: true, active: true } });
+  void claudeTabService.open(claudeInsets()).then(refreshProjectTabs, (e) => {
+    notifyError('Could not open Claude', e);
+    refreshProjectTabs();
+  });
+}
+
+/** Closes the Claude tab: its page and memory go; the sign-in stays for next time. */
+export function closeClaudeTab(): void {
+  useProjectTabs.setState({ claude: CLAUDE_CLOSED });
+  void claudeTabService.close().then(refreshProjectTabs, (e) => {
+    notifyError('Could not close Claude', e);
+    refreshProjectTabs();
+  });
+}
+
+/** The Welcome tab while Claude is in front: Claude steps back, staying loaded. */
+export function hideClaudeTab(): void {
+  const { claude } = useProjectTabs.getState();
+  if (!claude.active) return;
+  useProjectTabs.setState({ claude: { ...claude, active: false } });
+  void claudeTabService.hide().then(refreshProjectTabs, (e) => notifyError('Could not switch tabs', e));
+}
+
+/** Retry / Reload of the Claude tab. */
+export function reloadClaudeTab(): void {
+  const { claude } = useProjectTabs.getState();
+  useProjectTabs.setState({ claude: { ...claude, error: null } });
+  void claudeTabService.reload().then(refreshProjectTabs, (e) => notifyError('Could not reload Claude', e));
+}
+
+export function openClaudeInBrowser(): void {
+  void claudeTabService.openInBrowser().catch((e) => notifyError('Could not open the browser', e));
 }
 
 export function moveProjectTab(label: string, to: number): void {

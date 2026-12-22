@@ -117,6 +117,31 @@ export interface ProjectTabs {
   tabs: ProjectTab[];
   /** The label of the asking page: which tab is this page. */
   me: string;
+  /** The window's Claude tab (claude.ai in a webview of its own). */
+  claude?: ClaudeTabState;
+}
+
+export interface ClaudeTabState {
+  /** In the tab strip. */
+  open: boolean;
+  /** In front of the project tabs. */
+  active: boolean;
+  /** Why claude.ai could not be loaded (shown with Retry). */
+  error: string | null;
+}
+
+/** Where the Claude tab sits: its distance from each window edge, in CSS pixels. */
+export interface ClaudeInsets {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+/** A download from the Claude tab finished (`claude-download`). */
+export interface ClaudeDownload {
+  name: string;
+  ok: boolean;
 }
 
 export interface CloseCheckPayload {
@@ -340,6 +365,12 @@ export interface CommandMap {
   project_tab_close: { args: { label: string }; result: null };
   project_show_self: { args: NoArgs; result: null };
   close_check_reply: { args: { ok: boolean }; result: null };
+  claude_tab_open: { args: { insets: ClaudeInsets }; result: null };
+  claude_tab_close: { args: NoArgs; result: null };
+  claude_tab_reload: { args: NoArgs; result: null };
+  claude_tab_open_in_browser: { args: NoArgs; result: null };
+  claude_tab_cover: { args: { covered: boolean }; result: null };
+  claude_tab_hide: { args: NoArgs; result: null };
   close_workspace: { args: NoArgs; result: null };
   list_recent_projects: { args: NoArgs; result: RecentProject[] };
   remove_recent_project: { args: { id: number }; result: null };
