@@ -16,10 +16,33 @@ function cssVar(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
 
+// xterm's default ANSI colours are made for dark backgrounds (yellow and the bright colours
+// vanish on white), so the light theme gets its own deeper set. Dark keeps xterm's defaults.
+const LIGHT_ANSI: ITheme = {
+  black: '#1f2328',
+  red: '#cf222e',
+  green: '#116329',
+  yellow: '#9a6700',
+  blue: '#0550ae',
+  magenta: '#8250df',
+  cyan: '#1b7c83',
+  white: '#6e7781',
+  brightBlack: '#57606a',
+  brightRed: '#a40e26',
+  brightGreen: '#1a7f37',
+  brightYellow: '#7d4e00',
+  brightBlue: '#0969da',
+  brightMagenta: '#6639ba',
+  brightCyan: '#3192aa',
+  brightWhite: '#8c959f',
+};
+
 export function currentTheme(): ITheme {
   const bg = cssVar('--bg');
   const fg = cssVar('--fg');
+  const light = document.documentElement.dataset['theme'] === 'light';
   return {
+    ...(light ? LIGHT_ANSI : {}),
     background: bg,
     foreground: fg,
     cursor: fg,

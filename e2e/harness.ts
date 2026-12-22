@@ -250,6 +250,9 @@ function handle(cmd: string, a: Record<string, unknown>): unknown {
         .join('');
       return { html, renderMs: 1 };
     }
+    // The top bar asks whether the window is in full screen (it never is here).
+    case 'plugin:window|is_fullscreen':
+      return false;
     default:
       unknown.add(cmd);
       return fail('Unsupported', `e2e mock: ${cmd} is not mocked`);
