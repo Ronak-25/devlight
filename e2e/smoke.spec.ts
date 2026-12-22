@@ -165,7 +165,8 @@ test('shows the Git Graph with branches, refs and commit details', async ({ page
   await expect(graph.getByText('5 commits')).toBeVisible();
   // Refs: current branch, remote branch, local branch and tag.
   await expect(graph.locator('.git-ref.is-current', { hasText: 'main' })).toBeVisible();
-  await expect(graph.locator('.git-ref--remote', { hasText: 'origin/main' })).toBeVisible();
+  // origin/main is at the same commit, so it joins the main label (Git Graph: `main | origin`).
+  await expect(graph.locator('.git-ref.is-current .git-ref__remote')).toHaveText('origin');
   await expect(graph.locator('.git-ref--tag', { hasText: 'v1.0' })).toBeVisible();
   // Two lanes: the merge opens a second column.
   const widths = await graph.locator('.git-graph__svg').first().getAttribute('width');

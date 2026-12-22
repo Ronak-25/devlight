@@ -38,7 +38,40 @@ const gitRepo = new URLSearchParams(location.search).has('git');
 // `?gitfail`: status reads fail until a test sets `__e2e.git.fail = false`.
 const gitHealth = { fail: new URLSearchParams(location.search).has('gitfail') };
 const h = (n: number) => String(n).repeat(40);
-const gitLog = [
+// `?biggraph`: a branchy history for looking at the Git Graph (several lanes, merges, refs).
+const bigGraph = new URLSearchParams(location.search).has('biggraph');
+const g = (n: number): string => `${n.toString(16).padStart(4, '0')}`.repeat(10);
+const bigLog = [
+  [20, [19, 18], ['HEAD -> refs/heads/main', 'refs/remotes/origin/main'], 'Merge branch feature/login'],
+  [18, [15], ['refs/heads/feature/login', 'refs/remotes/origin/feature/login'], 'Login form validation'],
+  [19, [17, 16], [], 'Merge pull request #12 from fix/crash'],
+  [16, [14], ['refs/heads/fix/crash'], 'Fix crash on empty file'],
+  [17, [13], ['tag: refs/tags/v1.2.0'], 'Release 1.2.0'],
+  [15, [12], [], 'Add login page'],
+  [14, [13], [], 'Reproduce empty file crash'],
+  [13, [11, 12], [], 'Merge branch develop'],
+  [12, [10], ['refs/heads/develop', 'refs/remotes/origin/develop'], 'Settings panel'],
+  [11, [9], [], 'Update README'],
+  [10, [9], [], 'Theme tokens'],
+  [9, [8, 7], [], 'Merge branch hotfix'],
+  [7, [6], ['refs/remotes/origin/hotfix'], 'Hotfix: path on Windows'],
+  [8, [6], [], 'Explorer tree'],
+  [6, [5], ['tag: refs/tags/v1.0.0'], 'Release 1.0.0'],
+  [5, [4], [], 'Editor tabs'],
+  [4, [3], [], 'Terminal'],
+  [3, [2], [], 'Search'],
+  [2, [1], [], 'App shell'],
+  [1, [], [], 'Initial commit'],
+].map(([n, parents, refs, subject], i) => ({
+  hash: g(n as number),
+  parents: (parents as number[]).map(g),
+  author: i % 3 ? 'Ann Lee' : 'Bo Chen',
+  time: 1_700_100_000 - i * 3600,
+  refs: refs as string[],
+  subject: subject as string,
+}));
+
+const gitLog = bigGraph ? bigLog : [
   { hash: h(5), parents: [h(4), h(3)], author: 'Ann Lee', time: 1_700_000_500, refs: ['HEAD -> refs/heads/main', 'refs/remotes/origin/main'], subject: 'Merge branch feature' },
   { hash: h(3), parents: [h(2)], author: 'Bo Chen', time: 1_700_000_400, refs: ['refs/heads/feature', 'tag: refs/tags/v1.0'], subject: 'Add greeting helper' },
   { hash: h(4), parents: [h(2)], author: 'Ann Lee', time: 1_700_000_300, refs: [], subject: 'Fix README typo' },
@@ -158,7 +191,7 @@ function handle(cmd: string, a: Record<string, unknown>): unknown {
         kind: 'repo',
         status: {
           repoRoot: ROOT,
-          branch: { head: 'main', oid: h(5), upstream: 'origin/main', ahead: 0, behind: 0 },
+          branch: { head: 'main', oid: bigGraph ? g(20) : h(5), upstream: 'origin/main', ahead: 0, behind: 0 },
           entries: [...gitIndex]
             .filter(([p, text]) => files.get(p) !== text)
             .map(([p]) => ({ path: p.slice(ROOT.length + 1), origPath: null, kind: 'ordinary', index: '.', worktree: 'M', submodule: false })),

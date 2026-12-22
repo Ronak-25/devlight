@@ -8,10 +8,10 @@ import { fileIconKey } from '../explorer/fileIcon';
 import { baseName } from '../../utils/path';
 import { closeGraph } from './gitActions';
 import { useGitStore } from './gitStore';
-import { layoutGraph, parseRefs, type GraphRow } from './graphLayout';
+import { groupRefs, layoutGraph, linksBelow, parseRefs, type GraphLink, type GraphRow } from './graphLayout';
 
 const ROW = 26;
-const LANE = 14;
+const LANE = 16;
 const PAD = 11;
 /** Columns drawn before the graph is clipped (very wide histories). */
 const MAX_LANES = 16;
@@ -23,27 +23,62 @@ const formatDate = (unix: number): string => dateFormat.format(new Date(unix * 1
 
 const x = (col: number): number => PAD + col * LANE;
 
-function curve(x1: number, y1: number, x2: number, y2: number): string {
-  if (x1 === x2) return `M${x1} ${y1}V${y2}`;
-  return `M${x1} ${y1}C${x1} ${y2} ${x2} ${y1} ${x2} ${y2}`;
+type Pt = readonly [number, number];
+const mix = (a: Pt, b: Pt): Pt => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+const pt = (p: Pt): string => `${p[0].toFixed(2)} ${p[1].toFixed(2)}`;
+
+/**
+ * Half of the dot-to-dot curve of a link (Git Graph's rounded style), starting at height `y0`:
+ * the first half (`second` false) goes in the upper row, the second half in the lower one.
+ */
+function halfCurve(link: GraphLink, y0: number, second: boolean): string {
+  const x1 = x(link.from);
+  const x2 = x(link.to);
+  if (x1 === x2) return second ? `M${x2} ${y0 + ROW / 2}V${y0 + ROW}` : `M${x1} ${y0}V${y0 + ROW / 2}`;
+  // Cubic from dot to dot, vertical at both ends; split in two at t = 0.5 (de Casteljau).
+  const p0: Pt = [x1, y0];
+  const p1: Pt = [x1, y0 + ROW * 0.8];
+  const p2: Pt = [x2, y0 + ROW * 0.2];
+  const p3: Pt = [x2, y0 + ROW];
+  const a = mix(p0, p1);
+  const b = mix(p1, p2);
+  const c = mix(p2, p3);
+  const ab = mix(a, b);
+  const bc = mix(b, c);
+  const m = mix(ab, bc);
+  return second ? `M${pt(m)}C${pt(bc)} ${pt(c)} ${pt(p3)}` : `M${pt(p0)}C${pt(a)} ${pt(ab)} ${pt(m)}`;
 }
 
 /** One row of the graph: lines in, the dot, lines out. */
-function GraphCell({ row, width, head, merge }: { row: GraphRow; width: number; head: boolean; merge: boolean }) {
+function GraphCell({
+  row,
+  above,
+  below,
+  width,
+  head,
+}: {
+  row: GraphRow;
+  /** Links from the row above (drawn here as their second half). */
+  above: GraphLink[];
+  /** Links to the row below (drawn here as their first half). */
+  below: GraphLink[];
+  width: number;
+  head: boolean;
+}) {
   const mid = ROW / 2;
   return (
     <svg className="git-graph__svg" width={width} height={ROW} aria-hidden="true">
-      {row.top.map((e, i) => (
-        <path key={`t${i}`} className={`gc${e.color}`} d={curve(x(e.from), 0, x(e.to), mid)} />
+      {above.map((l, i) => (
+        <path key={`t${i}`} className={`gc${l.color}`} d={halfCurve(l, mid - ROW, true)} />
       ))}
-      {row.bottom.map((e, i) => (
-        <path key={`b${i}`} className={`gc${e.color}`} d={curve(x(e.from), mid, x(e.to), ROW)} />
+      {below.map((l, i) => (
+        <path key={`b${i}`} className={`gc${l.color}`} d={halfCurve(l, mid, false)} />
       ))}
       <circle
         className={`gc${row.color} ${head ? 'is-head' : ''}`}
         cx={x(row.col)}
         cy={mid}
-        r={head ? 4.5 : merge ? 3 : 4}
+        r={head ? 4.5 : 4}
       />
     </svg>
   );
@@ -180,12 +215,36 @@ export default function GitGraph() {
                 onClick={() => setSelected(i === selected ? null : i)}
               >
                 <span className="git-graph__g">
-                  {row ? <GraphCell row={row} width={graphWidth} head={c.hash === headOid} merge={c.parents.length > 1} /> : null}
+                  {row ? (
+                    <GraphCell
+                      row={row}
+                      above={i > 0 ? linksBelow(rows, i - 1) : []}
+                      below={linksBelow(rows, i)}
+                      width={graphWidth}
+                      head={c.hash === headOid}
+                    />
+                  ) : null}
                 </span>
                 <span className="git-graph__subject" title={c.subject}>
-                  {parseRefs(c.refs).map((r) => (
-                    <span key={`${r.kind}:${r.name}`} className={`git-ref git-ref--${r.kind} ${r.current ? 'is-current' : ''}`}>
-                      {r.name}
+                  {groupRefs(parseRefs(c.refs)).map((r) => (
+                    <span
+                      key={`${r.kind}:${r.name}`}
+                      className={`git-ref git-ref--${r.kind} ${r.current ? 'is-current' : ''}`}
+                      style={{ ['--lane' as string]: `var(--graph-${row?.color ?? 0})` }}
+                      title={
+                        r.kind === 'tag'
+                          ? `Tag ${r.name}`
+                          : r.kind === 'remote'
+                            ? `Remote branch ${r.name}`
+                            : [`Branch ${r.name}${r.current ? ' (checked out)' : ''}`, ...r.remotes.map((o) => `${o}/${r.name}`)].join('\n')
+                      }
+                    >
+                      <span className="git-ref__name">{r.name}</span>
+                      {r.remotes.map((o) => (
+                        <span key={o} className="git-ref__remote">
+                          {o}
+                        </span>
+                      ))}
                     </span>
                   ))}
                   <span className="git-graph__text">{c.subject}</span>

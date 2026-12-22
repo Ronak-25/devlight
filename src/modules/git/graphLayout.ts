@@ -27,8 +27,8 @@ export interface GraphRow {
   width: number;
 }
 
-/** Distinct lane colours (CSS reads `--graph-N`). */
-export const GRAPH_COLORS = 8;
+/** Distinct lane colours (CSS reads `--graph-N`), the Git Graph extension's twelve. */
+export const GRAPH_COLORS = 12;
 
 function freeSlot(lanes: (string | null)[]): number {
   const i = lanes.indexOf(null);
@@ -88,6 +88,55 @@ export function layoutGraph(commits: readonly GraphCommit[]): GraphRow[] {
     rows.push({ col, color, top, bottom, width: Math.max(before.length, lanes.length, col + 1) });
   }
   return rows;
+}
+
+/** A line from one commit's dot height to the next row's, drawn as one smooth curve. */
+export interface GraphLink {
+  from: number;
+  to: number;
+  color: number;
+}
+
+/**
+ * Lines leaving row `i` downwards: each bottom edge, followed through the next row's top edge to
+ * the column where it arrives. Row `i` draws the first half of each, row `i + 1` the second, so
+ * a lane changes column in one smooth curve from dot to dot (as in Git Graph) instead of two.
+ */
+export function linksBelow(rows: readonly GraphRow[], i: number): GraphLink[] {
+  const next = rows[i + 1];
+  return (rows[i]?.bottom ?? []).map((e) => ({
+    from: e.from,
+    to: next?.top.find((t) => t.from === e.to)?.to ?? e.to,
+    color: e.color,
+  }));
+}
+
+/** A branch label with the remotes that point at the same commit (`main | origin`). */
+export interface RefGroup {
+  name: string;
+  kind: RefKind;
+  current: boolean;
+  /** Remote names (e.g. `origin`) whose branch of the same name is at this commit. */
+  remotes: string[];
+}
+
+/** Joins each remote branch into the label of the local branch with the same name. */
+export function groupRefs(labels: readonly RefLabel[]): RefGroup[] {
+  const locals = new Map<string, RefGroup>();
+  const out: RefGroup[] = [];
+  for (const l of labels) {
+    const g: RefGroup = { name: l.name, kind: l.kind, current: l.current, remotes: [] };
+    if (l.kind === 'branch') locals.set(l.name, g);
+    out.push(g);
+  }
+  return out.filter((g) => {
+    if (g.kind !== 'remote') return true;
+    const slash = g.name.indexOf('/');
+    const local = slash > 0 ? locals.get(g.name.slice(slash + 1)) : undefined;
+    if (!local) return true;
+    local.remotes.push(g.name.slice(0, slash));
+    return false;
+  });
 }
 
 export type RefKind = 'branch' | 'remote' | 'tag' | 'head' | 'other';

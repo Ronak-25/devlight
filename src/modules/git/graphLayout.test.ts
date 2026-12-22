@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { layoutGraph, parseRefs } from './graphLayout';
+import { groupRefs, layoutGraph, linksBelow, parseRefs } from './graphLayout';
 
 const c = (hash: string, ...parents: string[]) => ({ hash, parents });
 
@@ -67,5 +67,34 @@ describe('parseRefs', () => {
 
   it('shows a detached HEAD', () => {
     expect(parseRefs(['HEAD'])).toEqual([{ name: 'HEAD', kind: 'head', current: true }]);
+  });
+});
+
+describe('linksBelow', () => {
+  it('follows a lane into the column where it lands in the next row', () => {
+    // m merges s; s's lane (1) lands on a's dot (0) two rows down.
+    const rows = layoutGraph([c('m', 'b', 's'), c('s', 'a'), c('b', 'a'), c('a')]);
+    expect(linksBelow(rows, 0)).toEqual([
+      { from: 0, to: 0, color: 0 },
+      { from: 0, to: 1, color: 1 },
+    ]);
+    expect(linksBelow(rows, 2)).toEqual([
+      { from: 0, to: 0, color: 0 },
+      { from: 1, to: 0, color: 1 },
+    ]);
+    expect(linksBelow(rows, 3)).toEqual([]);
+  });
+});
+
+describe('groupRefs', () => {
+  it('joins a remote branch into the local label of the same name', () => {
+    const groups = groupRefs(
+      parseRefs(['HEAD -> refs/heads/main', 'refs/remotes/origin/main', 'refs/remotes/upstream/dev', 'tag: refs/tags/v1']),
+    );
+    expect(groups).toEqual([
+      { name: 'main', kind: 'branch', current: true, remotes: ['origin'] },
+      { name: 'upstream/dev', kind: 'remote', current: false, remotes: [] },
+      { name: 'v1', kind: 'tag', current: false, remotes: [] },
+    ]);
   });
 });

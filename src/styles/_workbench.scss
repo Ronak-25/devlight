@@ -2649,16 +2649,34 @@
     @include icon($icon-graph, 15px);
   }
 }
-// Lane colours: readable on both themes.
+// Lane colours: the Git Graph extension's twelve, in its order; a little deeper on light.
 :root {
-  --graph-0: #7d79ff;
-  --graph-1: #e5a33b;
-  --graph-2: #3fb68b;
-  --graph-3: #d4648a;
-  --graph-4: #4f8cff;
-  --graph-5: #2bb3c0;
-  --graph-6: #e07a4f;
-  --graph-7: #8fa63a;
+  --graph-0: #0085d9;
+  --graph-1: #d9008f;
+  --graph-2: #00d90a;
+  --graph-3: #d98500;
+  --graph-4: #a300d9;
+  --graph-5: #ff0000;
+  --graph-6: #00d9cc;
+  --graph-7: #e138e8;
+  --graph-8: #85d900;
+  --graph-9: #dc5b23;
+  --graph-10: #6f24d6;
+  --graph-11: #ffcc00;
+}
+[data-theme='light'] {
+  --graph-0: #0077c2;
+  --graph-1: #c2007f;
+  --graph-2: #00a608;
+  --graph-3: #c27700;
+  --graph-4: #9100c2;
+  --graph-5: #e00000;
+  --graph-6: #00a89e;
+  --graph-7: #c42ccc;
+  --graph-8: #6aa300;
+  --graph-9: #c44c18;
+  --graph-10: #6020c0;
+  --graph-11: #b38f00;
 }
 
 .git-graph {
@@ -2885,23 +2903,23 @@
     text-align: center;
     color: var(--fg-muted);
     &.s-A {
-      color: var(--graph-2);
+      color: var(--success);
     }
     &.s-M,
     &.s-T {
-      color: var(--graph-1);
+      color: var(--warning);
     }
     &.s-D {
       color: var(--danger);
     }
     &.s-R,
     &.s-C {
-      color: var(--graph-0);
+      color: var(--accent);
     }
   }
 }
 
-@for $i from 0 through 7 {
+@for $i from 0 through 11 {
   .git-graph__svg .gc#{$i} {
     stroke: var(--graph-#{$i});
     fill: var(--graph-#{$i});
@@ -2911,36 +2929,63 @@
   }
 }
 
-// Branch, remote and tag labels before the subject.
+// Branch, remote and tag labels before the subject, framed in the commit's lane colour (as in
+// Git Graph). A remote at the same commit joins its local branch: `main | origin`.
 .git-ref {
+  --lane: var(--accent);
   flex: none;
   display: inline-flex;
-  align-items: center;
+  align-items: stretch;
   height: 18px;
-  max-width: 180px;
-  padding: 0 6px;
+  max-width: 240px;
   overflow: hidden;
-  text-overflow: ellipsis;
   border-radius: 4px;
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--lane);
   font-size: 11px;
   font-weight: 500;
-  color: var(--fg-muted);
-  background: var(--bg-elev);
-  &--branch {
-    color: var(--accent);
-    border-color: color-mix(in srgb, var(--accent) 40%, transparent);
-    background: var(--accent-soft);
+  line-height: 16px;
+  color: var(--fg);
+  background: color-mix(in srgb, var(--lane) 12%, transparent);
+  &__name {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    padding: 0 6px 0 5px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    &::before {
+      @include icon($icon-branch, 11px);
+      flex: none;
+      color: var(--lane);
+    }
+  }
+  &__remote {
+    flex: none;
+    padding: 0 6px;
+    border-left: 1px solid var(--lane);
+    font-style: italic;
+    color: var(--fg-muted);
+  }
+  &--remote &__name {
+    font-style: italic;
+    color: var(--fg-muted);
   }
   &--tag {
-    color: var(--graph-1);
-    border-color: color-mix(in srgb, var(--graph-1) 40%, transparent);
+    border-style: dashed;
+    background: transparent;
   }
-  &--head,
+  &--tag &__name::before {
+    @include icon($icon-tag, 11px);
+  }
+  &--head &__name::before {
+    display: none;
+  }
+  // The checked-out branch: bold, with a stronger fill.
   &.is-current {
-    color: var(--accent-fg);
-    background: var(--accent);
-    border-color: var(--accent);
+    font-weight: 700;
+    background: color-mix(in srgb, var(--lane) 26%, transparent);
   }
 }
 
