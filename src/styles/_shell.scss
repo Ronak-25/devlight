@@ -65,7 +65,7 @@
   gap: 12px;
   padding: 0 10px 0 84px; // leave room for macOS traffic lights
   background: var(--frame);
-  // Full screen hides the window buttons: the project chip starts at the edge.
+  // Full screen hides the window buttons: the project tabs start at the edge.
   &.is-fullscreen {
     padding-left: 10px;
   }
@@ -83,114 +83,6 @@
   }
   &__right {
     flex: none;
-  }
-  // Project chip: [folder  name ············ ×]. The name opens a folder, × closes this one.
-  &__project {
-    display: flex;
-    align-items: center;
-    width: clamp(180px, 24vw, 300px);
-    min-width: 0;
-    height: 28px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: color-mix(in srgb, var(--fg) 3%, transparent);
-    transition: $transition;
-    &:hover {
-      border-color: var(--border-strong, var(--border));
-      background: var(--bg-hover);
-    }
-    &.is-empty {
-      width: auto;
-    }
-  }
-  &__project-open {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex: 1;
-    min-width: 0;
-    height: 100%;
-    padding: 0 10px;
-    border: 0;
-    border-radius: inherit;
-    background: none;
-    color: var(--fg);
-    font: inherit;
-    font-size: 13px;
-    font-weight: 600;
-    letter-spacing: -0.005em;
-    text-align: left;
-    cursor: pointer;
-    &::before {
-      @include icon($icon-folder, 15px);
-      color: var(--accent);
-    }
-    &:focus-visible {
-      outline: 2px solid var(--accent-ring);
-      outline-offset: -2px;
-    }
-  }
-  &__project-name {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  &__project-menu {
-    display: grid;
-    place-items: center;
-    flex: none;
-    width: 22px;
-    height: 22px;
-    padding: 0;
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: none;
-    color: var(--fg-muted);
-    cursor: pointer;
-    transition: $transition;
-    &::before {
-      @include icon($icon-chevron, 13px);
-      transform: rotate(90deg);
-    }
-    &:hover:not(:disabled),
-    &[aria-expanded='true'] {
-      background: color-mix(in srgb, var(--fg) 10%, transparent);
-      color: var(--fg);
-    }
-    &:focus-visible {
-      outline: 2px solid var(--accent-ring);
-      outline-offset: -2px;
-    }
-  }
-  &__project.is-empty &__project-menu {
-    margin-right: 3px;
-  }
-  &__project-close {
-    display: grid;
-    place-items: center;
-    flex: none;
-    width: 22px;
-    height: 22px;
-    margin-right: 3px;
-    padding: 0;
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: none;
-    color: var(--fg-muted);
-    cursor: pointer;
-    transition: $transition;
-    &::before {
-      @include icon($icon-close, 12px);
-    }
-    &:hover:not(:disabled) {
-      background: color-mix(in srgb, var(--fg) 10%, transparent);
-      color: var(--fg);
-    }
-    &:focus-visible {
-      outline: 2px solid var(--accent-ring);
-      outline-offset: -2px;
-    }
   }
 
   // Quiet, icon-led controls: the bar stays calm until you reach for it.
@@ -241,6 +133,227 @@
   &__right .btn[title^='Toggle light'] {
     margin-left: 8px;
   }
+}
+
+// ---- project tabs (Chrome-like) ---------------------------------------------------------------
+// One tab per open project of the window: folder icon, name, ×. The active one is lifted (the
+// colour of the work area, a thin accent line); the others are quiet until hovered.
+.ptabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  &__scroll {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    flex: 0 1 auto;
+    min-width: 0;
+    height: 100%;
+    padding: 0 2px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    scroll-behavior: smooth;
+    // A tab scrolled into view clears the fades.
+    scroll-padding-inline: 30px;
+    &::-webkit-scrollbar {
+      display: none;
+    }
+    // Fades where tabs are scrolled out of view.
+    &.fade-left {
+      -webkit-mask-image: linear-gradient(to right, transparent, #000 28px);
+      mask-image: linear-gradient(to right, transparent, #000 28px);
+    }
+    &.fade-right {
+      -webkit-mask-image: linear-gradient(to left, transparent, #000 28px);
+      mask-image: linear-gradient(to left, transparent, #000 28px);
+    }
+    &.fade-left.fade-right {
+      -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+      mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+    }
+  }
+  &__btn {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: 7px;
+    background: none;
+    color: var(--fg-muted);
+    cursor: pointer;
+    transition: $transition;
+    &::before {
+      @include icon($icon-plus, 15px);
+    }
+    &--list::before {
+      @include icon($icon-chevron, 13px);
+      transform: rotate(90deg);
+    }
+    &:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--fg) 9%, transparent);
+      color: var(--fg);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--accent-ring);
+      outline-offset: -2px;
+    }
+  }
+}
+
+.ptab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  // A fixed width (not a flex basis): WebKit sizes the strip from it, so tabs only shrink
+  // when they do not fit.
+  flex: 0 1 auto;
+  width: 196px;
+  min-width: 112px;
+  height: 30px;
+  padding: 0 5px 0 11px;
+  border-radius: 8px;
+  color: var(--fg-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: default;
+  user-select: none;
+  transition:
+    background-color 140ms var(--ease),
+    color 140ms var(--ease),
+    box-shadow 140ms var(--ease),
+    opacity 140ms var(--ease);
+  // Thin dividers between quiet tabs, as in Chrome.
+  & + &::before {
+    content: '';
+    position: absolute;
+    left: -2px;
+    top: 8px;
+    bottom: 8px;
+    width: 1px;
+    background: var(--border);
+    transition: opacity 140ms var(--ease);
+  }
+  &.is-active::before,
+  &.is-active + &::before,
+  &:hover::before,
+  &:hover + &::before {
+    opacity: 0;
+  }
+  &:hover:not(.is-active) {
+    background: color-mix(in srgb, var(--fg) 6%, transparent);
+    color: var(--fg);
+  }
+  &.is-active {
+    background: var(--bg-elev);
+    color: var(--fg);
+    font-weight: 600;
+    box-shadow:
+      0 0 0 1px var(--border),
+      0 1px 3px rgb(0 0 0 / 0.18);
+    // Accent line along the bottom edge.
+    &::after {
+      content: '';
+      position: absolute;
+      left: 12px;
+      right: 12px;
+      bottom: 0;
+      height: 2px;
+      border-radius: 2px 2px 0 0;
+      background: var(--accent);
+    }
+  }
+  &:focus-visible {
+    outline: 2px solid var(--accent-ring);
+    outline-offset: -2px;
+  }
+  &.is-dragging {
+    opacity: 0.45;
+  }
+  &.drop-before {
+    box-shadow: inset 2px 0 0 var(--accent);
+  }
+  &.drop-after {
+    box-shadow: inset -2px 0 0 var(--accent);
+  }
+  &.is-welcome {
+    flex: none;
+    width: auto;
+    min-width: 0;
+    padding-right: 14px;
+  }
+
+  &__icon {
+    flex: none;
+    &::before {
+      @include icon($icon-folder, 15px);
+      display: block;
+      color: var(--fg-subtle);
+      transition: color 140ms var(--ease);
+    }
+    &--home::before {
+      @include icon($icon-home, 15px);
+    }
+  }
+  &:hover &__icon::before {
+    color: var(--fg-muted);
+  }
+  &.is-active &__icon::before {
+    color: var(--accent);
+  }
+  &__name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    letter-spacing: -0.005em;
+  }
+  &__close {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: 0;
+    border-radius: 5px;
+    background: none;
+    color: var(--fg-muted);
+    opacity: 0;
+    cursor: pointer;
+    transition: $transition, opacity 120ms var(--ease);
+    &::before {
+      @include icon($icon-close, 11px);
+    }
+    &:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--fg) 12%, transparent);
+      color: var(--fg);
+    }
+    &:focus-visible {
+      opacity: 1;
+      outline: 2px solid var(--accent-ring);
+      outline-offset: -1px;
+    }
+  }
+  &:hover &__close,
+  &.is-active &__close {
+    opacity: 1;
+  }
+}
+
+[data-theme='light'] .ptab.is-active {
+  box-shadow:
+    0 0 0 1px var(--border),
+    0 1px 2px rgb(16 24 40 / 0.08);
 }
 
 // Narrower windows: icon-only controls before the labels crowd the bar (the text stays as the

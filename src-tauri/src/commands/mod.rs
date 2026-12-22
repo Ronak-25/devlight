@@ -14,6 +14,7 @@ pub mod markdown;
 pub mod resources;
 pub mod search;
 pub mod settings;
+pub mod tabs;
 pub mod terminal;
 pub mod workspace;
 

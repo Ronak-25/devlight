@@ -1,3 +1,4 @@
+import { closeActiveProjectTab, cycleProjectTab } from '../stores/projectTabs';
 import { lazy, Suspense, useEffect, useMemo, useRef, type CSSProperties } from 'react';
 import { TopBar } from './TopBar';
 import { StatusBar } from './StatusBar';
@@ -95,6 +96,10 @@ export function App() {
       ['Mod+\\', () => void toggleSplit()],
       ['Mod+1', () => focusPaneEditor(0)],
       ['Mod+2', () => focusPaneEditor(1)],
+      // Project tabs (Chrome-like): next / previous, close.
+      ['Mod+Alt+ArrowRight', () => cycleProjectTab(1)],
+      ['Mod+Alt+ArrowLeft', () => cycleProjectTab(-1)],
+      ['Mod+Shift+W', closeActiveProjectTab],
       ['Ctrl+Tab', () => cycleTab(1)],
       ['Ctrl+Shift+Tab', () => cycleTab(-1)],
       ['Mod+=', () => bumpFontSize(1)],

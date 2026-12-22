@@ -36,6 +36,8 @@ pub struct Workspace {
     pub initial_folder: Mutex<Option<PathBuf>>,
     pub terminals: TerminalManager,
     pub lsp: LspManager,
+    /// File watching is stopped while this project's tab is in the background.
+    pub paused: AtomicBool,
 }
 
 impl Workspace {
@@ -58,6 +60,7 @@ impl Workspace {
             c.store(true, std::sync::atomic::Ordering::Relaxed);
         }
         self.roots_mut()?.clear();
+        self.paused.store(false, std::sync::atomic::Ordering::Relaxed);
         Ok(())
     }
 
@@ -65,13 +68,48 @@ impl Workspace {
     pub fn root(&self) -> Option<PathBuf> {
         self.roots().ok()?.primary().ok().map(std::path::Path::to_path_buf)
     }
+
+    /// The open folder, or the one this page will open when it loads.
+    pub fn folder(&self) -> Option<PathBuf> {
+        self.root()
+            .or_else(|| self.initial_folder.lock().ok()?.clone())
+    }
+}
+
+/// The project tabs of one window, in order. Each tab is a page (webview) of its own, keyed by
+/// the page label; a page is created only when its tab is first shown. `pages` are the pages
+/// that exist (the window's own first page always does, even with no project: then it is the
+/// welcome page, or a spare one reused for the next tab).
+#[derive(Debug, Default, Clone)]
+pub struct WindowTabs {
+    pub order: Vec<String>,
+    pub active: Option<String>,
+    pub pages: Vec<String>,
+    /// Pages whose frontend has loaded and listens for events.
+    pub ready: Vec<String>,
+}
+
+/// Closing a window or quitting: each page in turn settles its unsaved work.
+#[derive(Debug, Clone)]
+pub struct CloseChain {
+    pub pending: std::collections::VecDeque<String>,
+    pub then: CloseThen,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CloseThen {
+    DestroyWindow(String),
+    Quit,
 }
 
 /// Process-wide state managed by Tauri.
 pub struct AppState {
     db: Mutex<Database>,
-    /// Each window's project, by window label.
+    /// Each page's project, by page (webview) label.
     windows: Mutex<HashMap<String, Arc<Workspace>>>,
+    /// Project tabs, by window label.
+    pub tabs: Mutex<HashMap<String, WindowTabs>>,
+    pub closing: Mutex<Option<CloseChain>>,
     #[cfg(feature = "db")]
     pub databases: crate::database::DbManager,
     pub resources: std::sync::Arc<crate::resources::Sampler>,
@@ -82,6 +120,8 @@ impl AppState {
         Self {
             db: Mutex::new(db),
             windows: Mutex::new(HashMap::new()),
+            tabs: Mutex::new(HashMap::new()),
+            closing: Mutex::new(None),
             #[cfg(feature = "db")]
             databases: crate::database::DbManager::default(),
             resources: std::sync::Arc::default(),

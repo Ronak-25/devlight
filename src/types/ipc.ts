@@ -103,6 +103,24 @@ export interface FsChangedPayload {
 
 type NoArgs = Record<string, never>;
 
+/** One project tab of the window (a page of its own). */
+export interface ProjectTab {
+  label: string;
+  name: string;
+  root: string;
+  active: boolean;
+}
+
+export interface ProjectTabs {
+  tabs: ProjectTab[];
+  /** The label of the asking page: which tab is this page. */
+  me: string;
+}
+
+export interface CloseCheckPayload {
+  reason: 'tab' | 'window' | 'quit';
+}
+
 /** Every backend command, its arguments and its result. Single source of truth for IPC typing. */
 export interface RuntimeInfo {
   id: string;
@@ -244,12 +262,19 @@ export interface CommandMap {
   quit_app: { args: NoArgs; result: null };
   bench_log: { args: { line: string }; result: null };
   /** `newWindow`: open the chosen folder in a new window (result `null`). */
-  pick_workspace: { args: { newWindow?: boolean }; result: Workspace | null };
+  pick_workspace: { args: { newWindow?: boolean; newTab?: boolean }; result: Workspace | null };
   open_initial_folder: { args: NoArgs; result: Workspace | null };
-  open_recent_project: { args: { id: number; newWindow?: boolean }; result: Workspace | null };
+  open_recent_project: { args: { id: number; newWindow?: boolean; newTab?: boolean }; result: Workspace | null };
   new_window: { args: NoArgs; result: null };
   /** Asks for a parent folder, clones into it and opens the clone (`null` when cancelled or opened in a new window). */
-  clone_repository: { args: { url: string; newWindow?: boolean }; result: Workspace | null };
+  clone_repository: { args: { url: string; newWindow?: boolean; newTab?: boolean }; result: Workspace | null };
+  project_tabs: { args: NoArgs; result: ProjectTabs };
+  project_page_ready: { args: NoArgs; result: null };
+  project_tab_switch: { args: { label: string }; result: null };
+  project_tab_move: { args: { label: string; to: number }; result: null };
+  project_tab_close: { args: { label: string }; result: null };
+  project_show_self: { args: NoArgs; result: null };
+  close_check_reply: { args: { ok: boolean }; result: null };
   close_workspace: { args: NoArgs; result: null };
   list_recent_projects: { args: NoArgs; result: RecentProject[] };
   remove_recent_project: { args: { id: number }; result: null };

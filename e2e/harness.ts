@@ -25,6 +25,10 @@ const files = new Map<string, string>([
 const LOGO_PNG = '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';
 const mtimes = new Map<string, number>([...files.keys()].map((p) => [p, 1_700_000_000_000]));
 const kv = new Map<string, string>();
+// `?session`: the demo project was closed with two files open, app.ts in front.
+if (new URLSearchParams(location.search).has('session')) {
+  kv.set(`session.files.${ROOT}`, JSON.stringify({ files: [`${ROOT}/README.md`, `${ROOT}/src/app.ts`, `${ROOT}/gone.txt`], active: `${ROOT}/src/app.ts` }));
+}
 const calls: string[] = [];
 const writes: { path: string; content: string }[] = [];
 const unknown = new Set<string>();
@@ -40,6 +44,30 @@ const gitHealth = { fail: new URLSearchParams(location.search).has('gitfail') };
 const h = (n: number) => String(n).repeat(40);
 // `?biggraph`: a branchy history for looking at the Git Graph (several lanes, merges, refs).
 const bigGraph = new URLSearchParams(location.search).has('biggraph');
+// Project tabs of this window (the backend owns them in the app). `?tabs=N`: N more projects
+// open in tabs already (for the overflow).
+interface HarnessTab {
+  label: string;
+  name: string;
+  root: string;
+  active: boolean;
+}
+let projectTabs: HarnessTab[] = Array.from({ length: Number(new URLSearchParams(location.search).get('tabs') ?? 0) }, (_, i) => ({
+  label: `main-p${i + 2}`,
+  name: `project-${i + 2}`,
+  root: `/work/project-${i + 2}`,
+  active: false,
+}));
+let nextTab = projectTabs.length + 2;
+function openTab(name: string, root: string): void {
+  const existing = projectTabs.find((t) => t.root === root);
+  const label = existing?.label ?? (root === ROOT ? 'main' : `main-p${nextTab++}`);
+  if (!existing) {
+    const at = projectTabs.findIndex((t) => t.active) + 1;
+    projectTabs.splice(at > 0 ? at : projectTabs.length, 0, { label, name, root, active: false });
+  }
+  projectTabs = projectTabs.map((t) => ({ ...t, active: t.label === label }));
+}
 const g = (n: number): string => `${n.toString(16).padStart(4, '0')}`.repeat(10);
 const bigLog = [
   [20, [19, 18], ['HEAD -> refs/heads/main', 'refs/remotes/origin/main'], 'Merge branch feature/login'],
@@ -111,8 +139,36 @@ function handle(cmd: string, a: Record<string, unknown>): unknown {
   switch (cmd) {
     case 'app_info':
       return { version: 'e2e', platform: 'macos', arch: 'aarch64' };
-    case 'mark_ready':
     case 'close_workspace':
+      projectTabs = projectTabs.filter((t) => t.label !== 'main');
+      if (projectTabs.length && !projectTabs.some((t) => t.active)) projectTabs[0]!.active = true;
+      return null;
+    case 'project_tabs':
+      return { tabs: projectTabs, me: 'main' };
+    case 'project_tab_switch':
+      opened.push({ cmd, ...a });
+      projectTabs = projectTabs.map((t) => ({ ...t, active: t.label === a.label }));
+      return null;
+    case 'project_tab_close':
+      opened.push({ cmd, ...a });
+      if (a.label !== 'main') {
+        const wasActive = projectTabs.find((t) => t.label === a.label)?.active;
+        projectTabs = projectTabs.filter((t) => t.label !== a.label);
+        if (wasActive && projectTabs[0]) projectTabs[0].active = true;
+      }
+      return null;
+    case 'project_tab_move': {
+      opened.push({ cmd, ...a });
+      const from = projectTabs.findIndex((t) => t.label === a.label);
+      const [tab] = projectTabs.splice(from, 1);
+      if (tab) projectTabs.splice(Number(a.to), 0, tab);
+      return null;
+    }
+    case 'project_page_ready':
+    case 'project_show_self':
+    case 'close_check_reply':
+      return null;
+    case 'mark_ready':
     case 'cancel_search':
     case 'remove_recent_project':
       return null;
@@ -132,18 +188,35 @@ function handle(cmd: string, a: Record<string, unknown>): unknown {
         : [];
     case 'open_recent_project':
       opened.push({ cmd, ...a });
+      if (a.newTab) {
+        const p = { 1: ['demo', ROOT], 2: ['backend-api', '/Users/me/code/backend-api'], 3: ['web-app', '/Users/me/code/web-app'] }[Number(a.id)];
+        if (p) openTab(p[0]!, p[1]!);
+        return null;
+      }
+      openTab('demo', ROOT);
       return a.newWindow ? null : { id: Number(a.id), root: ROOT, name: 'demo' };
     case 'clone_repository':
       opened.push({ cmd, ...a });
+      if (a.newTab) {
+        openTab('repo', '/work/repo');
+        return null;
+      }
+      openTab('demo', ROOT);
       return a.newWindow ? null : { id: 9, root: ROOT, name: 'demo' };
     case 'open_initial_folder':
       return null;
     case 'pick_workspace':
-      // With a project open, the app asks for a new window: this window keeps its project.
+      // With a project open, the folder opens as a new project tab: this page keeps its project.
       if (a.newWindow) {
         newWindows++;
         return null;
       }
+      if (a.newTab) {
+        opened.push({ cmd, ...a });
+        openTab('other-app', '/work/other-app');
+        return null;
+      }
+      openTab('demo', ROOT);
       return { id: 1, root: ROOT, name: 'demo' };
     case 'list_dir': {
       if (!dirs().has(path)) fail('NotFound', path);
@@ -329,6 +402,6 @@ function handle(cmd: string, a: Record<string, unknown>): unknown {
 (globalThis as { isTauri?: boolean }).isTauri = true;
 mockWindows('main');
 mockIPC((cmd, payload) => handle(cmd, (payload ?? {}) as Record<string, unknown>), { shouldMockEvents: true });
-(window as unknown as { __e2e: unknown }).__e2e = { calls, writes, files, unknown, git: gitHealth, opened, get newWindows() { return newWindows; } };
+(window as unknown as { __e2e: unknown }).__e2e = { calls, writes, files, unknown, kv, git: gitHealth, opened, get newWindows() { return newWindows; } };
 
 await import('../src/main');

@@ -1,9 +1,11 @@
 import { confirmCloseTerminals } from '../modules/terminal/terminalActions';
 import { create } from 'zustand';
 import { workspaceService } from '../services/workspace';
+import { refreshProjectTabs } from './projectTabs';
 import { notify, notifyError } from './notify';
 import { askText } from './dialog';
 import { closeAllDocuments } from '../modules/editor/editorApi';
+import { flushEditorSession, holdEditorSession } from '../modules/editor/editorSession';
 import type { RecentProject, Workspace } from '../types/ipc';
 
 interface WorkspaceState {
@@ -36,7 +38,12 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => {
   /** Open documents belong to the current workspace: settle unsaved changes before switching. */
   async function leaveCurrent(): Promise<boolean> {
     if (!get().current) return true;
-    return (await closeAllDocuments()) && (await confirmCloseTerminals('Close Folder'));
+    // Remember this project's open files first: closing empties the editor.
+    flushEditorSession();
+    holdEditorSession(true);
+    const ok = (await closeAllDocuments()) && (await confirmCloseTerminals('Close Folder'));
+    if (!ok) holdEditorSession(false);
+    return ok;
   }
 
   return {
@@ -56,11 +63,12 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => {
         const ws = await workspaceService.openInitial();
         if (ws) set({ current: ws });
       }),
-    // With a project open, another folder opens in its own window (like VS Code); this one stays.
+    // With a project open, another folder opens as a new project tab; this one stays as it is.
     pick: () =>
       run('Could not open folder', async () => {
         if (get().current) {
-          await workspaceService.pick(true);
+          await workspaceService.pickInTab();
+          refreshProjectTabs();
           set({ recent: await workspaceService.listRecent() });
           return;
         }
@@ -70,7 +78,8 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => {
     openRecent: (id) =>
       run('Could not open project', async () => {
         if (get().current) {
-          await workspaceService.openRecent(id, true);
+          await workspaceService.openRecentInTab(id);
+          refreshProjectTabs();
           set({ recent: await workspaceService.listRecent() });
           return;
         }
@@ -90,12 +99,13 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => {
       if (!url) return;
       await run('Could not clone the repository', async () => {
         notify('Cloning… this can take a while for large repositories.');
-        // With a project open the clone opens in its own window; this one stays as it is.
-        const inNewWindow = get().current !== null;
-        const ws = await workspaceService.cloneRepository(url.trim(), inNewWindow);
+        // With a project open the clone opens as a new project tab; this one stays as it is.
+        const inNewTab = get().current !== null;
+        const ws = inNewTab ? await workspaceService.cloneInTab(url.trim()) : await workspaceService.cloneRepository(url.trim());
         if (ws) set({ current: ws });
+        refreshProjectTabs();
         set({ recent: await workspaceService.listRecent() });
-        notify(inNewWindow ? 'Cloned. The repository opened in a new window.' : 'Cloned and opened.', 'info');
+        notify(inNewTab ? 'Cloned. The repository opened in a new tab.' : 'Cloned and opened.', 'info');
       });
     },
     removeRecent: (id) =>
@@ -108,6 +118,7 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => {
         if (!(await leaveCurrent())) return;
         await workspaceService.close();
         set({ current: null });
+        refreshProjectTabs();
       }),
   };
 });

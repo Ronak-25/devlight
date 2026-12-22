@@ -1,9 +1,20 @@
 import { call } from './ipc';
-import type { RecentProject, Workspace } from '../types/ipc';
+import type { ProjectTabs, RecentProject, Workspace } from '../types/ipc';
 
 export const workspaceService = {
   /** With `newWindow`, the folder opens in a new window (or the window that has it comes forward). */
   pick: (newWindow = false): Promise<Workspace | null> => call('pick_workspace', { newWindow }),
+  /** Opens the chosen folder as a project tab of this window (or brings its tab forward). */
+  pickInTab: (): Promise<Workspace | null> => call('pick_workspace', { newTab: true }),
+  openRecentInTab: (id: number): Promise<Workspace | null> => call('open_recent_project', { id, newTab: true }),
+  cloneInTab: (url: string): Promise<Workspace | null> => call('clone_repository', { url, newTab: true }),
+  tabs: (): Promise<ProjectTabs> => call('project_tabs'),
+  pageReady: (): Promise<null> => call('project_page_ready'),
+  switchTab: (label: string): Promise<null> => call('project_tab_switch', { label }),
+  moveTab: (label: string, to: number): Promise<null> => call('project_tab_move', { label, to }),
+  closeTab: (label: string): Promise<null> => call('project_tab_close', { label }),
+  showSelf: (): Promise<null> => call('project_show_self'),
+  closeCheckReply: (ok: boolean): Promise<null> => call('close_check_reply', { ok }),
   openInitial: (): Promise<Workspace | null> => call('open_initial_folder'),
   openRecent: (id: number, newWindow = false): Promise<Workspace | null> => call('open_recent_project', { id, newWindow }),
   newWindow: (): Promise<null> => call('new_window'),

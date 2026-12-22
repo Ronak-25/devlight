@@ -39,6 +39,13 @@ macro_rules! app_handlers {
             commands::workspace::close_workspace,
             commands::workspace::list_recent_projects,
             commands::workspace::remove_recent_project,
+            commands::tabs::project_tabs,
+            commands::tabs::project_page_ready,
+            commands::tabs::project_tab_switch,
+            commands::tabs::project_tab_move,
+            commands::tabs::project_tab_close,
+            commands::tabs::project_show_self,
+            commands::tabs::close_check_reply,
             commands::fs::list_dir,
             commands::fs::read_text_file,
             commands::fs::read_image_file,
@@ -135,18 +142,28 @@ pub fn run() {
             let db = Database::open(&data_dir.join("devlite.db"))?;
             let state = AppState::new(db);
             // `devlite <folder>`: the user chose this folder by launching the app with it.
-            if let Some(arg) = std::env::args_os()
+            let cli = std::env::args_os()
                 .skip(1)
                 .find(|a| !a.to_string_lossy().starts_with('-'))
-            {
-                let path = std::path::PathBuf::from(arg);
-                if path.is_dir() {
+                .map(std::path::PathBuf::from)
+                .filter(|p| p.is_dir());
+            // The project tabs of last time come back (only the active one loads now).
+            if let Err(e) = commands::tabs::restore_session(&state, cli.clone()) {
+                log::warn!("could not restore the project tabs: {e}");
+                if let Some(path) = cli {
                     *state::lock(&state.workspace("main").initial_folder)? = Some(path);
                 }
             }
             app.manage(state);
             menu::install(app)?;
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            // The close button: every project tab of the window settles its unsaved work first.
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                commands::tabs::start_window_close(window.app_handle(), window.label());
+            }
         })
         .invoke_handler(handlers())
         .build(tauri::generate_context!())
@@ -158,15 +175,8 @@ pub fn run() {
                 event: tauri::WindowEvent::Destroyed,
                 ..
             } => {
-                if let Some(ws) = app
-                    .try_state::<AppState>()
-                    .and_then(|s| s.remove_workspace(&label))
-                {
-                    std::thread::spawn(move || {
-                        if let Err(e) = ws.close() {
-                            log::warn!("closing the project of {label}: {e}");
-                        }
-                    });
+                if let Some(state) = app.try_state::<AppState>() {
+                    commands::tabs::on_window_destroyed(&state, &label);
                 }
             }
             tauri::RunEvent::Exit => {
