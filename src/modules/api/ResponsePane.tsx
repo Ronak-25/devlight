@@ -70,31 +70,60 @@ export function ResponsePane({ tab }: { tab: ApiTab }) {
   if (tab.loading) {
     return (
       <section className="api-res api-res--center" aria-label="Response">
-        <span className="api-spinner" aria-hidden="true" />
-        <p>Sending request…</p>
-        <button type="button" className="btn btn--small" onClick={() => cancel(tab.id)}>
-          Cancel
-        </button>
+        <div className="api-empty">
+          <span className="api-spinner api-spinner--big" aria-hidden="true" />
+          <h2>Sending request…</h2>
+          <p className="api-empty__url">{tab.request.url}</p>
+          <button type="button" className="btn" onClick={() => cancel(tab.id)}>
+            Cancel
+          </button>
+        </div>
       </section>
     );
   }
   if (tab.error) {
     return (
       <section className="api-res api-res--center" aria-label="Response">
-        <div className="api-res__error" role="alert">
-          <strong>{tab.error === 'Request cancelled.' ? 'Request cancelled' : 'Could not send the request'}</strong>
-          {tab.error === 'Request cancelled.' ? null : <p>{tab.error}</p>}
-        </div>
+        {tab.error === 'Request cancelled.' ? (
+          <div className="api-empty" role="alert">
+            <span className="api-empty__art api-empty__art--stop" aria-hidden="true" />
+            <h2>Request cancelled</h2>
+            <p>Click Send to try again.</p>
+          </div>
+        ) : (
+          <div className="api-res__error" role="alert">
+            <span className="api-res__error-icon" aria-hidden="true" />
+            <div>
+              <strong>Could not send the request</strong>
+              <p>{tab.error}</p>
+            </div>
+          </div>
+        )}
       </section>
     );
   }
   if (!res) {
     return (
       <section className="api-res api-res--center" aria-label="Response">
-        <p className="muted">Enter a URL and click Send to get a response.</p>
-        <p className="muted api-res__hint">
-          <kbd>⌘</kbd> <kbd>↵</kbd> Send · <kbd>⌘</kbd> <kbd>S</kbd> Save
-        </p>
+        <div className="api-empty">
+          <span className="api-empty__art" aria-hidden="true" />
+          <h2>Ready when you are</h2>
+          <p>Enter a URL and click Send. The response shows up here.</p>
+          <div className="api-empty__keys">
+            <span>
+              <kbd>⌘</kbd>
+              <kbd>↵</kbd> Send
+            </span>
+            <span>
+              <kbd>⌘</kbd>
+              <kbd>S</kbd> Save
+            </span>
+            <span>
+              <kbd>⌘</kbd>
+              <kbd>T</kbd> New tab
+            </span>
+          </div>
+        </div>
       </section>
     );
   }
@@ -123,12 +152,14 @@ export function ResponsePane({ tab }: { tab: ApiTab }) {
         <span className={`api-status s-${statusClass(res.status)}`} title="Status">
           {res.status} {res.statusText}
         </span>
-        <span className="api-meta" title="Response time">
-          {formatMs(res.timeMs)}
+        <span className="api-meta api-meta--time" title="Response time">
+          <span>{formatMs(res.timeMs)}</span>
         </span>
-        <span className="api-meta" title={res.truncated ? 'Cut off at 10 MB' : 'Response size'}>
-          {formatBytes(res.size)}
-          {res.truncated ? '+' : ''}
+        <span className="api-meta api-meta--size" title={res.truncated ? 'Cut off at 10 MB' : 'Response size'}>
+          <span>
+            {formatBytes(res.size)}
+            {res.truncated ? '+' : ''}
+          </span>
         </span>
       </div>
       {res.truncated ? <p className="api-res__note api-res__note--warn">The response is larger than 10 MB; only the first 10 MB were read.</p> : null}

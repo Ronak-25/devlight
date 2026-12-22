@@ -70,7 +70,7 @@ const makeTab = (request: ApiRequest, saved: ApiTab['saved'] = null): ApiTab => 
   unresolved: [],
 });
 
-export const useApiStore = create<ApiState>()(() => ({
+const EMPTY: ApiState = {
   loaded: false,
   tabs: [],
   active: null,
@@ -79,33 +79,65 @@ export const useApiStore = create<ApiState>()(() => ({
   activeEnv: null,
   history: [],
   side: 'collections',
-}));
+};
+
+export const useApiStore = create<ApiState>()(() => EMPTY);
 
 const get = useApiStore.getState;
 const set = useApiStore.setState;
 
 // ---- Persistence -------------------------------------------------------------------------------
 
-const timers = new Map<string, ReturnType<typeof setTimeout>>();
+const timers = new Map<keyof typeof KEYS, ReturnType<typeof setTimeout>>();
+
+function save(key: keyof typeof KEYS, s: ApiState = get()): Promise<unknown> {
+  timers.delete(key);
+  const value =
+    key === 'session'
+      ? { tabs: s.tabs.map((t) => ({ request: t.request, saved: t.saved, dirty: t.dirty })), active: s.tabs.findIndex((t) => t.id === s.active), activeEnv: s.activeEnv, side: s.side }
+      : s[key];
+  return storage.set(KEYS[key], value).catch(() => undefined);
+}
 
 function persist(key: keyof typeof KEYS): void {
   clearTimeout(timers.get(key));
   timers.set(
     key,
-    setTimeout(() => {
-      const s = get();
-      const value =
-        key === 'session'
-          ? { tabs: s.tabs.map((t) => ({ request: t.request, saved: t.saved, dirty: t.dirty })), active: s.tabs.findIndex((t) => t.id === s.active), activeEnv: s.activeEnv, side: s.side }
-          : s[key];
-      void storage.set(KEYS[key], value).catch(() => undefined);
-    }, 400),
+    setTimeout(() => void save(key), 400),
   );
+}
+
+/**
+ * Turning the tool off: stops requests still running, writes any change not saved yet, then
+ * drops everything it holds in memory (tabs, responses, collections, history). Turning it on
+ * again reads it all back from storage.
+ */
+let unloading: Promise<unknown> | null = null;
+
+export function unloadApiData(): Promise<unknown> {
+  const s = get();
+  for (const t of s.tabs) {
+    if (t.sendId !== null) void call('http_cancel', { id: t.sendId }).catch(() => undefined);
+  }
+  const pending = [...timers.keys()];
+  for (const key of pending) clearTimeout(timers.get(key));
+  set(EMPTY, true);
+  if (!s.loaded) return Promise.resolve();
+  // Unsaved edits of open tabs are kept with the session, so it is always written.
+  const keys = [...new Set<keyof typeof KEYS>([...pending, 'session'])];
+  const done = Promise.all(keys.map((key) => save(key, s))).finally(() => {
+    if (unloading === done) unloading = null;
+  });
+  unloading = done;
+  return done;
 }
 
 const rows = (v: unknown): KV[] => normalizeRequest({ headers: v })?.headers ?? [];
 
 export async function loadApiData(): Promise<void> {
+  if (get().loaded) return;
+  // Turned off and on again quickly: read back only after the last writes landed.
+  if (unloading) await unloading;
   if (get().loaded) return;
   const [c, e, h, s] = await Promise.all(
     [KEYS.collections, KEYS.environments, KEYS.history, KEYS.session].map((k) => storage.get(k).catch(() => undefined)),
@@ -392,7 +424,9 @@ export async function deleteRequest(collectionId: string, requestId: string): Pr
 // ---- Environments ------------------------------------------------------------------------------
 
 export async function newEnvironment(): Promise<void> {
-  const n = await askText({ title: 'New Environment', message: 'For example Local, Staging or Production.', initial: 'Local', validate: (v) => (v.trim() ? null : 'Enter a name.') });
+  const taken = new Set(get().environments.map((e) => e.name.toLowerCase()));
+  const initial = ['Local', 'Staging', 'Production'].find((x) => !taken.has(x.toLowerCase())) ?? `Environment ${get().environments.length + 1}`;
+  const n = await askText({ title: 'New Environment', message: 'For example Local, Staging or Production.', initial, validate: (v) => (v.trim() ? null : 'Enter a name.') });
   if (!n?.trim()) return;
   const env: Environment = { id: uid(), name: n.trim(), vars: [] };
   set((s) => ({ environments: [...s.environments, env], activeEnv: s.activeEnv ?? env.id }));

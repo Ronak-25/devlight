@@ -45,6 +45,7 @@ export function RequestBar({ tab }: { tab: ApiTab }) {
         else void send(tab.id);
       }}
     >
+      <div className="api-bar__group">
       <select
         className={`api-bar__method ${methodClass(r.method)}`}
         aria-label="Method"
@@ -69,10 +70,11 @@ export function RequestBar({ tab }: { tab: ApiTab }) {
           edit((x) => ({ ...x, url, params: paramsFromUrl(url, x.params), pathVars: syncPathVars(url, x.pathVars) }));
         }}
       />
-      <button type="submit" className={`btn ${tab.loading ? '' : 'btn--primary'} api-bar__send`}>
+      </div>
+      <button type="submit" className={`btn api-bar__send ${tab.loading ? 'is-cancel' : 'btn--primary'}`} title={tab.loading ? 'Cancel' : 'Send (⌘↵)'}>
         {tab.loading ? 'Cancel' : 'Send'}
       </button>
-      <button type="button" className="btn api-bar__save" title="Save (⌘S)" onClick={() => void saveTab(tab.id)}>
+      <button type="button" className={`btn api-bar__save ${tab.dirty ? 'is-dirty' : ''}`} title="Save (⌘S)" onClick={() => void saveTab(tab.id)}>
         Save
       </button>
     </form>

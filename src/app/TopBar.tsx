@@ -75,12 +75,14 @@ export function TopBar() {
         ))}
         <button
           type="button"
-          className={`btn btn--toggle topbar__api ${apiEnabled ? 'is-on' : ''}`}
-          aria-pressed={apiEnabled}
-          title={apiEnabled ? 'Turn off API Testing (frees its memory)' : 'Turn on API Testing (Postman-like requests)'}
+          role="switch"
+          className={`btn topbar__api ${apiEnabled ? 'is-on' : ''}`}
+          aria-checked={apiEnabled}
+          title={apiEnabled ? 'POSTMAN (API testing) is on. Click to turn it off and free its memory.' : 'POSTMAN (API testing) is off. Click to turn it on.'}
           onClick={() => setApiEnabled(!apiEnabled)}
         >
-          API
+          POSTMAN
+          <span className="topbar__switch" aria-hidden="true" />
         </button>
         <button
           type="button"

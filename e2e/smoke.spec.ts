@@ -538,7 +538,7 @@ test('source control works like VS Code: groups, menus and the commit button', a
   await expect(scm.locator('.scm__row.is-open', { hasText: 'util.py' })).toBeVisible();
 });
 
-test('API Testing loads only when turned on, and sends, saves and reuses requests', async ({ page }) => {
+test('POSTMAN (API testing) loads only when turned on, and sends, saves and reuses requests', async ({ page }) => {
   const apiFiles: string[] = [];
   page.on('request', (r) => {
     if (/ApiClient/.test(r.url())) apiFiles.push(r.url());
@@ -553,14 +553,14 @@ test('API Testing loads only when turned on, and sends, saves and reuses request
   expect(apiFiles).toEqual([]);
 
   // On: the view opens (its chunk loads now).
-  await page.getByRole('button', { name: 'API', exact: true }).click();
-  const view = page.getByRole('region', { name: 'API Testing' });
+  await page.getByRole('switch', { name: 'POSTMAN' }).click();
+  const view = page.getByRole('region', { name: 'POSTMAN' });
   await expect(view).toBeVisible();
   expect(apiFiles.length).toBeGreaterThan(0);
 
   // Environment with a variable.
-  await view.getByRole('button', { name: 'Manage' }).click();
-  await view.getByRole('button', { name: '+ New Environment' }).click();
+  await view.getByRole('button', { name: 'Manage environments' }).click();
+  await view.getByRole('button', { name: 'New Environment' }).click();
   await page.getByRole('dialog').getByRole('textbox').fill('Local');
   await page.getByRole('dialog').getByRole('textbox').press('Enter');
   const vars = view.getByRole('table', { name: /Variables of Local/ });
@@ -642,9 +642,9 @@ test('API Testing loads only when turned on, and sends, saves and reuses request
   await expect(view).toHaveCount(0);
 
   // Off: the view and its icon are gone; saved collections come back when it is turned on again.
-  await page.getByRole('button', { name: 'API', exact: true }).click();
+  await page.getByRole('switch', { name: 'POSTMAN' }).click();
   await expect(page.locator('.sidebar__tab[data-view="api"]')).toHaveCount(0);
   await page.waitForTimeout(500); // saves are debounced
-  await page.getByRole('button', { name: 'API', exact: true }).click();
+  await page.getByRole('switch', { name: 'POSTMAN' }).click();
   await expect(view.getByRole('button', { name: /POST\s*Create user/ })).toBeVisible();
 });

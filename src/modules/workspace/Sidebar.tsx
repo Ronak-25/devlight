@@ -55,10 +55,10 @@ export function Sidebar({ root, open = true }: { root: string | null; open?: boo
             className={`sidebar__tab sidebar__tab--api ${apiOpen ? 'is-active' : ''}`}
             data-view="api"
             aria-pressed={apiOpen}
-            title={apiOpen ? 'Hide API Testing' : 'API Testing'}
+            title={apiOpen ? 'Hide POSTMAN' : 'POSTMAN'}
             onClick={() => setApiOpen(!apiOpen)}
           >
-            API Testing
+            POSTMAN
           </button>
         ) : null}
       </header>

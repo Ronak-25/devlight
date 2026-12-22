@@ -218,24 +218,40 @@ function handle(cmd: string, a: Record<string, unknown>): unknown {
       ];
     case 'git_tags':
       return ['v2.0.0', 'v1.0.0'];
-    // API Testing: echoes the request back as JSON. `/slow` never answers (until cancelled),
-    // `/down` fails like an unreachable server, `/missing` is a 404.
+    // API Testing: echoes the request back as JSON. Special paths: `/slow` never answers (until
+    // cancelled), `/down` fails like an unreachable server, `/missing` 404, `/boom` 500,
+    // `/moved` 301, `/html` a page, `/image` a PNG, `/binary` a zip, `/huge` a cut-off body.
     case 'http_send': {
       const r = a.request as { url: string; method: string; headers: [string, string][]; body: unknown };
       opened.push({ cmd, request: r });
-      if (r.url.includes('/slow')) return new Promise(() => undefined);
-      if (r.url.includes('/down')) fail('Http', `Could not connect to ${r.url}. Is the server running?`);
-      const body = JSON.stringify({ method: r.method, url: r.url, headers: Object.fromEntries(r.headers), body: r.body });
-      return {
-        status: r.url.includes('/missing') ? 404 : 200,
-        statusText: r.url.includes('/missing') ? 'Not Found' : 'OK',
-        headers: [['content-type', 'application/json; charset=utf-8'], ['x-request-id', 'abc123']],
+      const u = r.url;
+      if (u.includes('/slow')) return new Promise(() => undefined);
+      if (u.includes('/down')) fail('Http', `Could not connect to ${u}. Is the server running?`);
+      const reply = (status: number, statusText: string, type: string, body: string, extra: Record<string, unknown> = {}) => ({
+        status,
+        statusText,
+        headers: [['content-type', type], ['x-request-id', 'abc123']],
         body,
         encoding: 'text',
         size: body.length,
         truncated: false,
         timeMs: 42,
-      };
+        ...extra,
+      });
+      if (u.includes('/html')) return reply(200, 'OK', 'text/html', '<h1>Hello page</h1>');
+      if (u.includes('/image'))
+        return reply(200, 'OK', 'image/png', 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', {
+          encoding: 'base64',
+          size: 68,
+        });
+      if (u.includes('/binary')) return reply(200, 'OK', 'application/zip', '', { encoding: 'binary', size: 2048 });
+      if (u.includes('/huge')) return reply(200, 'OK', 'text/plain', 'x'.repeat(1000), { size: 10 * 1024 * 1024, truncated: true });
+      if (u.includes('/moved')) return reply(301, 'Moved Permanently', 'text/plain', 'see /new');
+      if (u.includes('/boom')) return reply(500, 'Internal Server Error', 'application/json', '{"error":"boom"}');
+      const body = JSON.stringify({ method: r.method, url: u, headers: Object.fromEntries(r.headers), body: r.body });
+      return u.includes('/missing')
+        ? reply(404, 'Not Found', 'application/json; charset=utf-8', body)
+        : reply(200, 'OK', 'application/json; charset=utf-8', body);
     }
     case 'http_cancel':
       opened.push({ cmd, ...a });
