@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { runningInTauri } from '../services/ipc';
-import { openContextMenu, type MenuItem } from '../components/ContextMenu';
 import { useLayoutStore, type PanelId } from '../stores/layout';
-import { useWorkspaceStore } from '../stores/workspace';
+import { ProjectTabs } from './ProjectTabs';
 import { updateSettings, useSettingsStore } from '../modules/settings/settingsStore';
 import { setApiEnabled, useUiStore } from '../stores/ui';
 
@@ -14,10 +13,6 @@ const TOGGLES: ReadonlyArray<readonly [PanelId, string, string]> = [
 ];
 
 export function TopBar() {
-  const workspace = useWorkspaceStore((s) => s.current);
-  const busy = useWorkspaceStore((s) => s.busy);
-  const pick = useWorkspaceStore((s) => s.pick);
-  const close = useWorkspaceStore((s) => s.close);
   const visible = useLayoutStore((s) => s.visible);
   const toggle = useLayoutStore((s) => s.toggle);
   const theme = useSettingsStore((s) => s.theme);
@@ -27,38 +22,7 @@ export function TopBar() {
   return (
     <header className={`topbar ${fullscreen ? 'is-fullscreen' : ''}`} data-tauri-drag-region>
       <div className="topbar__left" data-tauri-drag-region>
-        {/* One chip for the project: the name opens another folder, × closes this one. */}
-        <div className={`topbar__project ${workspace ? '' : 'is-empty'}`}>
-          <button
-            type="button"
-            className="topbar__project-open"
-            onClick={() => void pick()}
-            disabled={busy}
-            title={workspace ? `${workspace.root}\nOpen Folder… (⌘O)` : 'Open Folder… (⌘O)'}
-            aria-label={workspace ? `${workspace.name}, Open Folder` : 'Open Folder'}
-          >
-            <span className="topbar__project-name">{workspace ? workspace.name : 'Open Folder…'}</span>
-          </button>
-          <button
-            type="button"
-            className="topbar__project-menu"
-            onClick={(e) => openProjectMenu(e.currentTarget)}
-            disabled={busy}
-            title="Open Folder, Clone Git Repository, Recent Projects"
-            aria-label="Project menu"
-            aria-haspopup="menu"
-          />
-          {workspace ? (
-            <button
-              type="button"
-              className="topbar__project-close"
-              onClick={() => void close()}
-              disabled={busy}
-              title="Close Folder"
-              aria-label="Close Folder"
-            />
-          ) : null}
-        </div>
+        <ProjectTabs />
       </div>
       <div className="topbar__right">
         {TOGGLES.map(([id, label, hint]) => (
@@ -116,38 +80,4 @@ function useFullscreen(): boolean {
     };
   }, []);
   return fullscreen;
-}
-
-/** Folder shown beside a recent project: its parent, with the home folder as ~. */
-function parentLabel(path: string): string {
-  const parent = path.slice(0, path.lastIndexOf('/')) || '/';
-  return parent.replace(/^\/Users\/[^/]+/, '~').replace(/^\/home\/[^/]+/, '~');
-}
-
-/** The project chip's ▾ menu: Open Folder…, Clone Git Repository…, Recent Projects. */
-function openProjectMenu(anchor: HTMLElement): void {
-  const store = useWorkspaceStore.getState();
-  const show = (): void => {
-    const { recent, current } = useWorkspaceStore.getState();
-    const others = recent.filter((p) => p.path !== current?.root).slice(0, 8);
-    const items: MenuItem[] = [
-      { label: 'Open Folder…', hint: '⌘O', run: () => void store.pick() },
-      { label: 'Clone Git Repository…', run: () => void store.cloneRepository() },
-      'separator',
-      { heading: 'Recent Projects' },
-      ...(others.length > 0
-        ? others.map<MenuItem>((p) => ({
-            label: p.name,
-            hint: parentLabel(p.path),
-            title: p.path,
-            run: () => void store.openRecent(p.id),
-          }))
-        : [{ label: 'No recent projects', disabled: true, run: () => undefined }]),
-    ];
-    const r = anchor.closest('.topbar__project')?.getBoundingClientRect() ?? anchor.getBoundingClientRect();
-    openContextMenu(r.left, r.bottom + 4, items);
-  };
-  // Show at once with what is known, then refresh the recent list in the background.
-  show();
-  void store.loadRecent();
 }

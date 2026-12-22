@@ -7,7 +7,6 @@
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{App, AppHandle, Emitter, Manager};
 
-pub const QUIT_REQUESTED_EVENT: &str = "menu-quit";
 /// File → Open Folder… (in the front window; a window with a project opens it in a new one).
 pub const OPEN_FOLDER_EVENT: &str = "menu-open-folder";
 
@@ -62,15 +61,8 @@ pub fn install(app: &App) -> tauri::Result<()> {
     app.set_menu(Menu::with_items(h, &[&app_menu, &file, &edit, &window])?)?;
     app.on_menu_event(|app, event| match event.id().as_ref() {
         // One window at a time (see `quit_app`), starting with the one in front.
-        "quit" => match front_window(app) {
-            Some(label) => {
-                if let Err(e) = app.emit_to(label.as_str(), QUIT_REQUESTED_EVENT, ()) {
-                    log::warn!("could not forward quit request: {e}");
-                    app.exit(0);
-                }
-            }
-            None => app.exit(0),
-        },
+        // Every project tab of every window settles its unsaved work, the front one first.
+        "quit" => crate::commands::tabs::start_quit(app, front_window(app).as_deref()),
         "new-window" => {
             let app = app.clone();
             tauri::async_runtime::spawn(async move {
@@ -81,8 +73,9 @@ pub fn install(app: &App) -> tauri::Result<()> {
             });
         }
         "open-folder" => {
-            if let Some(label) = front_window(app) {
-                let _ = app.emit_to(label.as_str(), OPEN_FOLDER_EVENT, ());
+            // To the project tab in front, which opens the folder as a new tab.
+            if let Some(page) = crate::commands::tabs::front_page(app) {
+                let _ = app.emit_to(page.as_str(), OPEN_FOLDER_EVENT, ());
             }
         }
         _ => {}

@@ -251,11 +251,15 @@ test('opens the Markdown preview in place of the source, from the tab bar and th
   await expect(inPlace.getByRole('heading', { name: 'Demo' })).toBeVisible();
 });
 
-test('opening another folder while a project is open uses a new window and keeps this one', async ({ page }) => {
+test('opening another folder while a project is open uses a new project tab and keeps this one', async ({ page }) => {
   await openFolder(page);
   await openFromExplorer(page, 'README.md');
-  await page.getByRole('button', { name: 'demo, Open Folder' }).click();
-  await expect.poll(() => page.evaluate(() => (window as any).__e2e.newWindows)).toBe(1);
+  await page.keyboard.press('Meta+o');
+  await expect.poll(() => page.evaluate(() => (window as any).__e2e.opened.at(-1))).toEqual({ cmd: 'pick_workspace', newTab: true });
+  const strip = page.getByRole('tablist', { name: 'Open projects' });
+  await expect(strip.getByRole('tab')).toHaveText(['demo', 'other-app']);
+  await expect(strip.getByRole('tab', { name: 'other-app' })).toHaveAttribute('aria-selected', 'true');
+  expect(await page.evaluate(() => (window as any).__e2e.newWindows)).toBe(0);
   // Nothing in this window changed: same project, same open file, no unsaved-changes prompt.
   await expect(page.getByRole('tab', { name: /README\.md/ })).toBeVisible();
   await expect(page.getByRole('treeitem', { name: 'src' })).toBeVisible();
@@ -285,11 +289,11 @@ test('clicking the open view\'s icon hides the sidebar and keeps the icons, like
   await expect(panel.getByRole('treeitem', { name: 'src' })).toBeVisible();
 });
 
-test('the project chip menu opens a folder, clones a repository and lists recent projects', async ({ page }) => {
+test('the + menu opens a folder, clones a repository and lists recent projects', async ({ page }) => {
   await page.goto('./?recent');
   await openFolder(page);
   const openMenu = async (): Promise<void> => {
-    await page.getByRole('button', { name: 'Project menu' }).click();
+    await page.getByRole('button', { name: 'Open project' }).click();
     await expect(page.getByRole('menu')).toBeVisible();
   };
   await openMenu();
@@ -297,17 +301,18 @@ test('the project chip menu opens a folder, clones a repository and lists recent
   await expect(menu.getByRole('menuitem', { name: /Open Folder…/ })).toBeVisible();
   await expect(menu.getByRole('menuitem', { name: 'Clone Git Repository…' })).toBeVisible();
   await expect(menu.getByText('Recent Projects')).toBeVisible();
-  // Recent projects, without the folder already open here.
+  // Recent projects; the ones open in a tab are marked.
   await expect(menu.getByRole('menuitem', { name: /backend-api/ })).toBeVisible();
   await expect(menu.getByRole('menuitem', { name: /web-app/ })).toBeVisible();
-  await expect(menu.getByRole('menuitem', { name: /^demo/ })).toHaveCount(0);
-  // A recent project opens in a new window while this one has a project.
+  await expect(menu.getByRole('menuitem', { name: /^demo\s*Open$/ })).toBeVisible();
+  // A recent project opens in a new project tab while this one has a project.
   await menu.getByRole('menuitem', { name: /backend-api/ }).click();
   await expect
     .poll(() => page.evaluate(() => (window as any).__e2e.opened.at(-1)))
-    .toEqual({ cmd: 'open_recent_project', id: 2, newWindow: true });
+    .toEqual({ cmd: 'open_recent_project', id: 2, newTab: true });
+  await expect(page.getByRole('tablist', { name: 'Open projects' }).getByRole('tab', { name: 'backend-api' })).toHaveAttribute('aria-selected', 'true');
 
-  // Clone: a bad address is refused in the dialog; a good one goes to the backend (new window).
+  // Clone: a bad address is refused in the dialog; a good one goes to the backend (new tab).
   await openMenu();
   await page.getByRole('menuitem', { name: 'Clone Git Repository…' }).click();
   const dialog = page.getByRole('dialog');
@@ -318,7 +323,7 @@ test('the project chip menu opens a folder, clones a repository and lists recent
   await dialog.getByRole('textbox').press('Enter');
   await expect
     .poll(() => page.evaluate(() => (window as any).__e2e.opened.at(-1)))
-    .toEqual({ cmd: 'clone_repository', url: 'https://github.com/owner/repo.git', newWindow: true });
+    .toEqual({ cmd: 'clone_repository', url: 'https://github.com/owner/repo.git', newTab: true });
   await expect(page.getByRole('tab', { name: /README|app\.ts/ })).toHaveCount(0);
   await expect(page.getByRole('treeitem', { name: 'src' })).toBeVisible();
 });
@@ -647,4 +652,60 @@ test('POSTMAN (API testing) loads only when turned on, and sends, saves and reus
   await page.waitForTimeout(500); // saves are debounced
   await page.getByRole('switch', { name: 'POSTMAN' }).click();
   await expect(view.getByRole('button', { name: /POST\s*Create user/ })).toBeVisible();
+});
+
+test('project tabs: switch, close, reorder, overflow list and shortcuts, like Chrome', async ({ page }) => {
+  await page.goto('./?tabs=8');
+  await openFolder(page);
+  const strip = page.getByRole('tablist', { name: 'Open projects' });
+  const opened = (): Promise<unknown> => page.evaluate(() => (window as any).__e2e.opened.at(-1));
+  await expect(strip.getByRole('tab')).toHaveCount(9);
+  // The project opened here is the active tab, with a folder icon, its name and a close button.
+  const demo = strip.getByRole('tab', { name: 'demo' });
+  await expect(demo).toHaveAttribute('aria-selected', 'true');
+  await expect(demo.getByRole('button', { name: 'Close demo' })).toBeVisible();
+
+  // Too many to fit: the list button shows them all and switches.
+  await page.getByRole('button', { name: 'All open projects' }).click();
+  await page.getByRole('menuitem', { name: /project-9/ }).click();
+  await expect.poll(opened).toEqual({ cmd: 'project_tab_switch', label: 'main-p9' });
+  await expect(strip.getByRole('tab', { name: 'project-9' })).toHaveAttribute('aria-selected', 'true');
+  await expect(strip.getByRole('tab', { name: 'project-9' })).toBeInViewport();
+
+  // Click switches; ⌘⌥← / → move between tabs.
+  await strip.getByRole('tab', { name: 'project-2' }).click();
+  await expect.poll(opened).toEqual({ cmd: 'project_tab_switch', label: 'main-p2' });
+  await page.keyboard.press('Meta+Alt+ArrowRight');
+  await expect.poll(opened).toEqual({ cmd: 'project_tab_switch', label: 'main-p3' });
+  await page.keyboard.press('Meta+Alt+ArrowLeft');
+  await expect.poll(opened).toEqual({ cmd: 'project_tab_switch', label: 'main-p2' });
+
+  // × and middle click close (the tab's own page asks about unsaved work first).
+  await strip.getByRole('button', { name: 'Close project-4' }).click({ force: true });
+  await expect.poll(opened).toEqual({ cmd: 'project_tab_close', label: 'main-p4' });
+  await strip.getByRole('tab', { name: 'project-5' }).click({ button: 'middle' });
+  await expect.poll(opened).toEqual({ cmd: 'project_tab_close', label: 'main-p5' });
+  // Right-click menu.
+  await strip.getByRole('tab', { name: 'project-6' }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: /^Close\b/ }).first().click();
+  await expect.poll(opened).toEqual({ cmd: 'project_tab_close', label: 'main-p6' });
+
+  // Drag to reorder (two tabs in view: the strip scrolls smoothly, which would move a target).
+  await strip.evaluate((el) => (el.scrollLeft = 0));
+  await strip.getByRole('tab', { name: 'project-3' }).dragTo(strip.getByRole('tab', { name: 'project-2' }), { targetPosition: { x: 5, y: 10 } });
+  await expect.poll(opened).toMatchObject({ cmd: 'project_tab_move', label: 'main-p3' });
+});
+
+test('each project reopens with the files it had open', async ({ page }) => {
+  await page.goto('./?session');
+  await openFolder(page);
+  // Restored in order, the one in front last; a file that is gone is skipped quietly.
+  await expect(page.getByRole('tab', { name: /README\.md/ })).toBeVisible();
+  await expect(page.getByRole('tab', { name: /app\.ts/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', { name: /gone\.txt/ })).toHaveCount(0);
+  // Changes are remembered for next time.
+  await page.getByRole('tab', { name: /README\.md/ }).click();
+  await expect
+    .poll(() => page.evaluate(() => JSON.parse((window as any).__e2e.kv.get('session.files./work/demo') ?? 'null')?.active))
+    .toBe('/work/demo/README.md');
 });

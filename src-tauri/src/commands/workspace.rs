@@ -38,6 +38,7 @@ struct FsChanged {
 #[tauri::command]
 pub async fn pick_workspace(
     new_window: Option<bool>,
+    new_tab: Option<bool>,
     app: AppHandle,
     state: State<'_, AppState>,
     ws: Ws,
@@ -59,6 +60,10 @@ pub async fn pick_workspace(
     let path = file_path
         .into_path()
         .map_err(|e| AppError::InvalidPath(e.to_string()))?;
+    if new_tab == Some(true) {
+        super::tabs::open_in_tab(&app, &state, &ws.label, &path)?;
+        return Ok(None);
+    }
     if new_window == Some(true) {
         open_in_window(&app, &state, &path)?;
         return Ok(None);
@@ -86,6 +91,7 @@ pub async fn open_initial_folder(
 pub async fn open_recent_project(
     id: i64,
     new_window: Option<bool>,
+    new_tab: Option<bool>,
     app: AppHandle,
     state: State<'_, AppState>,
     ws: Ws,
@@ -94,6 +100,10 @@ pub async fn open_recent_project(
         .db()?
         .get_recent(id)?
         .ok_or_else(|| AppError::NotFound("recent project".into()))?;
+    if new_tab == Some(true) {
+        super::tabs::open_in_tab(&app, &state, &ws.label, Path::new(&project.path))?;
+        return Ok(None);
+    }
     if new_window == Some(true) {
         open_in_window(&app, &state, Path::new(&project.path))?;
         return Ok(None);
@@ -108,6 +118,7 @@ pub async fn open_recent_project(
 pub async fn clone_repository(
     url: String,
     new_window: Option<bool>,
+    new_tab: Option<bool>,
     app: AppHandle,
     state: State<'_, AppState>,
     ws: Ws,
@@ -135,6 +146,10 @@ pub async fn clone_repository(
         crate::git::clone(&git, &parent, &url)
     })
     .await?;
+    if new_tab == Some(true) {
+        super::tabs::open_in_tab(&app, &state, &ws.label, &target)?;
+        return Ok(None);
+    }
     if new_window == Some(true) {
         open_in_window(&app, &state, &target)?;
         return Ok(None);
@@ -148,11 +163,12 @@ pub async fn new_window(app: AppHandle, state: State<'_, AppState>) -> AppResult
     create_window(&app, &state, None)
 }
 
+/// Closes the page's folder; its project tab goes and the next one comes forward.
 #[tauri::command]
-pub async fn close_workspace(app: AppHandle, ws: Ws) -> AppResult<()> {
+pub async fn close_workspace(app: AppHandle, state: State<'_, AppState>, ws: Ws) -> AppResult<()> {
     ws.close()?;
-    set_title(&app, &ws.label, None);
-    Ok(())
+    lock(&ws.initial_folder)?.take();
+    super::tabs::on_closed(&app, &state, &ws.label)
 }
 
 #[tauri::command]
@@ -218,14 +234,6 @@ fn create_window(app: &AppHandle, state: &AppState, folder: Option<PathBuf>) -> 
     Ok(())
 }
 
-/// The window title shows the project (the macOS Window menu lists windows by title).
-fn set_title(app: &AppHandle, label: &str, project: Option<&str>) {
-    if let Some(w) = app.get_webview_window(label) {
-        let title = project.map_or_else(|| "DevLite".to_owned(), |p| format!("{p} — DevLite"));
-        let _ = w.set_title(&title);
-    }
-}
-
 fn activate(app: &AppHandle, state: &AppState, ws: &Ws, path: &Path) -> AppResult<WorkspaceDto> {
     let root = path_guard::canonicalize_dir(path)?;
     let root_str = path_string(&root)?;
@@ -239,8 +247,9 @@ fn activate(app: &AppHandle, state: &AppState, ws: &Ws, path: &Path) -> AppResul
     ws.close()?;
     start_watching(app, &ws.label, &ws.arc(), &root);
     ws.roots_mut()?.set_single(root);
-    set_title(app, &ws.label, Some(&name));
     log::info!("workspace opened (id {id}) in {}", ws.label);
+    // Its tab (window title, saved session) follows.
+    super::tabs::on_opened(app, state, &ws.label)?;
     Ok(WorkspaceDto {
         id,
         root: root_str,
@@ -248,8 +257,8 @@ fn activate(app: &AppHandle, state: &AppState, ws: &Ws, path: &Path) -> AppResul
     })
 }
 
-/// File and Git changes go to this window only.
-fn start_watching(app: &AppHandle, label: &str, ws: &Arc<Workspace>, root: &Path) {
+/// File and Git changes go to this page (project tab) only.
+pub(crate) fn start_watching(app: &AppHandle, label: &str, ws: &Arc<Workspace>, root: &Path) {
     let emitter = app.clone();
     let git_emitter = app.clone();
     let target = label.to_owned();
