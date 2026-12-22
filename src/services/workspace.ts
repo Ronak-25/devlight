@@ -7,6 +7,8 @@ export const workspaceService = {
   openInitial: (): Promise<Workspace | null> => call('open_initial_folder'),
   openRecent: (id: number, newWindow = false): Promise<Workspace | null> => call('open_recent_project', { id, newWindow }),
   newWindow: (): Promise<null> => call('new_window'),
+  cloneRepository: (url: string, newWindow = false): Promise<Workspace | null> =>
+    call('clone_repository', { url, newWindow }),
   close: (): Promise<null> => call('close_workspace'),
   listRecent: (): Promise<RecentProject[]> => call('list_recent_projects'),
   removeRecent: (id: number): Promise<null> => call('remove_recent_project', { id }),

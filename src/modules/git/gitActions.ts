@@ -6,7 +6,7 @@ import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { gitService } from '../../services/git';
 import { runningInTauri, toIpcError } from '../../services/ipc';
 import { notify } from '../../stores/notify';
-import { askChoice } from '../../stores/dialog';
+import { askChoice, askText } from '../../stores/dialog';
 import { fsService } from '../../services/fs';
 import { setSidebar, useUiStore } from '../../stores/ui';
 import { useLayoutStore } from '../../stores/layout';
@@ -239,13 +239,42 @@ export const pull = (): Promise<void> => remote('Pulling…', gitService.pull);
 export const fetchRemote = (): Promise<void> => remote('Fetching…', gitService.fetch);
 
 export async function checkout(name: string, isRemote: boolean): Promise<void> {
-  useGitStore.setState({ branchPicker: false });
+  useGitStore.setState({ branchPicker: false, branchFrom: false });
   await run('Switching branch…', () => gitService.checkout(name, isRemote));
 }
 
-export async function createBranch(name: string): Promise<void> {
-  useGitStore.setState({ branchPicker: false });
-  await run('Creating branch…', () => gitService.createBranch(name));
+/** Creates `name` and switches to it, from the current commit or from `from` (a branch or tag). */
+export async function createBranch(name: string, from?: string): Promise<void> {
+  useGitStore.setState({ branchPicker: false, branchFrom: false });
+  await run('Creating branch…', () => gitService.createBranch(name, from));
+}
+
+/** Quick checks while typing; Git itself has the final say. */
+export function branchNameProblem(value: string): string | null {
+  const v = value.trim();
+  if (!v) return 'Enter a branch name.';
+  if (/\s/.test(v)) return 'Branch names cannot contain spaces.';
+  if (v.startsWith('-') || v.startsWith('/') || v.endsWith('/') || v.endsWith('.') || v.endsWith('.lock'))
+    return 'This is not a valid branch name.';
+  if (/\.\.|[~^:?*[\\]|@\{|\/\//.test(v)) return 'Branch names cannot contain .. ~ ^ : ? * [ \\ or @{.';
+  return null;
+}
+
+/** Create Branch… / Create Branch From…: asks for the name, then creates and switches to it. */
+export async function promptCreateBranch(from?: string): Promise<void> {
+  useGitStore.setState({ branchPicker: false, branchFrom: false });
+  const name = await askText({
+    title: from ? `Create Branch From “${from}”` : 'Create Branch',
+    message: from ? 'Name of the new branch. It starts from the selected branch or tag.' : 'Name of the new branch. It starts from the current commit.',
+    initial: '',
+    validate: branchNameProblem,
+  });
+  if (name) await createBranch(name.trim(), from);
+}
+
+/** Create Branch From…: pick the branch or tag to start from first. */
+export function openCreateBranchFrom(): void {
+  useGitStore.setState({ branchPicker: true, branchFrom: true });
 }
 
 export function openDiff(target: DiffTarget): void {

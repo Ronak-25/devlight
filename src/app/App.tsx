@@ -121,11 +121,12 @@ export function App() {
     <div className="shell" ref={shell} style={style}>
       <TopBar />
       <div className="shell__main">
+        {/* The icon bar always shows; the sidebar panel beside it opens and closes (VS Code). */}
+        <div className="shell__explorer">
+          <Sidebar root={workspace?.root ?? null} open={visible.explorer} />
+        </div>
         {visible.explorer ? (
           <>
-            <div className="shell__explorer">
-              <Sidebar root={workspace?.root ?? null} />
-            </div>
             <ResizeHandle
               target={shell}
               cssVar="--explorer-w"

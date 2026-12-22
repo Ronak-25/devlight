@@ -1,7 +1,8 @@
 import { confirmCloseTerminals } from '../modules/terminal/terminalActions';
 import { create } from 'zustand';
 import { workspaceService } from '../services/workspace';
-import { notifyError } from './notify';
+import { notify, notifyError } from './notify';
+import { askText } from './dialog';
 import { closeAllDocuments } from '../modules/editor/editorApi';
 import type { RecentProject, Workspace } from '../types/ipc';
 
@@ -13,6 +14,8 @@ interface WorkspaceState {
   openInitial: () => Promise<void>;
   pick: () => Promise<void>;
   openRecent: (id: number) => Promise<void>;
+  /** Clone Git Repository…: asks for the URL, then the folder to clone into. */
+  cloneRepository: () => Promise<void>;
   removeRecent: (id: number) => Promise<void>;
   close: () => Promise<void>;
 }
@@ -74,6 +77,27 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => {
         const ws = await workspaceService.openRecent(id);
         set({ current: ws, recent: await workspaceService.listRecent() });
       }),
+    cloneRepository: async () => {
+      const url = await askText({
+        title: 'Clone Git Repository',
+        message: 'Repository URL (HTTPS or SSH). Next, choose the folder to clone into.',
+        initial: '',
+        validate: (v) =>
+          /^(https?:\/\/|ssh:\/\/|git:\/\/)\S+$|^[^\s@/:]+@[^\s/:]+:\S+$/i.test(v.trim())
+            ? null
+            : 'Enter a URL like https://github.com/owner/repo.git or git@github.com:owner/repo.git',
+      });
+      if (!url) return;
+      await run('Could not clone the repository', async () => {
+        notify('Cloning… this can take a while for large repositories.');
+        // With a project open the clone opens in its own window; this one stays as it is.
+        const inNewWindow = get().current !== null;
+        const ws = await workspaceService.cloneRepository(url.trim(), inNewWindow);
+        if (ws) set({ current: ws });
+        set({ recent: await workspaceService.listRecent() });
+        notify(inNewWindow ? 'Cloned. The repository opened in a new window.' : 'Cloned and opened.', 'info');
+      });
+    },
     removeRecent: (id) =>
       run('Could not remove project', async () => {
         await workspaceService.removeRecent(id);

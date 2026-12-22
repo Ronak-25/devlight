@@ -261,6 +261,115 @@ test('opening another folder while a project is open uses a new window and keeps
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
+test('clicking the open view\'s icon hides the sidebar and keeps the icons, like VS Code', async ({ page }) => {
+  await openFolder(page);
+  const panel = page.locator('.sidebar__card');
+  const explorerTab = page.getByRole('tab', { name: 'Explorer' });
+  await expect(explorerTab).toHaveAttribute('aria-selected', 'true');
+  // Second click on the open view: the panel closes, the icon bar stays.
+  await explorerTab.click();
+  await expect(panel).toHaveCount(0);
+  await expect(explorerTab).toBeVisible();
+  await expect(explorerTab).toHaveAttribute('aria-selected', 'false');
+  // Any icon opens the panel again, on that view.
+  await page.getByRole('tab', { name: 'Search' }).click();
+  await expect(panel.getByRole('heading', { name: 'Search' })).toBeVisible();
+  // Switching views keeps it open; clicking the open one again closes it.
+  await page.getByRole('tab', { name: 'Explorer' }).click();
+  await expect(panel.getByRole('treeitem', { name: 'src' })).toBeVisible();
+  await page.getByRole('tab', { name: 'Explorer' }).click();
+  await expect(panel).toHaveCount(0);
+  // ⌘B brings it back.
+  await page.keyboard.press('Meta+b');
+  await expect(panel.getByRole('treeitem', { name: 'src' })).toBeVisible();
+});
+
+test('the project chip menu opens a folder, clones a repository and lists recent projects', async ({ page }) => {
+  await page.goto('./?recent');
+  await openFolder(page);
+  const openMenu = async (): Promise<void> => {
+    await page.getByRole('button', { name: 'Project menu' }).click();
+    await expect(page.getByRole('menu')).toBeVisible();
+  };
+  await openMenu();
+  const menu = page.getByRole('menu');
+  await expect(menu.getByRole('menuitem', { name: /Open Folder…/ })).toBeVisible();
+  await expect(menu.getByRole('menuitem', { name: 'Clone Git Repository…' })).toBeVisible();
+  await expect(menu.getByText('Recent Projects')).toBeVisible();
+  // Recent projects, without the folder already open here.
+  await expect(menu.getByRole('menuitem', { name: /backend-api/ })).toBeVisible();
+  await expect(menu.getByRole('menuitem', { name: /web-app/ })).toBeVisible();
+  await expect(menu.getByRole('menuitem', { name: /^demo/ })).toHaveCount(0);
+  // A recent project opens in a new window while this one has a project.
+  await menu.getByRole('menuitem', { name: /backend-api/ }).click();
+  await expect
+    .poll(() => page.evaluate(() => (window as any).__e2e.opened.at(-1)))
+    .toEqual({ cmd: 'open_recent_project', id: 2, newWindow: true });
+
+  // Clone: a bad address is refused in the dialog; a good one goes to the backend (new window).
+  await openMenu();
+  await page.getByRole('menuitem', { name: 'Clone Git Repository…' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox').fill('not a url');
+  await dialog.getByRole('textbox').press('Enter');
+  await expect(dialog.getByText(/Enter a URL like/)).toBeVisible();
+  await dialog.getByRole('textbox').fill('https://github.com/owner/repo.git');
+  await dialog.getByRole('textbox').press('Enter');
+  await expect
+    .poll(() => page.evaluate(() => (window as any).__e2e.opened.at(-1)))
+    .toEqual({ cmd: 'clone_repository', url: 'https://github.com/owner/repo.git', newWindow: true });
+  await expect(page.getByRole('tab', { name: /README|app\.ts/ })).toHaveCount(0);
+  await expect(page.getByRole('treeitem', { name: 'src' })).toBeVisible();
+});
+
+test('creates a branch, and a branch from another branch or tag, like VS Code', async ({ page }) => {
+  await page.goto('./?git=1');
+  await openFolder(page);
+  await page.keyboard.press('Control+Shift+G');
+  const last = (): Promise<unknown> => page.evaluate(() => (window as any).__e2e.opened.at(-1));
+  const nameDialog = page.getByRole('dialog').filter({ has: page.getByRole('textbox') }).last();
+
+  // Branch picker: the two create actions are on top.
+  await page.locator('.scm__branch-btn').click();
+  const picker = page.getByRole('dialog', { name: 'Switch branch' });
+  const options = picker.getByRole('option');
+  await expect(options.nth(0)).toHaveText('+ Create new branch…');
+  await expect(options.nth(1)).toHaveText('+ Create new branch from…');
+
+  // Create new branch…: asks for a name (checked), creates from the current commit.
+  await options.nth(0).click();
+  await expect(page.getByText('Create Branch', { exact: true })).toBeVisible();
+  await nameDialog.getByRole('textbox').fill('bad name');
+  await nameDialog.getByRole('textbox').press('Enter');
+  await expect(page.getByText('Branch names cannot contain spaces.')).toBeVisible();
+  await nameDialog.getByRole('textbox').fill('feature/login');
+  await nameDialog.getByRole('textbox').press('Enter');
+  await expect.poll(last).toEqual({ cmd: 'git_create_branch', name: 'feature/login' });
+
+  // Create new branch from…: branches (remote too) and tags, then the name.
+  await page.locator('.scm__branch-btn').click();
+  await page.getByRole('dialog', { name: 'Switch branch' }).getByRole('option', { name: '+ Create new branch from…' }).click();
+  const from = page.getByRole('dialog', { name: 'Create branch from' });
+  await expect(from.getByRole('option', { name: /origin\/release/ })).toBeVisible();
+  await expect(from.getByRole('option', { name: /v1\.0\.0/ })).toBeVisible();
+  await from.getByRole('textbox').fill('v1');
+  await from.getByRole('textbox').press('Enter');
+  await expect(page.getByText('Create Branch From “v1.0.0”')).toBeVisible();
+  await nameDialog.getByRole('textbox').fill('hotfix');
+  await nameDialog.getByRole('textbox').press('Enter');
+  await expect.poll(last).toEqual({ cmd: 'git_create_branch', name: 'hotfix', from: 'v1.0.0' });
+
+  // The same two actions are in Source Control's More menu.
+  await page.getByRole('button', { name: 'More Actions' }).click();
+  await page.getByRole('menuitem', { name: 'Create Branch From…' }).click();
+  await page.getByRole('dialog', { name: 'Create branch from' }).getByRole('option', { name: /^develop/ }).click();
+  await nameDialog.getByRole('textbox').fill('from-develop');
+  await nameDialog.getByRole('textbox').press('Enter');
+  await expect.poll(last).toEqual({ cmd: 'git_create_branch', name: 'from-develop', from: 'develop' });
+  await page.getByRole('button', { name: 'More Actions' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Create Branch…' })).toBeVisible();
+});
+
 test('opens images in a viewer tab with zoom and details', async ({ page }) => {
   await openFolder(page);
   await openFromExplorer(page, 'assets', 'logo.png');

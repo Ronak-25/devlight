@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { runningInTauri } from '../services/ipc';
+import { openContextMenu, type MenuItem } from '../components/ContextMenu';
 import { useLayoutStore, type PanelId } from '../stores/layout';
 import { useWorkspaceStore } from '../stores/workspace';
 import { updateSettings, useSettingsStore } from '../modules/settings/settingsStore';
@@ -36,6 +37,15 @@ export function TopBar() {
           >
             <span className="topbar__project-name">{workspace ? workspace.name : 'Open Folder…'}</span>
           </button>
+          <button
+            type="button"
+            className="topbar__project-menu"
+            onClick={(e) => openProjectMenu(e.currentTarget)}
+            disabled={busy}
+            title="Open Folder, Clone Git Repository, Recent Projects"
+            aria-label="Project menu"
+            aria-haspopup="menu"
+          />
           {workspace ? (
             <button
               type="button"
@@ -93,4 +103,38 @@ function useFullscreen(): boolean {
     };
   }, []);
   return fullscreen;
+}
+
+/** Folder shown beside a recent project: its parent, with the home folder as ~. */
+function parentLabel(path: string): string {
+  const parent = path.slice(0, path.lastIndexOf('/')) || '/';
+  return parent.replace(/^\/Users\/[^/]+/, '~').replace(/^\/home\/[^/]+/, '~');
+}
+
+/** The project chip's ▾ menu: Open Folder…, Clone Git Repository…, Recent Projects. */
+function openProjectMenu(anchor: HTMLElement): void {
+  const store = useWorkspaceStore.getState();
+  const show = (): void => {
+    const { recent, current } = useWorkspaceStore.getState();
+    const others = recent.filter((p) => p.path !== current?.root).slice(0, 8);
+    const items: MenuItem[] = [
+      { label: 'Open Folder…', hint: '⌘O', run: () => void store.pick() },
+      { label: 'Clone Git Repository…', run: () => void store.cloneRepository() },
+      'separator',
+      { heading: 'Recent Projects' },
+      ...(others.length > 0
+        ? others.map<MenuItem>((p) => ({
+            label: p.name,
+            hint: parentLabel(p.path),
+            title: p.path,
+            run: () => void store.openRecent(p.id),
+          }))
+        : [{ label: 'No recent projects', disabled: true, run: () => undefined }]),
+    ];
+    const r = anchor.closest('.topbar__project')?.getBoundingClientRect() ?? anchor.getBoundingClientRect();
+    openContextMenu(r.left, r.bottom + 4, items);
+  };
+  // Show at once with what is known, then refresh the recent list in the background.
+  show();
+  void store.loadRecent();
 }

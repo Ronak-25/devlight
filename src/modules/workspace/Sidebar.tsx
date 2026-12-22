@@ -3,6 +3,7 @@ import { SearchView } from '../search/SearchView';
 import { lazy, Suspense } from 'react';
 import { setSidebar, useUiStore, type SidebarView } from '../../stores/ui';
 import { changeCount, useGitStore } from '../git/gitStore';
+import { useLayoutStore } from '../../stores/layout';
 
 const SourceControlView = lazy(() => import('../git/SourceControlView').then((m) => ({ default: m.SourceControlView })));
 
@@ -12,7 +13,18 @@ const VIEWS: ReadonlyArray<readonly [SidebarView, string]> = [
   ['git', 'Source Control'],
 ];
 
-export function Sidebar({ root }: { root: string | null }) {
+/** Like VS Code's activity bar: the open view's icon closes the sidebar, any other icon opens it on that view. */
+function pickView(id: SidebarView, current: SidebarView, open: boolean): void {
+  const layout = useLayoutStore.getState();
+  if (open && id === current) {
+    layout.toggle('explorer');
+    return;
+  }
+  setSidebar(id);
+  if (!open) layout.toggle('explorer');
+}
+
+export function Sidebar({ root, open = true }: { root: string | null; open?: boolean }) {
   const view = useUiStore((s) => s.sidebar);
   const changes = useGitStore((s) => changeCount(s.status));
   return (
@@ -24,33 +36,35 @@ export function Sidebar({ root }: { root: string | null }) {
             key={id}
             type="button"
             role="tab"
-            aria-selected={view === id}
-            className={`sidebar__tab ${view === id ? 'is-active' : ''}`}
+            aria-selected={open && view === id}
+            className={`sidebar__tab ${open && view === id ? 'is-active' : ''}`}
             data-view={id}
-            title={label}
-            onClick={() => setSidebar(id)}
+            title={open && view === id ? `${label} (click to hide the sidebar)` : label}
+            onClick={() => pickView(id, view, open)}
           >
             {label}
             {id === 'git' && changes > 0 ? <span className="count">{changes > 999 ? '999+' : changes}</span> : null}
           </button>
         ))}
       </header>
-      <div className="sidebar__card">
-        <h2 className="sidebar__title">{VIEWS.find(([id]) => id === view)?.[1]}</h2>
-        <div className="panel__body">
-          {!root ? (
-            <p className="muted pad">No folder open.</p>
-          ) : view === 'explorer' ? (
-            <Explorer root={root} />
-          ) : view === 'search' ? (
-            <SearchView />
-          ) : (
-            <Suspense fallback={null}>
-              <SourceControlView />
-            </Suspense>
-          )}
+      {open ? (
+        <div className="sidebar__card">
+          <h2 className="sidebar__title">{VIEWS.find(([id]) => id === view)?.[1]}</h2>
+          <div className="panel__body">
+            {!root ? (
+              <p className="muted pad">No folder open.</p>
+            ) : view === 'explorer' ? (
+              <Explorer root={root} />
+            ) : view === 'search' ? (
+              <SearchView />
+            ) : (
+              <Suspense fallback={null}>
+                <SourceControlView />
+              </Suspense>
+            )}
+          </div>
         </div>
-      </div>
+      ) : null}
     </section>
   );
 }

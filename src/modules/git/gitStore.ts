@@ -26,6 +26,8 @@ interface GitState {
   /** The diff tab is the one in front (false: another editor tab was picked; the diff tab stays). */
   diffShown: boolean;
   branchPicker: boolean;
+  /** The branch picker lists starting points for Create Branch From…, not branches to switch to. */
+  branchFrom: boolean;
   /** The Git Graph (history) view is open. */
   graph: boolean;
 }
@@ -42,6 +44,7 @@ export const useGitStore = create<GitState>()(() => ({
   diff: null,
   diffShown: false,
   branchPicker: false,
+  branchFrom: false,
   graph: false,
 }));
 

@@ -567,3 +567,76 @@ fn stash_pop_and_undo_last_commit() {
     assert_eq!(fs::read_to_string(repo.join("a.txt")).unwrap(), "2\n");
     assert!(stash_pop(&g, &repo).is_err());
 }
+
+#[test]
+fn clone_urls_and_folder_names() {
+    for ok in [
+        "https://github.com/Ronak-25/devlight.git",
+        "http://example.com/a/b",
+        "ssh://git@host:22/team/app.git",
+        "git@github.com:owner/repo.git",
+        "git://host/repo",
+    ] {
+        assert!(check_clone_url(ok).is_ok(), "{ok}");
+    }
+    for bad in ["", "--upload-pack=touch /tmp/x", "ext::sh -c id", "/etc", "file:///etc", "repo", "https://a b"] {
+        assert!(check_clone_url(bad).is_err(), "{bad}");
+    }
+    assert_eq!(clone_folder_name("https://github.com/Ronak-25/devlight.git").as_deref(), Some("devlight"));
+    assert_eq!(clone_folder_name("git@github.com:owner/repo.git").as_deref(), Some("repo"));
+    assert_eq!(clone_folder_name("https://host/team/app/").as_deref(), Some("app"));
+    assert_eq!(clone_folder_name("https://host/..").as_deref(), None);
+}
+
+#[test]
+fn clones_a_local_repository_into_a_new_folder() {
+    let g = git();
+    let tmp = tempfile::tempdir().unwrap();
+    let src = new_repo(&tmp.path().join("src"));
+    fs::write(src.join("a.txt"), "1\n").unwrap();
+    sh(&src, &["add", "a.txt"]);
+    sh(&src, &["commit", "-q", "-m", "one"]);
+    let dest = tempfile::tempdir().unwrap();
+    // Local paths are refused for users, so clone through git:// is not possible here; call the
+    // runner the same way `clone` does to check the folder handling.
+    let name = "copy";
+    remote_op_timeout(&g, dest.path(), &["clone", "--", src.to_str().unwrap(), name], CLONE_TIMEOUT).unwrap();
+    assert!(dest.path().join(name).join(".git").exists());
+    // An existing folder is refused before anything runs.
+    std::fs::create_dir(dest.path().join("devlight")).unwrap();
+    let err = clone(&g, dest.path(), "https://example.invalid/devlight.git").unwrap_err();
+    assert!(err.to_string().contains("already exists"), "{err}");
+}
+
+#[test]
+fn creates_a_branch_from_another_branch_or_a_tag() {
+    let g = git();
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = new_repo(&tmp.path().join("r"));
+    fs::write(repo.join("a.txt"), "1\n").unwrap();
+    sh(&repo, &["add", "a.txt"]);
+    sh(&repo, &["commit", "-q", "-m", "one"]);
+    sh(&repo, &["tag", "v1"]);
+    fs::write(repo.join("a.txt"), "2\n").unwrap();
+    sh(&repo, &["commit", "-qam", "two"]);
+    let one = sh(&repo, &["rev-parse", "v1"]).trim().to_owned();
+    let two = sh(&repo, &["rev-parse", "HEAD"]).trim().to_owned();
+
+    assert_eq!(tags(&g, &repo).unwrap(), vec!["v1".to_string()]);
+    // From a tag: the new branch starts there and is checked out.
+    create_branch(&g, &repo, "fix/from-tag", Some("v1")).unwrap();
+    assert_eq!(sh(&repo, &["rev-parse", "HEAD"]).trim(), one);
+    assert_eq!(sh(&repo, &["branch", "--show-current"]).trim(), "fix/from-tag");
+    // From another branch.
+    create_branch(&g, &repo, "feature", Some("main")).unwrap();
+    assert_eq!(sh(&repo, &["rev-parse", "HEAD"]).trim(), two);
+    // From the current commit.
+    create_branch(&g, &repo, "here", None).unwrap();
+    assert_eq!(sh(&repo, &["branch", "--show-current"]).trim(), "here");
+    // Bad start points and names are refused before anything changes.
+    assert!(create_branch(&g, &repo, "x", Some("no-such-ref")).is_err());
+    assert!(create_branch(&g, &repo, "y", Some("--orphan")).is_err());
+    assert!(create_branch(&g, &repo, "-z", None).is_err());
+    assert!(create_branch(&g, &repo, "feature", None).is_err(), "existing branch");
+    assert_eq!(sh(&repo, &["branch", "--show-current"]).trim(), "here");
+}

@@ -2,16 +2,27 @@ import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
 import { gitService } from '../../services/git';
 import { toIpcError } from '../../services/ipc';
 import type { GitBranch } from '../../types/ipc';
-import { checkout, createBranch } from './gitActions';
+import { checkout, createBranch, openCreateBranchFrom, promptCreateBranch } from './gitActions';
 import { useGitStore } from './gitStore';
 
-type Item = { kind: 'create'; name: string } | { kind: 'branch'; branch: GitBranch };
+type Item =
+  | { kind: 'create'; name: string }
+  | { kind: 'new' }
+  | { kind: 'newFrom' }
+  | { kind: 'branch'; branch: GitBranch }
+  | { kind: 'tag'; name: string };
 
-const close = (): void => useGitStore.setState({ branchPicker: false });
+const close = (): void => useGitStore.setState({ branchPicker: false, branchFrom: false });
 
-/** Switch to a local or remote branch, or create one from the typed name. */
+/**
+ * Like VS Code's branch picker. Switch mode: "+ Create new branch…" and "+ Create new branch
+ * from…" on top, then branches to switch to (or create one from the typed name). From mode
+ * (Create Branch From…): the branches and tags a new branch can start from.
+ */
 export function BranchPicker() {
+  const fromMode = useGitStore((s) => s.branchFrom);
   const [branches, setBranches] = useState<GitBranch[] | null>(null);
+  const [tags, setTags] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [index, setIndex] = useState(0);
@@ -19,21 +30,41 @@ export function BranchPicker() {
   useEffect(() => {
     gitService.branches().then(setBranches, (e: unknown) => setError(toIpcError(e).message));
   }, []);
+  useEffect(() => {
+    setQuery('');
+    setIndex(0);
+    if (fromMode) gitService.tags().then(setTags, () => setTags([]));
+  }, [fromMode]);
 
   const items = useMemo<Item[]>(() => {
     const q = query.trim();
-    const list = (branches ?? []).filter((b) => !q || b.name.toLowerCase().includes(q.toLowerCase()));
+    const match = (name: string): boolean => !q || name.toLowerCase().includes(q.toLowerCase());
+    const list = (branches ?? []).filter((b) => match(b.name));
+    if (fromMode) {
+      // Every branch (local and remote) and every tag can be a starting point.
+      return [
+        ...list.map<Item>((branch) => ({ kind: 'branch', branch })),
+        ...tags.filter(match).map<Item>((name) => ({ kind: 'tag', name })),
+      ];
+    }
     // A remote branch that already has a local twin is just noise.
     const locals = new Set((branches ?? []).filter((b) => !b.remote).map((b) => b.name));
     const shown = list.filter((b) => !b.remote || !locals.has(b.name.slice(b.name.indexOf('/') + 1)));
     const out: Item[] = shown.map((branch) => ({ kind: 'branch', branch }));
-    if (q && !(branches ?? []).some((b) => !b.remote && b.name === q)) out.unshift({ kind: 'create', name: q });
-    return out;
-  }, [branches, query]);
+    const actions: Item[] = [];
+    if (q && !(branches ?? []).some((b) => !b.remote && b.name === q)) actions.push({ kind: 'create', name: q });
+    else if (!q) actions.push({ kind: 'new' });
+    if (!q || 'create new branch from'.includes(q.toLowerCase())) actions.push({ kind: 'newFrom' });
+    return [...actions, ...out];
+  }, [branches, tags, query, fromMode]);
 
   const choose = (item: Item | undefined): void => {
     if (!item) return;
     if (item.kind === 'create') void createBranch(item.name);
+    else if (item.kind === 'new') void promptCreateBranch();
+    else if (item.kind === 'newFrom') openCreateBranchFrom();
+    else if (item.kind === 'tag') void promptCreateBranch(item.name);
+    else if (fromMode) void promptCreateBranch(item.branch.name);
     else if (!item.branch.current) void checkout(item.branch.name, item.branch.remote);
     else close();
   };
@@ -47,13 +78,28 @@ export function BranchPicker() {
     e.preventDefault();
   };
 
+  const key = (item: Item): string =>
+    item.kind === 'branch'
+      ? `${item.branch.remote ? 'r' : 'l'}:${item.branch.name}`
+      : item.kind === 'tag'
+        ? `t:${item.name}`
+        : `+${item.kind}`;
+
   return (
     <div className="modal-backdrop modal-backdrop--top" onMouseDown={close}>
-      <div className="quick-open" role="dialog" aria-label="Switch branch" onMouseDown={(e) => e.stopPropagation()}>
+      <div
+        className="quick-open"
+        role="dialog"
+        aria-label={fromMode ? 'Create branch from' : 'Switch branch'}
+        onMouseDown={(e) => e.stopPropagation()}
+      >
         <input
+          key={fromMode ? 'from' : 'switch'}
           className="input"
           autoFocus
-          placeholder="Switch to a branch, or type a new branch name"
+          placeholder={
+            fromMode ? 'Select a branch or tag to create the new branch from' : 'Switch to a branch, or type a new branch name'
+          }
           value={query}
           spellCheck={false}
           onChange={(e) => {
@@ -61,12 +107,12 @@ export function BranchPicker() {
             setIndex(0);
           }}
           onKeyDown={onKeyDown}
-          aria-label="Branch"
+          aria-label={fromMode ? 'Starting point' : 'Branch'}
         />
         <ul className="quick-open__list" role="listbox">
           {items.map((item, i) => (
             <li
-              key={item.kind === 'create' ? '+create' : `${item.branch.remote ? 'r' : 'l'}:${item.branch.name}`}
+              key={key(item)}
               role="option"
               aria-selected={i === index}
               className={i === index ? 'is-selected' : ''}
@@ -80,6 +126,19 @@ export function BranchPicker() {
                 <span className="quick-open__item">
                   <span className="quick-open__name">+ Create branch “{item.name}”</span>
                   <span className="quick-open__dir muted">from the current commit</span>
+                </span>
+              ) : item.kind === 'new' ? (
+                <span className="quick-open__item">
+                  <span className="quick-open__name">+ Create new branch…</span>
+                </span>
+              ) : item.kind === 'newFrom' ? (
+                <span className="quick-open__item">
+                  <span className="quick-open__name">+ Create new branch from…</span>
+                </span>
+              ) : item.kind === 'tag' ? (
+                <span className="quick-open__item">
+                  <span className="quick-open__name">{item.name}</span>
+                  <span className="quick-open__dir muted">tag</span>
                 </span>
               ) : (
                 <span className="quick-open__item">

@@ -2553,6 +2553,35 @@
     font-size: 12.5px;
     line-height: 28px;
     transition: background-color 80ms var(--ease);
+    &.has-hint {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+    }
+  }
+  &__label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  &__hint {
+    flex: none;
+    max-width: 200px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--fg-subtle);
+    font-size: 11.5px;
+  }
+  &__heading {
+    padding: 6px 10px 2px;
+    color: var(--fg-subtle);
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
   }
 }
 

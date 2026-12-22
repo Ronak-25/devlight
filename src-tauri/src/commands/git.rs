@@ -191,10 +191,20 @@ pub async fn git_checkout(name: String, remote: bool, ws: Ws) -> AppResult<()> {
 }
 
 #[tauri::command]
-pub async fn git_create_branch(name: String, ws: Ws) -> AppResult<()> {
+/// `from`: create from this branch or tag instead of the current commit (Create Branch From…).
+pub async fn git_create_branch(name: String, from: Option<String>, ws: Ws) -> AppResult<()> {
     blocking(move || {
         let c = ctx(&ws)?;
-        git::create_branch(&c.git, &c.repo, &name, None)
+        git::create_branch(&c.git, &c.repo, &name, from.as_deref())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn git_tags(ws: Ws) -> AppResult<Vec<String>> {
+    blocking(move || {
+        let c = ctx(&ws)?;
+        git::tags(&c.git, &c.repo)
     })
     .await
 }

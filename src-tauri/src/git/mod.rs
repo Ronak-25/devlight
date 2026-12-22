@@ -19,6 +19,8 @@ pub const STATUS_TIMEOUT: Duration = Duration::from_secs(30);
 pub const LOCAL_TIMEOUT: Duration = Duration::from_secs(60);
 /// Push/pull/fetch: network, hooks.
 pub const REMOTE_TIMEOUT: Duration = Duration::from_secs(180);
+/// Cloning a large repository can take a while; it is cancelled after this.
+pub const CLONE_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 const MAX_OUTPUT: u64 = 64 * 1024 * 1024;
 /// Largest file version returned for the diff view.
 pub const MAX_DIFF_FILE_BYTES: usize = 5 * 1024 * 1024;
@@ -402,7 +404,11 @@ pub struct RemoteResult {
 }
 
 fn remote_op(git: &Git, repo: &Path, args: &[&str]) -> AppResult<RemoteResult> {
-    let out = git.run(repo, args, None, REMOTE_TIMEOUT)?;
+    remote_op_timeout(git, repo, args, REMOTE_TIMEOUT)
+}
+
+fn remote_op_timeout(git: &Git, repo: &Path, args: &[&str], timeout: Duration) -> AppResult<RemoteResult> {
+    let out = git.run(repo, args, None, timeout)?;
     if out.code == Some(0) {
         let mut message = format!(
             "{}\n{}",
@@ -429,7 +435,7 @@ fn remote_op(git: &Git, repo: &Path, args: &[&str]) -> AppResult<RemoteResult> {
     if auth.iter().any(|a| lower.contains(a)) {
         return Err(AppError::Git(format!(
             "{msg}\n\nGit needs credentials that DevLite cannot ask for. Run `git {}` once in the terminal to sign in (or set up a credential helper / SSH agent), then try again.",
-            args.first().unwrap_or(&"")
+            args.iter().find(|a| !a.starts_with('-') && !a.contains('=')).unwrap_or(&"")
         )));
     }
     Err(AppError::Git(msg))
@@ -523,15 +529,46 @@ pub fn checkout(git: &Git, repo: &Path, name: &str, remote: bool) -> AppResult<(
     Ok(())
 }
 
+/// Creates branch `name` and switches to it, from the current commit or from `start` (a local or
+/// remote branch, or a tag). Starting from a remote branch also tracks it, as in VS Code.
 pub fn create_branch(git: &Git, repo: &Path, name: &str, start: Option<&str>) -> AppResult<()> {
     check_branch_name(git, repo, name)?;
     let mut args = vec!["switch", "-c", name];
     if let Some(s) = start {
-        check_branch_name(git, repo, s)?;
+        check_start_point(git, repo, s)?;
         args.push(s);
     }
     git.ok(repo, &args, None, LOCAL_TIMEOUT)?;
     Ok(())
+}
+
+/// A start point must name an existing commit and can never be read as an option.
+fn check_start_point(git: &Git, repo: &Path, start: &str) -> AppResult<()> {
+    if start.is_empty() || start.starts_with('-') || start.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return Err(AppError::Git(format!("Invalid starting point: {start}")));
+    }
+    let spec = format!("{start}^{{commit}}");
+    let out = git.run(repo, &["rev-parse", "--verify", "--quiet", "--end-of-options", &spec], None, LOCAL_TIMEOUT)?;
+    if out.code == Some(0) {
+        Ok(())
+    } else {
+        Err(AppError::Git(format!("\"{start}\" is not a branch, tag or commit in this repository.")))
+    }
+}
+
+/// Tag names, newest first (Create Branch From… lists them after the branches).
+pub fn tags(git: &Git, repo: &Path) -> AppResult<Vec<String>> {
+    let out = git.ok(
+        repo,
+        &["for-each-ref", "--sort=-creatordate", "--format=%(refname:short)", "refs/tags"],
+        None,
+        LOCAL_TIMEOUT,
+    )?;
+    Ok(String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter(|l| !l.is_empty())
+        .map(str::to_owned)
+        .collect())
 }
 
 #[derive(Debug, Serialize, PartialEq)]
@@ -764,6 +801,66 @@ pub fn commit_details(git: &Git, repo: &Path, hash: &str) -> AppResult<CommitDet
         files,
         truncated,
     })
+}
+
+/// Checks a repository address typed by the user: http(s), ssh, git or scp-style (`user@host:path`).
+/// Local paths, `ext::` and other transports are refused, as is anything that could read as an option.
+pub fn check_clone_url(url: &str) -> AppResult<()> {
+    let url = url.trim();
+    let bad = || {
+        AppError::InvalidPath(
+            "Enter a repository URL such as https://github.com/owner/repo.git or git@github.com:owner/repo.git.".into(),
+        )
+    };
+    if url.is_empty() || url.starts_with('-') || url.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return Err(bad());
+    }
+    let lower = url.to_ascii_lowercase();
+    let scheme_ok = ["https://", "http://", "ssh://", "git://"]
+        .iter()
+        .any(|s| lower.starts_with(s));
+    // scp-like: user@host:path (no scheme, a colon before any slash).
+    let scp_ok = !lower.contains("://")
+        && url
+            .split_once(':')
+            .is_some_and(|(host, path)| host.contains('@') && !host.contains('/') && !path.is_empty());
+    if scheme_ok || scp_ok {
+        Ok(())
+    } else {
+        Err(bad())
+    }
+}
+
+/// Folder name `git clone` would use: the last path part without `.git`.
+pub fn clone_folder_name(url: &str) -> Option<String> {
+    let trimmed = url.trim().trim_end_matches('/');
+    let last = trimmed.rsplit(['/', ':']).next()?;
+    let name = last.strip_suffix(".git").unwrap_or(last);
+    let ok = !name.is_empty() && name != "." && name != ".." && !name.starts_with('-') && !name.contains('\\');
+    ok.then(|| name.to_owned())
+}
+
+/// Clones `url` into `parent/<name>` and returns that folder. The folder must not exist yet.
+pub fn clone(git: &Git, parent: &Path, url: &str) -> AppResult<PathBuf> {
+    check_clone_url(url)?;
+    let url = url.trim();
+    let name = clone_folder_name(url)
+        .ok_or_else(|| AppError::InvalidPath("Cannot tell the folder name from this URL.".into()))?;
+    let target = parent.join(&name);
+    if target.exists() {
+        return Err(AppError::Git(format!(
+            "A folder named \"{name}\" already exists in {}. Choose another location.",
+            parent.display()
+        )));
+    }
+    // `--` so the URL and folder are never read as options; the ext transport stays off.
+    remote_op_timeout(
+        git,
+        parent,
+        &["-c", "protocol.ext.allow=never", "clone", "--", url, &name],
+        CLONE_TIMEOUT,
+    )?;
+    Ok(target)
 }
 
 #[cfg(all(test, unix))]

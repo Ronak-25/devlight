@@ -101,6 +101,47 @@ pub async fn open_recent_project(
     activate(&app, &state, &ws, Path::new(&project.path)).map(Some)
 }
 
+/// Clone Git Repository…: checks the URL, asks where to put the clone (native picker), clones
+/// into a new folder there, then opens it: here when this window is empty, otherwise in a new
+/// window (returns `None` then, and also when the picker was cancelled).
+#[tauri::command]
+pub async fn clone_repository(
+    url: String,
+    new_window: Option<bool>,
+    app: AppHandle,
+    state: State<'_, AppState>,
+    ws: Ws,
+) -> AppResult<Option<WorkspaceDto>> {
+    crate::git::check_clone_url(&url)?;
+    let dialog_app = app.clone();
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        dialog_app
+            .dialog()
+            .file()
+            .set_title("Choose a Folder to Clone Into")
+            .blocking_pick_folder()
+    })
+    .await
+    .map_err(AppError::internal)?;
+    let Some(picked) = picked else {
+        return Ok(None);
+    };
+    let parent = picked
+        .into_path()
+        .map_err(|e| AppError::InvalidPath(e.to_string()))?;
+    let parent = path_guard::canonicalize_dir(&parent)?;
+    let target = super::blocking(move || {
+        let git = crate::git::Git::find(&crate::shell_env::login_path().path)?;
+        crate::git::clone(&git, &parent, &url)
+    })
+    .await?;
+    if new_window == Some(true) {
+        open_in_window(&app, &state, &target)?;
+        return Ok(None);
+    }
+    activate(&app, &state, &ws, &target).map(Some)
+}
+
 /// Opens an empty window (File → New Window).
 #[tauri::command]
 pub async fn new_window(app: AppHandle, state: State<'_, AppState>) -> AppResult<()> {

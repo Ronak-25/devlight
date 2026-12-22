@@ -136,6 +136,36 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  &__project-menu {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--fg-muted);
+    cursor: pointer;
+    transition: $transition;
+    &::before {
+      @include icon($icon-chevron, 13px);
+      transform: rotate(90deg);
+    }
+    &:hover:not(:disabled),
+    &[aria-expanded='true'] {
+      background: color-mix(in srgb, var(--fg) 10%, transparent);
+      color: var(--fg);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--accent-ring);
+      outline-offset: -2px;
+    }
+  }
+  &__project.is-empty &__project-menu {
+    margin-right: 3px;
+  }
   &__project-close {
     display: grid;
     place-items: center;

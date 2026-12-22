@@ -1,7 +1,19 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { create } from 'zustand';
 
-export type MenuItem = { label: string; run: () => void; danger?: boolean; disabled?: boolean } | 'separator';
+export type MenuItem =
+  | {
+      label: string;
+      run: () => void;
+      danger?: boolean;
+      disabled?: boolean;
+      /** Quiet text on the right: a shortcut or a folder. */
+      hint?: string;
+      /** Tooltip, e.g. a full path. */
+      title?: string;
+    }
+  | { heading: string }
+  | 'separator';
 
 interface MenuState {
   open: { x: number; y: number; items: MenuItem[] } | null;
@@ -55,19 +67,31 @@ export function ContextMenuHost() {
       {open.items.map((item, i) =>
         item === 'separator' ? (
           <div key={`sep-${i}`} className="context-menu__sep" role="separator" />
+        ) : 'heading' in item ? (
+          <div key={`h-${i}`} className="context-menu__heading" role="presentation">
+            {item.heading}
+          </div>
         ) : (
           <button
-            key={item.label}
+            key={`${i}-${item.label}`}
             type="button"
             role="menuitem"
-            className={`context-menu__item ${item.danger ? 'is-danger' : ''}`}
+            className={`context-menu__item ${item.danger ? 'is-danger' : ''} ${item.hint ? 'has-hint' : ''}`}
             disabled={item.disabled}
+            title={item.title}
             onClick={() => {
               close();
               item.run();
             }}
           >
-            {item.label}
+            {item.hint ? (
+              <>
+                <span className="context-menu__label">{item.label}</span>
+                <span className="context-menu__hint">{item.hint}</span>
+              </>
+            ) : (
+              item.label
+            )}
           </button>
         ),
       )}

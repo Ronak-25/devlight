@@ -30,6 +30,9 @@ const writes: { path: string; content: string }[] = [];
 const unknown = new Set<string>();
 let terminals = 0;
 let newWindows = 0;
+const recentList = new URLSearchParams(location.search).has('recent');
+/** Open Recent and Clone calls, with their arguments. */
+const opened: Record<string, unknown>[] = [];
 // `?git=1`: the folder is a repository with a small branched history (Git Graph tests).
 const gitRepo = new URLSearchParams(location.search).has('git');
 // `?gitfail`: status reads fail until a test sets `__e2e.git.fail = false`.
@@ -86,7 +89,20 @@ function handle(cmd: string, a: Record<string, unknown>): unknown {
       kv.set(String(a.key), String(a.value));
       return null;
     case 'list_recent_projects':
-      return [];
+      // `?recent`: two earlier projects, plus the demo folder itself (left out of the menu).
+      return recentList
+        ? [
+            { id: 1, path: ROOT, name: 'demo', lastOpened: 3 },
+            { id: 2, path: '/Users/me/code/backend-api', name: 'backend-api', lastOpened: 2 },
+            { id: 3, path: '/Users/me/code/web-app', name: 'web-app', lastOpened: 1 },
+          ]
+        : [];
+    case 'open_recent_project':
+      opened.push({ cmd, ...a });
+      return a.newWindow ? null : { id: Number(a.id), root: ROOT, name: 'demo' };
+    case 'clone_repository':
+      opened.push({ cmd, ...a });
+      return a.newWindow ? null : { id: 9, root: ROOT, name: 'demo' };
     case 'open_initial_folder':
       return null;
     case 'pick_workspace':
@@ -160,6 +176,18 @@ function handle(cmd: string, a: Record<string, unknown>): unknown {
         modifiedLabel: 'Working tree',
       };
     }
+    case 'git_branches':
+      return [
+        { name: 'main', remote: false, oid: h(5), upstream: 'origin/main', current: true, committedUnix: 3 },
+        { name: 'develop', remote: false, oid: h(6), upstream: null, current: false, committedUnix: 2 },
+        { name: 'origin/main', remote: true, oid: h(5), upstream: null, current: false, committedUnix: 3 },
+        { name: 'origin/release', remote: true, oid: h(7), upstream: null, current: false, committedUnix: 1 },
+      ];
+    case 'git_tags':
+      return ['v2.0.0', 'v1.0.0'];
+    case 'git_create_branch':
+      opened.push({ cmd, ...a });
+      return null;
     case 'git_discard':
       for (const rel of a.paths as string[]) {
         const abs = `${ROOT}/${rel}`;
@@ -262,6 +290,6 @@ function handle(cmd: string, a: Record<string, unknown>): unknown {
 (globalThis as { isTauri?: boolean }).isTauri = true;
 mockWindows('main');
 mockIPC((cmd, payload) => handle(cmd, (payload ?? {}) as Record<string, unknown>), { shouldMockEvents: true });
-(window as unknown as { __e2e: unknown }).__e2e = { calls, writes, files, unknown, git: gitHealth, get newWindows() { return newWindows; } };
+(window as unknown as { __e2e: unknown }).__e2e = { calls, writes, files, unknown, git: gitHealth, opened, get newWindows() { return newWindows; } };
 
 await import('../src/main');

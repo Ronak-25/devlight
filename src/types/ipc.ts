@@ -248,6 +248,8 @@ export interface CommandMap {
   open_initial_folder: { args: NoArgs; result: Workspace | null };
   open_recent_project: { args: { id: number; newWindow?: boolean }; result: Workspace | null };
   new_window: { args: NoArgs; result: null };
+  /** Asks for a parent folder, clones into it and opens the clone (`null` when cancelled or opened in a new window). */
+  clone_repository: { args: { url: string; newWindow?: boolean }; result: Workspace | null };
   close_workspace: { args: NoArgs; result: null };
   list_recent_projects: { args: NoArgs; result: RecentProject[] };
   remove_recent_project: { args: { id: number }; result: null };
@@ -282,7 +284,9 @@ export interface CommandMap {
   git_fetch: { args: Record<string, never>; result: GitRemoteResult };
   git_branches: { args: Record<string, never>; result: GitBranch[] };
   git_checkout: { args: { name: string; remote: boolean }; result: null };
-  git_create_branch: { args: { name: string }; result: null };
+  /** `from`: a branch or tag to start from (default: the current commit). */
+  git_create_branch: { args: { name: string; from?: string }; result: null };
+  git_tags: { args: Record<string, never>; result: string[] };
   resources_snapshot: { args: Record<string, never>; result: ResourceReport };
   db_list: { args: Record<string, never>; result: DbListing };
   db_save: { args: { id: number | null; config: DbConnectionConfig; password: DbPasswordChange }; result: SavedDbConnection };
