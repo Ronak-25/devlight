@@ -738,7 +738,7 @@ test('each project reopens with the files it had open', async ({ page }) => {
   // Changes are remembered for next time.
   await page.getByRole('tab', { name: /README\.md/ }).click();
   await expect
-    .poll(() => page.evaluate(() => JSON.parse((window as any).__e2e.kv.get('session.files./work/demo') ?? 'null')?.active))
+    .poll(() => page.evaluate(() => JSON.parse((window as any).__e2e.kv.get('session.files.1') ?? 'null')?.active))
     .toBe('/work/demo/README.md');
 });
 

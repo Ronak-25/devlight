@@ -33,6 +33,8 @@ trash = "5"
 portable-pty = "0.9"
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 ammonia = "4.2"
+# LaTeX to MathML, which the WebView draws itself: no JavaScript, no fonts to ship.
+math-core = "0.9.1"
 # API testing tool: a small blocking HTTP client using the OS TLS stack (no async runtime).
 ureq = { version = "3", default-features = false, features = ["native-tls-no-default", "gzip"] }
 # Database tools (Phase 8), behind the `db` feature.
@@ -52,6 +54,8 @@ libc = "0.2"
 
 # OS credential store for database passwords: only the native backend of each platform.
 [target.'cfg(target_os = "macos")'.dependencies]
+# Ending a sleeping page's web process (already in the tree through Tauri).
+objc2 = "0.6"
 keyring = { version = "3.6", features = ["apple-native"], optional = true }
 [target.'cfg(windows)'.dependencies]
 keyring = { version = "3.6", features = ["windows-native"], optional = true }

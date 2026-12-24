@@ -48,6 +48,7 @@ macro_rules! app_handlers {
             commands::tabs::project_tab_move,
             commands::tabs::project_tab_close,
             commands::tabs::project_show_self,
+            commands::tabs::project_page_sleep,
             commands::tabs::close_check_reply,
             commands::claude_tab::claude_tab_open,
             commands::claude_tab::claude_tab_close,

@@ -67,6 +67,8 @@ export function useAppEvents(): void {
           const root = useWorkspaceStore.getState().current?.root;
           if (root) filesChanged([root]);
         }),
+        // In the background for some minutes: this page may close until its tab is clicked.
+        listen('sleep-check', () => void import('./tabSleep').then((m) => m.sleepIfIdle())),
         // A spare page reused for a new project tab.
         listen('open-initial', () => void useWorkspaceStore.getState().openInitial()),
         listen<TerminalExitPayload>('terminal-exit', (e) => handleTerminalExit(e.payload.id, e.payload.code)),

@@ -15,6 +15,7 @@ vi.mock('../../services/markdown', () => ({
           `<span data-line="0"></span><h1 id="md-top">Top</h1>` +
           `<p><img src="https://tracker.example/p.png" alt="pixel"><img src="data:image/png;base64,AA==" alt="ok"></p>` +
           `<p><a href="https://example.com">ext</a> <a href="../other.md#x">rel</a> <a href="#top">anchor</a> <a href="../../outside.md">out</a></p>` +
+          `<p><video src="https://a.example/v/my%20clip.mp4"></video><audio><source src="./a.mp3"></audio></p>` +
           `<pre><code class="language-ts">let a = 1;\n</code></pre><pre><code>plain\n</code></pre>`,
         renderMs: 1,
       };
@@ -30,7 +31,7 @@ vi.mock('../editor/editorActions', () => ({
     opened.push(p);
   }),
 }));
-vi.mock('./codeHighlight', () => ({ highlightCodeBlocks: vi.fn(async () => undefined) }));
+vi.mock('./codeHighlight', () => ({ highlightVisibleBlocks: vi.fn(() => () => undefined) }));
 
 import MarkdownPreview from './MarkdownPreview';
 import { useEditorStore } from '../editor/editorStore';
@@ -86,6 +87,15 @@ describe('MarkdownPreview', () => {
     expect(host.querySelector('.md-image-blocked')?.textContent).toBe('[image: pixel]');
   });
 
+  it('shows a link in place of a video and a note in place of a local sound', () => {
+    expect(host.querySelector('video, audio')).toBeNull();
+    const [, video, audio] = host.querySelectorAll('.md-image-blocked');
+    expect(video?.textContent).toBe('[video: my clip.mp4]');
+    expect(audio?.textContent).toBe('[audio: a.mp3]');
+    click('[video: my clip.mp4]');
+    expect(external).toEqual(['https://a.example/v/my%20clip.mp4']);
+  });
+
   it('opens external links in the browser and relative links in the editor, inside the workspace only', () => {
     click('ext');
     expect(external).toEqual(['https://example.com']);
@@ -134,6 +144,45 @@ describe('MarkdownPreview', () => {
     expect(host.querySelector('h1')?.textContent).toBe('Top');
     act(() => anchor?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })));
     expect(host.querySelector('h1')?.classList.contains('is-target')).toBe(true);
+  });
+
+  it('opens the find box on ⌘F, counts matches and closes on Esc', async () => {
+    vi.useFakeTimers();
+    try {
+      const key = (el: Element, init: KeyboardEventInit): void => {
+        act(() => void el.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })));
+      };
+      Range.prototype.getBoundingClientRect ??= () => new DOMRect();
+      key(host.querySelector('.md-preview')!, { key: 'f', code: 'KeyF', ctrlKey: true });
+      const input = host.querySelector<HTMLInputElement>('.find-widget input')!;
+      input.value = 'e';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      vi.advanceTimersByTime(100);
+      const count = (): string | null | undefined => host.querySelector('.fw-count')?.textContent;
+      const total = Number(count()?.split(' of ')[1]);
+      expect(total).toBeGreaterThan(1);
+      expect(count()).toBe(`1 of ${total}`);
+      key(input, { key: 'Enter', shiftKey: true });
+      expect(count()).toBe(`${total} of ${total}`);
+      key(input, { key: 'Enter' });
+      expect(count()).toBe(`1 of ${total}`);
+      key(input, { key: 'Escape' });
+      expect(host.querySelector('.find-widget')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('shows the outline, and goes to a heading', () => {
+    expect(host.querySelector('.md-outline')).toBeNull();
+    const toggle = host.querySelector<HTMLButtonElement>('.md-tool--outline')!;
+    act(() => toggle.click());
+    const items = [...host.querySelectorAll<HTMLButtonElement>('.md-outline__item')];
+    expect(items.map((b) => b.textContent)).toEqual(['Top']);
+    act(() => items[0]?.click());
+    expect(host.querySelector('h1')?.classList.contains('is-target')).toBe(true);
+    if (host.querySelector('.md-outline')) act(() => toggle.click());
+    expect(host.querySelector('.md-outline')).toBeNull();
   });
 
   it('shows a hint for non-Markdown files', async () => {

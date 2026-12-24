@@ -193,7 +193,7 @@ fn on_download(webview: &tauri::Webview, event: DownloadEvent<'_>) -> bool {
 fn pages_of(state: &AppState, window: &str) -> Vec<String> {
     lock(&state.tabs)
         .ok()
-        .and_then(|t| t.get(window).map(|w| w.pages.clone()))
+        .and_then(|t| t.get(window).map(|w| w.awake_pages(window).cloned().collect()))
         .unwrap_or_else(|| vec![window.to_owned()])
 }
 

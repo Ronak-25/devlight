@@ -3,6 +3,7 @@ use std::ops::Deref;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, MutexGuard, RwLock, RwLockReadGuard, RwLockWriteGuard};
+use std::time::Instant;
 
 use tauri::ipc::{CommandArg, CommandItem, InvokeError};
 use tauri::Manager;
@@ -38,6 +39,7 @@ pub struct Workspace {
     pub lsp: LspManager,
     /// File watching is stopped while this project's tab is in the background.
     pub paused: AtomicBool,
+    pub sleep: Arc<Mutex<SleepTimer>>,
 }
 
 impl Workspace {
@@ -61,6 +63,7 @@ impl Workspace {
         }
         self.roots_mut()?.clear();
         self.paused.store(false, std::sync::atomic::Ordering::Relaxed);
+        lock(&self.sleep)?.since = None;
         Ok(())
     }
 
@@ -76,6 +79,15 @@ impl Workspace {
     }
 }
 
+/// How long a project's tab has been in the background, for putting it to sleep.
+#[derive(Debug, Default)]
+pub struct SleepTimer {
+    /// When it went to the background, or was last asked; `None` while it is in front.
+    pub since: Option<Instant>,
+    /// A thread is waiting on this timer (one at most, however often the tab is switched).
+    pub waiting: bool,
+}
+
 /// The project tabs of one window, in order. Each tab is a page (webview) of its own, keyed by
 /// the page label; a page is created only when its tab is first shown. `pages` are the pages
 /// that exist (the window's own first page always does, even with no project: then it is the
@@ -89,6 +101,48 @@ pub struct WindowTabs {
     pub ready: Vec<String>,
     /// The window's Claude tab (claude.ai in a webview of its own, not one of `pages`).
     pub claude: ClaudeTab,
+    /// The window's first page is asleep: it cannot be closed, so it is only emptied.
+    pub first_asleep: bool,
+    /// The address it loads when it wakes.
+    pub first_url: Option<tauri::Url>,
+    /// The first page is loading again and comes to the front when it is ready.
+    pub first_waking: bool,
+}
+
+impl WindowTabs {
+    /// Takes a background tab's page away: the tab stays, as a name until it is shown again.
+    /// `fresh`: the label its next page gets, as this one is still closing (the window's first
+    /// page keeps its own). False, with nothing changed, if the tab is in front or gone.
+    pub fn put_to_sleep(&mut self, window: &str, page: &str, fresh: &str) -> bool {
+        if self.active.as_deref() == Some(page) || !self.ready.iter().any(|l| l == page) {
+            return false;
+        }
+        let Some(i) = self.order.iter().position(|l| l == page) else {
+            return false;
+        };
+        self.ready.retain(|l| l != page);
+        if page == window {
+            self.first_asleep = true;
+        } else {
+            fresh.clone_into(&mut self.order[i]);
+            self.pages.retain(|l| l != page);
+        }
+        true
+    }
+
+    /// The first page is wanted again. True if it has to load.
+    pub fn wake_first(&mut self) -> bool {
+        let asleep = std::mem::take(&mut self.first_asleep);
+        self.first_waking |= asleep;
+        asleep
+    }
+
+    /// The pages that may be told something. Not a first page that sleeps: talking to it would
+    /// start its web process again.
+    pub fn awake_pages(&self, window: &str) -> impl Iterator<Item = &String> {
+        let asleep = self.first_asleep.then(|| window.to_owned());
+        self.pages.iter().filter(move |p| asleep.as_ref() != Some(*p))
+    }
 }
 
 /// The Claude tab of a window. See `commands::claude_tab`.
@@ -168,6 +222,18 @@ impl AppState {
             .remove(label)
     }
 
+    /// Gives a page a new, empty project that will open `folder`; the caller closes the old one.
+    pub fn renew_workspace(&self, label: &str, folder: PathBuf) -> Option<Arc<Workspace>> {
+        let fresh = Workspace {
+            initial_folder: Mutex::new(Some(folder)),
+            ..Workspace::default()
+        };
+        self.windows
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(label.to_owned(), Arc::new(fresh))
+    }
+
     /// Every window's project, with its window label.
     pub fn workspaces(&self) -> Vec<(String, Arc<Workspace>)> {
         self.windows
@@ -218,4 +284,53 @@ pub fn poisoned() -> AppError {
 
 pub fn lock<T>(m: &Mutex<T>) -> AppResult<MutexGuard<'_, T>> {
     m.lock().map_err(|_| poisoned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::WindowTabs;
+
+    fn tabs() -> WindowTabs {
+        let v = |l: &[&str]| l.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        WindowTabs {
+            order: v(&["main", "main-p2", "main-p3"]),
+            active: Some("main-p3".into()),
+            pages: v(&["main", "main-p2", "main-p3"]),
+            ready: v(&["main", "main-p2", "main-p3"]),
+            ..WindowTabs::default()
+        }
+    }
+
+    #[test]
+    fn a_background_tab_keeps_its_place_under_a_new_label() {
+        let mut t = tabs();
+        assert!(t.put_to_sleep("main", "main-p2", "main-p9"));
+        assert_eq!(t.order, ["main", "main-p9", "main-p3"]);
+        assert_eq!(t.pages, ["main", "main-p3"]);
+        assert_eq!(t.ready, ["main", "main-p3"]);
+        assert!(!t.first_asleep);
+    }
+
+    #[test]
+    fn the_first_page_stays_and_wakes_once() {
+        let mut t = tabs();
+        assert!(t.put_to_sleep("main", "main", "main-p9"));
+        assert_eq!(t.order, ["main", "main-p2", "main-p3"]);
+        assert_eq!(t.pages.len(), 3);
+        assert!(t.first_asleep);
+        assert_eq!(t.awake_pages("main").collect::<Vec<_>>(), ["main-p2", "main-p3"]);
+        assert!(!t.put_to_sleep("main", "main", "main-p9"), "already asleep");
+        assert!(t.wake_first());
+        assert!(t.first_waking);
+        assert!(!t.wake_first(), "loading already");
+    }
+
+    #[test]
+    fn the_tab_in_front_or_a_closed_one_does_not_sleep() {
+        let mut t = tabs();
+        assert!(!t.put_to_sleep("main", "main-p3", "main-p9"));
+        assert!(!t.put_to_sleep("main", "gone", "main-p9"));
+        assert_eq!(t.order, tabs().order);
+        assert_eq!(t.ready, tabs().ready);
+    }
 }

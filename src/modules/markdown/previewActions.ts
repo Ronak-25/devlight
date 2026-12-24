@@ -8,7 +8,15 @@ export function isMarkdownPath(path: string): boolean {
 }
 
 /** Markdown files shown as their rendered preview in place of the source (VS Code: Open Preview). */
-export const usePreviewStore = create<{ inline: Record<string, true> }>()(() => ({ inline: {} }));
+export const usePreviewStore = create<{ inline: Record<string, true>; outline: boolean }>()(() => ({ inline: {}, outline: false }));
+
+/** How far the in-place preview of a file was scrolled when its tab was left. */
+export const previewScroll = new Map<string, number>();
+
+/** The headings beside the preview; the same for every preview while the app is open. */
+export function toggleOutline(): void {
+  usePreviewStore.setState((s) => ({ outline: !s.outline }));
+}
 
 export function isInlinePreview(path: string): boolean {
   return usePreviewStore.getState().inline[path] === true;

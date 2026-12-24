@@ -1,0 +1,72 @@
+import type { StreamParser } from '@codemirror/language';
+import { simpleMode } from '@codemirror/legacy-modes/mode/simple-mode';
+
+/**
+ * Small keyword-level modes for languages CodeMirror has no grammar for. They colour comments,
+ * strings, numbers, keywords and types; nothing here understands structure.
+ */
+interface Words {
+  keywords: string;
+  atoms?: string;
+  /** What starts a comment that runs to the end of the line. */
+  comment: RegExp;
+  type?: RegExp;
+  extra?: ReadonlyArray<{ regex: RegExp; token: string | string[]; sol?: boolean }>;
+}
+
+const word = (list: string): RegExp => new RegExp(`(?:${list.split(' ').join('|')})\\b`);
+
+function mode({ keywords, atoms, comment, type, extra = [] }: Words): StreamParser<unknown> {
+  return simpleMode({
+    start: [
+      { regex: comment, token: 'comment' },
+      ...extra,
+      { regex: /"(?:[^\\"]|\\.)*"?/, token: 'string' },
+      { regex: word(keywords), token: 'keyword' },
+      ...(atoms ? [{ regex: word(atoms), token: 'atom' }] : []),
+      ...(type ? [{ regex: type, token: 'type' }] : []),
+      { regex: /0x[\da-f_]+|\d[\d_]*(?:\.\d+)?/i, token: 'number' },
+      // Whole words, so that "do" is not found inside "undo".
+      { regex: /[A-Za-z_][\w]*/, token: 'variable' },
+    ],
+  }) as StreamParser<unknown>;
+}
+
+export const zig = mode({
+  keywords:
+    'const var fn pub return if else while for switch break continue struct enum union error try catch defer errdefer comptime inline extern export test usingnamespace and or orelse unreachable async await suspend resume threadlocal packed align',
+  atoms: 'true false null undefined',
+  comment: /\/\/.*/,
+  type: /(?:[iu]\d+|f(?:16|32|64|80|128)|usize|isize|bool|void|noreturn|type|anyerror|anytype)\b/,
+  extra: [{ regex: /@\w+/, token: 'builtin' }],
+});
+
+export const elixir = mode({
+  keywords:
+    'defmodule defmacro defmacrop defstruct defprotocol defimpl defguard defp def do end fn case cond if else unless when with for in try rescue catch after raise receive import alias require use and or not quote unquote',
+  atoms: 'true false nil',
+  comment: /#.*/,
+  type: /[A-Z][\w.]*/,
+  extra: [
+    { regex: /@\w+/, token: 'meta' },
+    { regex: /:[a-z_]\w*[?!]?/i, token: 'atom' },
+  ],
+});
+
+export const hcl = mode({
+  keywords: 'resource variable output provider module data locals terraform backend dynamic for_each for in if',
+  atoms: 'true false null',
+  comment: /(?:#|\/\/).*/,
+  type: /(?:string|number|bool|list|map|set|object|any)\b/,
+  extra: [{ regex: /([\w-]+)(\s*)(=)(?!=)/, token: ['property', '', 'operator'] }],
+});
+
+export const makefile = mode({
+  keywords: 'ifeq ifneq ifdef ifndef else endif include define endef export override',
+  comment: /#.*/,
+  extra: [
+    { regex: /([\w.\-/%$()]+)(\s*)([:+?]?=)/, token: ['variableName.definition', '', 'operator'], sol: true },
+    { regex: /[\w.\-/%$() ]+:(?!=)/, token: 'keyword', sol: true },
+    { regex: /\$(?:\([^)]*\)|\{[^}]*\}|[@<^+?*%$])/, token: 'variable' },
+  ],
+});

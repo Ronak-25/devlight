@@ -1,6 +1,6 @@
 /**
  * Per-project editor session: the files open in each project (and which one was in front) are
- * remembered under `session.files.<root>` and reopened the next time that project opens, so
+ * remembered under `session.files.<project id>` and reopened the next time that project opens, so
  * every project tab comes back as it was after DevLite restarts.
  *
  * Cheap: one store subscription, a debounced write when the open tabs change, nothing read
@@ -10,18 +10,22 @@ import { kv } from '../../services/kv';
 import { useWorkspaceStore } from '../../stores/workspace';
 import { openFile } from './editorApi';
 import { useEditorStore } from './editorStore';
+import type { Workspace } from '../../types/ipc';
 
 export interface EditorSession {
   files: string[];
   active: string | null;
 }
 
-const key = (root: string): string => `session.files.${root}`;
+/** By the project's id: the store refuses a path in a key. */
+const key = (id: number): string => `session.files.${id}`;
 const MAX_FILES = 30;
 
 let timer: ReturnType<typeof setTimeout> | undefined;
 let held = false;
 let restoring = false;
+/** A file was opened while the project was still coming back: to be remembered after that. */
+let missed = false;
 
 /** What to remember of the editor now (files under `root`, in tab order, no duplicates). */
 export function snapshot(root: string): EditorSession {
@@ -32,15 +36,20 @@ export function snapshot(root: string): EditorSession {
   return { files, active: active && files.includes(active) ? active : null };
 }
 
-function save(root: string): void {
-  void kv.set(key(root), snapshot(root)).catch(() => undefined);
+function save({ id, root }: Workspace): void {
+  void kv.set(key(id), snapshot(root)).catch((e: unknown) => console.warn('open files not remembered', e));
+}
+
+function saveSoon(project: Workspace): void {
+  clearTimeout(timer);
+  timer = setTimeout(() => save(project), 400);
 }
 
 /** Writes the session now (before the project closes: closing empties the editor). */
 export function flushEditorSession(): void {
   clearTimeout(timer);
-  const root = useWorkspaceStore.getState().current?.root;
-  if (root && !restoring) save(root);
+  const project = useWorkspaceStore.getState().current;
+  if (project && !restoring) save(project);
 }
 
 /** While closing, the editor empties: that is not a session to remember. */
@@ -58,8 +67,20 @@ function parse(raw: unknown): EditorSession | null {
   };
 }
 
-async function restore(root: string): Promise<void> {
-  const s = parse(await kv.get(key(root)).catch(() => undefined));
+async function restore(project: Workspace): Promise<void> {
+  const { id, root } = project;
+  restoring = true;
+  missed = false;
+  try {
+    // A tab that slept comes back exactly as it was, not only with its files.
+    if (await import('../../app/tabSleep').then((m) => m.wake(root))) return;
+  } catch {
+    // Not readable: open its files the usual way.
+  } finally {
+    restoring = false;
+    if (missed && !held && useWorkspaceStore.getState().current?.root === root) saveSoon(project);
+  }
+  const s = parse(await kv.get(key(id)).catch(() => undefined));
   if (!s || s.files.length === 0) return;
   // Something already opened meanwhile (a file from the command line, a quick click): keep it.
   if (useEditorStore.getState().panes.some((p) => p.tabs.length > 0)) return;
@@ -86,20 +107,21 @@ export function startEditorSession(): () => void {
   started = true;
   const unEditor = useEditorStore.subscribe((s, prev) => {
     if (s.panes === prev.panes && s.focused === prev.focused) return;
+    if (restoring) missed = true;
     if (held || restoring) return;
-    const root = useWorkspaceStore.getState().current?.root;
-    if (!root) return;
-    clearTimeout(timer);
-    timer = setTimeout(() => save(root), 400);
+    const project = useWorkspaceStore.getState().current;
+    if (project) saveSoon(project);
   });
-  let lastRoot = useWorkspaceStore.getState().current?.root;
-  if (lastRoot) void restore(lastRoot);
+  const open = useWorkspaceStore.getState().current;
+  let lastRoot = open?.root;
+  if (open) void restore(open);
   const unWs = useWorkspaceStore.subscribe((s) => {
     const root = s.current?.root;
     if (root === lastRoot) return;
     lastRoot = root;
     held = false;
-    if (root) void restore(root);
+    clearTimeout(timer); // a late write would mix two projects' files
+    if (s.current) void restore(s.current);
   });
   return () => {
     started = false;

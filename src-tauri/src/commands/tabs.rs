@@ -6,11 +6,15 @@
 //!
 //! Lightweight by design: a tab restored at startup is only a name until it is first shown (no
 //! page, no watcher); a tab in the background has its file watching stopped and rescans once
-//! when it comes back. Nothing here polls.
+//! when it comes back. A tab left in the background goes to sleep: its page, the largest part of
+//! a project's memory, is closed and the tab is a name again, unless the page has something that
+//! would be lost (unsaved files, terminals, a running request). Nothing here polls.
 
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, OnceLock};
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use tauri::webview::{Color, WebviewBuilder};
@@ -18,12 +22,13 @@ use tauri::{AppHandle, Emitter, LogicalPosition, Manager, State, WebviewUrl};
 
 use crate::error::{AppError, AppResult};
 use crate::filesystem::{path_guard, path_string};
-use crate::state::{lock, AppState, CloseChain, CloseThen, WindowTabs};
+use crate::state::{lock, AppState, CloseChain, CloseThen, SleepTimer, WindowTabs};
 
 pub const TABS_CHANGED_EVENT: &str = "project-tabs-changed";
 pub const CLOSE_CHECK_EVENT: &str = "close-check";
 pub const OPEN_INITIAL_EVENT: &str = "open-initial";
 pub const RESUMED_EVENT: &str = "project-resumed";
+pub const SLEEP_CHECK_EVENT: &str = "sleep-check";
 const SESSION_KEY: &str = "session.projectTabs";
 
 #[derive(Debug, Clone, Serialize)]
@@ -116,7 +121,7 @@ fn dto(state: &AppState, tabs: &WindowTabs, me: &str) -> TabsDto {
 /// Tells every page of the window, updates the title, and remembers the main window's tabs.
 pub(crate) fn broadcast(app: &AppHandle, state: &AppState, window: &str) -> AppResult<()> {
     let tabs = snapshot(state, window)?;
-    for page in &tabs.pages {
+    for page in tabs.awake_pages(window) {
         let _ = app.emit_to(page.as_str(), TABS_CHANGED_EVENT, dto(state, &tabs, page));
     }
     if let Some(w) = app.get_window(window) {
@@ -232,7 +237,7 @@ pub fn on_closed(app: &AppHandle, state: &AppState, page: &str) -> AppResult<()>
         // No tab left: the window's first page shows its welcome screen.
         None => {
             if page != window {
-                show_page(app, state, &window, &window)?;
+                bring(app, state, &window, &window)?;
             }
         }
     }
@@ -266,7 +271,66 @@ fn show(app: &AppHandle, state: &AppState, window: &str, page: &str) -> AppResul
         // stays on screen meanwhile instead of a blank one.
         return Ok(());
     }
-    show_page(app, state, window, page)
+    bring(app, state, window, page)
+}
+
+/// Shows a page that exists; the window's first page may have to load again before.
+fn bring(app: &AppHandle, state: &AppState, window: &str, page: &str) -> AppResult<()> {
+    let loading = page == window
+        && with_tabs(state, window, |t| t.wake_first() || (t.first_waking && !t.ready.iter().any(|l| l == page)))?;
+    if !loading {
+        return show_page(app, state, window, page);
+    }
+    // As for a new page: the old one stays on screen until this one is ready.
+    if let (Some(w), Some(url)) = (app.get_webview(page), snapshot(state, window)?.first_url) {
+        w.navigate(url).map_err(AppError::internal)?;
+    }
+    Ok(())
+}
+
+/// Lets go of what the window's first page holds. macOS: its web process ends (WebKit would keep
+/// most of the memory in it for the next document); elsewhere it shows an empty document.
+fn empty_page(webview: &tauri::Webview) -> tauri::Result<()> {
+    #[cfg(target_os = "macos")]
+    {
+        let blank = webview.clone();
+        webview.with_webview(move |w| {
+            if !end_web_process(w.inner()) {
+                let _ = blank.eval(SHOW_BLANK);
+            }
+        })
+    }
+    #[cfg(not(target_os = "macos"))]
+    webview.eval(SHOW_BLANK)
+}
+
+/// `replace`: with no way back to it, the old document goes.
+const SHOW_BLANK: &str = "location.replace('/asleep.html')";
+
+/// False if this WebKit cannot do it.
+#[cfg(target_os = "macos")]
+fn end_web_process(webview: *mut std::ffi::c_void) -> bool {
+    use objc2::rc::Retained;
+    use objc2::runtime::AnyObject;
+    use objc2::{msg_send, sel};
+    // SAFETY: Tauri hands out its live WKWebView, on the main thread; the private method is only
+    // called if WebKit has it, takes nothing and returns nothing.
+    unsafe {
+        let Some(view) = webview.cast::<AnyObject>().as_ref() else {
+            return false;
+        };
+        let known: bool = msg_send![view, respondsToSelector: sel!(_killWebContentProcessAndResetState)];
+        if !known {
+            return false;
+        }
+        // Without its delegate meanwhile: Tauri loads a page again when its process ends.
+        let delegate: Option<Retained<AnyObject>> = msg_send![view, navigationDelegate];
+        let none: Option<&AnyObject> = None;
+        let () = msg_send![view, setNavigationDelegate: none];
+        let () = msg_send![view, _killWebContentProcessAndResetState];
+        let () = msg_send![view, setNavigationDelegate: delegate.as_deref()];
+    }
+    true
 }
 
 /// Shows `page`, hides the window's other pages, and moves file watching to it.
@@ -280,7 +344,7 @@ fn show_page(app: &AppHandle, state: &AppState, window: &str, page: &str) -> App
         if let Some(w) = app.get_webview(other) {
             let _ = w.hide();
         }
-        pause(state, other);
+        pause(app, state, other);
     }
     resume(app, state, page);
     Ok(())
@@ -307,7 +371,7 @@ fn create_page(app: &AppHandle, state: &AppState, window: &str, page: &str) -> A
     Ok(())
 }
 
-fn pause(state: &AppState, page: &str) {
+fn pause(app: &AppHandle, state: &AppState, page: &str) {
     let ws = state.workspace(page);
     if ws.root().is_none() {
         return;
@@ -315,11 +379,61 @@ fn pause(state: &AppState, page: &str) {
     let stopped = lock(&ws.watcher).map(|mut w| w.take().is_some()).unwrap_or(false);
     if stopped {
         ws.paused.store(true, Ordering::Relaxed);
+        start_sleep_timer(app, page, &ws.sleep);
     }
+}
+
+/// How long a tab is in the background before it may sleep. `DEVLITE_TAB_SLEEP_SECS` changes it
+/// for tests; 0 turns sleeping off.
+fn sleep_after() -> Option<Duration> {
+    static AFTER: OnceLock<Option<Duration>> = OnceLock::new();
+    *AFTER.get_or_init(|| {
+        let secs = std::env::var("DEVLITE_TAB_SLEEP_SECS")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(5 * 60);
+        (secs > 0).then(|| Duration::from_secs(secs))
+    })
+}
+
+/// Asks the page after each full wait in the background whether it can sleep. The thread only
+/// sleeps in between, and ends when the tab is in front, closed or asleep.
+fn start_sleep_timer(app: &AppHandle, page: &str, timer: &Arc<std::sync::Mutex<SleepTimer>>) {
+    let Some(after) = sleep_after() else { return };
+    {
+        let Ok(mut t) = lock(timer) else { return };
+        t.since = Some(Instant::now());
+        if std::mem::replace(&mut t.waiting, true) {
+            return;
+        }
+    }
+    let (app, page, timer) = (app.clone(), page.to_owned(), Arc::clone(timer));
+    std::thread::spawn(move || loop {
+        let wait = {
+            let Ok(mut t) = lock(&timer) else { return };
+            let Some(since) = t.since else {
+                t.waiting = false;
+                return;
+            };
+            let left = after.saturating_sub(since.elapsed());
+            if left.is_zero() {
+                t.since = Some(Instant::now());
+            }
+            left
+        };
+        if wait.is_zero() {
+            let _ = app.emit_to(page.as_str(), SLEEP_CHECK_EVENT, ());
+        } else {
+            std::thread::sleep(wait);
+        }
+    });
 }
 
 fn resume(app: &AppHandle, state: &AppState, page: &str) {
     let ws = state.workspace(page);
+    if let Ok(mut t) = lock(&ws.sleep) {
+        t.since = None;
+    }
     if !ws.paused.swap(false, Ordering::Relaxed) {
         return;
     }
@@ -512,16 +626,20 @@ pub async fn project_tabs(app: AppHandle, state: State<'_, AppState>, webview: t
 pub async fn project_page_ready(app: AppHandle, state: State<'_, AppState>, webview: tauri::Webview) -> AppResult<()> {
     let page = webview.label().to_owned();
     let window = window_of(&app, &state, &page);
-    let active = with_tabs(&state, &window, |t| {
+    let show = with_tabs(&state, &window, |t| {
         if !t.pages.contains(&page) {
             t.pages.push(page.clone());
         }
         if !t.ready.contains(&page) {
             t.ready.push(page.clone());
         }
-        t.active.clone()
+        // The window's first page is in front already, unless it was asleep.
+        let wanted = page != window || std::mem::take(&mut t.first_waking);
+        // With no tab left, the first page is the welcome page.
+        let front = t.active.as_deref().unwrap_or(&window);
+        wanted && front == page
     })?;
-    if active.as_deref() == Some(page.as_str()) && page != window {
+    if show {
         show_page(&app, &state, &window, &page)?;
     }
     Ok(())
@@ -587,6 +705,67 @@ pub async fn project_show_self(app: AppHandle, state: State<'_, AppState>, webvi
         let _ = w.set_focus();
     }
     Ok(())
+}
+
+/// From the answer that it may sleep until a page is closed. The answer has to be there first, as
+/// has anything a language server still sends: WebKit raises an error for an answer to a page that
+/// is gone, and that would end the app. (The page itself asks for nothing more, `holdCalls`.)
+const CLOSE_DELAY: Duration = Duration::from_secs(1);
+
+/// A page in the background has saved how it looks and has nothing to lose: its page goes, the
+/// tab stays. False if it cannot sleep now (it came to the front meanwhile, a window is closing).
+#[tauri::command]
+pub async fn project_page_sleep(app: AppHandle, state: State<'_, AppState>, webview: tauri::Webview) -> AppResult<bool> {
+    let page = webview.label().to_owned();
+    let window = window_of(&app, &state, &page);
+    let Some(root) = state.workspace(&page).root() else {
+        return Ok(false);
+    };
+    let url = webview.url().map_err(AppError::internal)?;
+    let fresh = format!("{window}-p{}", NEXT_PAGE.fetch_add(1, Ordering::Relaxed));
+    if page != window {
+        *lock(&state.workspace(&fresh).initial_folder)? = Some(root.clone());
+    }
+    // All in one step: a click on the tab, or a quit, comes either before it (the tab stays) or
+    // after it (the page loads again; nothing to ask it).
+    let mut old = None;
+    let first = page == window;
+    let asleep = with_tabs(&state, &window, |t| {
+        if lock(&state.closing).map_or(true, |c| c.is_some()) || !t.put_to_sleep(&window, &page, &fresh) {
+            return false;
+        }
+        if first {
+            old = state.renew_workspace(&page, root);
+            t.first_url = Some(url);
+        } else {
+            old = state.remove_workspace(&page);
+        }
+        true
+    })?;
+    if !asleep {
+        state.remove_workspace(&fresh);
+        return Ok(false);
+    }
+    broadcast(&app, &state, &window)?;
+    std::thread::spawn(move || {
+        if let Some(old) = old {
+            let _ = old.close();
+        }
+        std::thread::sleep(CLOSE_DELAY);
+        let closed = if first {
+            // Unless its tab was clicked meanwhile: then it is loading again already.
+            with_tabs(&app.state::<AppState>(), &window, |t| {
+                if t.first_asleep { empty_page(&webview) } else { Ok(()) }
+            })
+            .unwrap_or(Ok(()))
+        } else {
+            webview.close()
+        };
+        if let Err(e) = closed {
+            log::warn!("could not close the page of {page}: {e}");
+        }
+    });
+    Ok(true)
 }
 
 /// The answer of a page asked to settle its unsaved work for a window close or quit.

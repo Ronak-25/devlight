@@ -228,3 +228,158 @@ fn slugs() {
     assert_eq!(slugify("Über café"), "über-café");
     assert_eq!(slugify("a_b-c"), "a_b-c");
 }
+
+// ---------- front matter
+
+#[test]
+fn front_matter_is_a_table_and_lines_still_match_the_source() {
+    let out = md("---\ntitle: \"A <b>\"\ndate: 2026-12-22\nauthors:\n  - name: x\n---\n\n# Head\n");
+    assert!(out.contains("<table class=\"md-meta\">"), "{out}");
+    assert!(
+        out.contains("<th>title</th><td>A &lt;b&gt;</td>"),
+        "{out}"
+    );
+    assert!(out.contains("<td>  - name: x</td>"), "{out}");
+    assert!(!out.contains("<h2"), "{out}");
+    assert!(
+        out.contains("<span data-line=\"7\"></span><h1 id=\"md-head\">"),
+        "{out}"
+    );
+}
+
+#[test]
+fn a_rule_at_the_top_is_not_front_matter() {
+    for s in [
+        "---\n\ntext: a\n\n---\n",
+        "---\nSome words here\n---\n",
+        "---\ntitle: open\n",
+    ] {
+        assert!(!md(s).contains("md-meta"), "{s}");
+    }
+    assert!(md("---\r\ntitle: x\r\n---\r\nbody\r\n").contains("md-meta"));
+}
+
+// ---------- links
+
+#[test]
+fn bare_addresses_become_links() {
+    let out = md(
+        "Visit https://example.com/a_b_c?x=1&y=2. Or www.example.com/docs, mail me@example.com.\n",
+    );
+    for link in [
+        "Visit <a href=\"https://example.com/a_b_c?x=1&amp;y=2\" rel=\"noopener noreferrer\">https://example.com/a_b_c?x=1&amp;y=2</a>. Or",
+        "<a href=\"https://www.example.com/docs\" rel=\"noopener noreferrer\">www.example.com/docs</a>, mail",
+        "<a href=\"mailto:me@example.com\" rel=\"noopener noreferrer\">me@example.com</a>.",
+    ] {
+        assert!(out.contains(link), "{link}\n{out}");
+    }
+    assert!(md("(https://a.io/b_(c))").contains(">https://a.io/b_(c)</a>)"));
+    assert!(md("**https://a.io**").contains("<strong><a href=\"https://a.io\""));
+}
+
+#[test]
+fn addresses_are_not_linked_twice_or_in_code() {
+    for (s, links) in [
+        ("[https://a.io](https://b.io)", 1),
+        ("<https://a.io>", 1),
+        ("<a href=\"https://b.io\">https://a.io</a>", 1),
+        ("`https://a.io`", 0),
+        ("```\nhttps://a.io\n```", 0),
+        ("    https://a.io", 0),
+        ("a@b, @name, x@1.2, https://, www., http://.", 0),
+    ] {
+        assert_eq!(md(s).matches("<a ").count(), links, "{s}: {}", md(s));
+    }
+    let out = md("https://a.io/<script>alert(1)</script>\n");
+    assert!(!out.contains("<script"), "{out}");
+}
+
+// ---------- footnotes
+
+#[test]
+fn footnotes_are_numbered_and_link_back_once() {
+    let out = md("One[^b] two[^a] again[^b].\n\n[^a]: first\n\n[^b]: second\n\n    more\n");
+    assert_eq!(out.matches("id=\"md-fnref-b\"").count(), 1, "{out}");
+    let to_b = "href=\"#fn-b\" rel=\"noopener noreferrer\">1</a>";
+    assert_eq!(out.matches(to_b).count(), 2, "{out}");
+    assert!(
+        out.contains("href=\"#fn-a\" rel=\"noopener noreferrer\">2</a>"),
+        "{out}"
+    );
+    assert!(out.contains("href=\"#fnref-b\""), "{out}");
+    assert!(out.contains("<div class=\"footnote-text\">"), "{out}");
+    assert!(out.contains("<p>second</p>\n<p>more</p>"), "{out}");
+}
+
+// ---------- math
+
+#[test]
+fn formulas_become_mathml() {
+    let out =
+        md("# On $E$\n\nInline $a^2$.\n\n$$\n\\frac{1}{2}\n$$\n\n| f |\n| --- |\n| $x_1$ |\n");
+    assert!(
+        out.contains("<math><msup><mi>a</mi><mn>2</mn></msup></math>"),
+        "{out}"
+    );
+    assert!(out.contains("<math display=\"block\"><mfrac>"), "{out}");
+    assert!(out.contains("<td><math><msub>"), "{out}");
+    assert!(
+        out.contains("<h1 id=\"md-on-e\">On <math><mi>E</mi></math></h1>"),
+        "{out}"
+    );
+    assert!(!out.contains("data-math"), "{out}");
+}
+
+#[test]
+fn money_is_not_a_formula() {
+    for s in [
+        "It costs $5 and $10.",
+        "Between $5/$10 each",
+        "\\$25 and \\$100",
+        "one $ sign",
+    ] {
+        assert!(!md(s).contains("<math"), "{s}: {}", md(s));
+    }
+}
+
+#[test]
+fn formulas_that_cannot_be_read_show_their_source() {
+    let deep = format!("$${}x{}$$", "{".repeat(3_000), "}".repeat(3_000));
+    let long = format!("$${}$$", "x+".repeat(10_000));
+    // Nested without a brace: these used up the stack, which ends the app.
+    let chains = ["\\sqrt", "\\frac1", "\\v", "\\hat", "\\not", "x^\\frac", "\\left("]
+        .map(|c| format!("$${}x$$", c.repeat(3_900 / c.len())));
+    let few = ["$$\\ce{2H2 + O2}$$", "$\\nosuch{1}$", &deep, &long];
+    for s in few.into_iter().chain(chains.iter().map(String::as_str)) {
+        let out = md(s);
+        assert!(!out.contains("<math"), "{}", &out[..out.len().min(200)]);
+        assert!(
+            out.contains("<code>$"),
+            "{}",
+            &out[..out.len().min(200)]
+        );
+    }
+}
+
+#[test]
+fn formulas_cannot_carry_html_and_placeholders_cannot_be_forged() {
+    let n = norm(&md("$\\text{<img src=x onerror=1>}$"));
+    assert!(n.contains("<mtext>") && !n.contains("<img"), "{n}");
+    let n = norm(&md("$\\href{javascript:alert(1)}{x}$ <math><mi>a</mi></math>"));
+    assert!(!n.contains("href=") && !n.contains("<math"), "{n}");
+    let forged = "<span data-math=\"0\"></span>".repeat(5) + " <span data-math=\"99\">k</span> $q$";
+    let out = md(&forged);
+    assert_eq!(out.matches("<math>").count(), 1, "{out}");
+}
+
+// ---------- media
+
+#[test]
+fn video_and_audio_keep_only_their_address() {
+    let out = md("<video controls autoplay onplay=\"x()\" src=\"https://a.io/v.mp4\" poster=\"https://a.io/p\"></video>\n\n<audio><source src=\"javascript:x\"></audio>\n");
+    assert!(
+        out.contains("<video src=\"https://a.io/v.mp4\"></video>"),
+        "{out}"
+    );
+    assert!(out.contains("<audio><source></audio>"), "{out}");
+}

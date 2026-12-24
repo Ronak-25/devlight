@@ -1,4 +1,4 @@
-import { call } from './ipc';
+import { call, lastCall } from './ipc';
 import type { ProjectTabs, RecentProject, Workspace } from '../types/ipc';
 
 export const workspaceService = {
@@ -13,6 +13,8 @@ export const workspaceService = {
   switchTab: (label: string): Promise<null> => call('project_tab_switch', { label }),
   moveTab: (label: string, to: number): Promise<null> => call('project_tab_move', { label, to }),
   closeTab: (label: string): Promise<null> => call('project_tab_close', { label }),
+  /** Closes this page and keeps its tab; false if it has to stay (it is in front again). Only with calls held. */
+  sleep: (): Promise<boolean> => lastCall('project_page_sleep'),
   showSelf: (): Promise<null> => call('project_show_self'),
   closeCheckReply: (ok: boolean): Promise<null> => call('close_check_reply', { ok }),
   openInitial: (): Promise<Workspace | null> => call('open_initial_folder'),

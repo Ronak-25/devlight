@@ -360,6 +360,7 @@ export interface CommandMap {
   clone_repository: { args: { url: string; newWindow?: boolean; newTab?: boolean }; result: Workspace | null };
   project_tabs: { args: NoArgs; result: ProjectTabs };
   project_page_ready: { args: NoArgs; result: null };
+  project_page_sleep: { args: NoArgs; result: boolean };
   project_tab_switch: { args: { label: string }; result: null };
   project_tab_move: { args: { label: string; to: number }; result: null };
   project_tab_close: { args: { label: string }; result: null };

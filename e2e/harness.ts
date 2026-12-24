@@ -27,7 +27,7 @@ const mtimes = new Map<string, number>([...files.keys()].map((p) => [p, 1_700_00
 const kv = new Map<string, string>();
 // `?session`: the demo project was closed with two files open, app.ts in front.
 if (new URLSearchParams(location.search).has('session')) {
-  kv.set(`session.files.${ROOT}`, JSON.stringify({ files: [`${ROOT}/README.md`, `${ROOT}/src/app.ts`, `${ROOT}/gone.txt`], active: `${ROOT}/src/app.ts` }));
+  kv.set(`session.files.1`, JSON.stringify({ files: [`${ROOT}/README.md`, `${ROOT}/src/app.ts`, `${ROOT}/gone.txt`], active: `${ROOT}/src/app.ts` }));
 }
 const calls: string[] = [];
 // Claude (mocked): `?claude=none` starts with no credential; the requests sent, for assertions.
@@ -202,6 +202,8 @@ function handle(cmd: string, a: Record<string, unknown>): unknown {
       if (tab) projectTabs.splice(Number(a.to), 0, tab);
       return null;
     }
+    case 'project_page_sleep':
+      return false;
     case 'project_show_self':
       claudeTab = { ...claudeTab, active: false };
       return null;
@@ -213,10 +215,10 @@ function handle(cmd: string, a: Record<string, unknown>): unknown {
     case 'remove_recent_project':
       return null;
     case 'kv_get':
-      return kv.get(String(a.key)) ?? null;
     case 'kv_set':
-      kv.set(String(a.key), String(a.value));
-      return null;
+      // As the backend (commands/settings.rs).
+      if (!/^(settings|session|api|ai)\.[\w.-]+$/.test(String(a.key)) || String(a.key).length > 128) fail('InvalidPath', 'invalid key');
+      return cmd === 'kv_set' ? (kv.set(String(a.key), String(a.value)), null) : (kv.get(String(a.key)) ?? null);
     case 'list_recent_projects':
       // `?recent`: two earlier projects, plus the demo folder itself (left out of the menu).
       return recentList

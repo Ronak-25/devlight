@@ -8,6 +8,8 @@
 //!   editor → preview scroll sync;
 //! - headings get GitHub-style ids; every id is prefixed `md-` by the sanitiser, so document ids
 //!   cannot clobber globals in the WebView;
+//! - LaTeX between `$` or `$$` becomes MathML, YAML front matter a small table, and bare web and
+//!   e-mail addresses links;
 //! - images inside the workspace are inlined as `data:` URIs (the CSP allows only `self` and
 //!   `data:` images; remote images are never fetched, which also blocks tracking pixels).
 
@@ -16,7 +18,11 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::OnceLock;
 
-use pulldown_cmark::{html, CowStr, Event, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{html, CowStr, Event, Options, Parser, Tag, TagEnd, TextMergeWithOffset};
+
+mod front_matter;
+mod links;
+mod math;
 
 pub const MAX_IMAGE_BYTES: u64 = 5 * 1024 * 1024;
 pub const MAX_INLINED_BYTES: u64 = 20 * 1024 * 1024;
@@ -39,6 +45,7 @@ fn options() -> Options {
         | Options::ENABLE_STRIKETHROUGH
         | Options::ENABLE_TASKLISTS
         | Options::ENABLE_GFM
+        | Options::ENABLE_MATH
 }
 
 /// GitHub-style heading slug: lowercase, spaces → '-', punctuation dropped.
@@ -146,7 +153,7 @@ fn escape_attr(s: &str) -> String {
 }
 
 /// Renders Markdown to unsanitised HTML with line markers, heading ids and inlined images.
-fn render_raw(text: &str, resolver: &dyn ImageResolver) -> String {
+fn render_raw(text: &str, resolver: &dyn ImageResolver) -> (String, math::Converter) {
     let starts = line_starts(text);
     let mut inliner = Inliner {
         resolver,
@@ -154,10 +161,28 @@ fn render_raw(text: &str, resolver: &dyn ImageResolver) -> String {
     };
     let mut slugs: HashMap<String, usize> = HashMap::new();
     let mut events: Vec<Event<'_>> = Vec::new();
+    let mut footnotes: HashMap<String, Footnote> = HashMap::new();
+    let mut maths = math::Converter::default();
+    let mut in_link = 0usize;
+    let mut in_code = false;
+    // Front matter is not Markdown: its "---" would make a heading of it.
+    let body = match front_matter::split(text) {
+        Some((meta, body)) => {
+            events.push(Event::Html(CowStr::from(format!(
+                "<span data-line=\"0\"></span>{}",
+                front_matter::table(meta)
+            ))));
+            body
+        }
+        None => 0,
+    };
     let mut depth = 0usize;
     let mut heading: Option<(pulldown_cmark::HeadingLevel, Vec<Event<'_>>)> = None;
 
-    for (event, range) in Parser::new_ext(text, options()).into_offset_iter() {
+    // Text is merged so that an address with "_" or "&" in it is seen whole.
+    let parser = Parser::new_ext(&text[body..], options()).into_offset_iter();
+    for (event, range) in TextMergeWithOffset::new(parser) {
+        let range = range.start + body..range.end + body;
         // Top-level block boundaries get a scroll-sync marker.
         let block_start = matches!(&event, Event::Start(_)) && depth == 0
             || matches!(&event, Event::Rule) && depth == 0;
@@ -173,6 +198,18 @@ fn render_raw(text: &str, resolver: &dyn ImageResolver) -> String {
             _ => {}
         }
 
+        match &event {
+            Event::Start(Tag::Link { .. } | Tag::Image { .. }) => in_link += 1,
+            Event::End(TagEnd::Link | TagEnd::Image) => in_link = in_link.saturating_sub(1),
+            Event::InlineHtml(tag) if links::opens_anchor(tag) => in_link += 1,
+            Event::InlineHtml(tag) if links::closes_anchor(tag) => {
+                in_link = in_link.saturating_sub(1);
+            }
+            Event::Start(Tag::CodeBlock(_)) => in_code = true,
+            Event::End(TagEnd::CodeBlock) => in_code = false,
+            _ => {}
+        }
+
         // Headings: buffer the inline content to compute the slug.
         if let Event::Start(Tag::Heading { level, .. }) = &event {
             heading = Some((*level, Vec::new()));
@@ -183,7 +220,7 @@ fn render_raw(text: &str, resolver: &dyn ImageResolver) -> String {
                 let plain: String = inner
                     .iter()
                     .filter_map(|e| match e {
-                        Event::Text(t) | Event::Code(t) => Some(t.as_ref()),
+                        Event::Text(t) | Event::Code(t) | Event::InlineMath(t) => Some(t.as_ref()),
                         _ => None,
                     })
                     .collect();
@@ -196,7 +233,11 @@ fn render_raw(text: &str, resolver: &dyn ImageResolver) -> String {
                 };
                 *n += 1;
                 let mut inner_html = String::new();
-                html::push_html(&mut inner_html, std::mem::take(inner).into_iter());
+                let inner = std::mem::take(inner).into_iter().map(|e| match e {
+                    Event::InlineMath(t) => Event::InlineHtml(maths.inline(&t).into()),
+                    other => other,
+                });
+                html::push_html(&mut inner_html, inner);
                 let tag = format!("{level}"); // "h1".."h6"
                 events.push(Event::Html(CowStr::from(format!(
                     "<{tag} id=\"{}\">{inner_html}</{tag}>\n",
@@ -227,37 +268,77 @@ fn render_raw(text: &str, resolver: &dyn ImageResolver) -> String {
                     id,
                 })
             }
-            // Footnotes: ids that survive the `md-` prefix and links that match them.
+            // Footnotes: ids that survive the `md-` prefix and links that match them, numbered in
+            // the order they are first met.
             Event::FootnoteReference(name) => {
+                let next = footnotes.len() + 1;
+                let note = footnotes.entry(slugify(&name)).or_insert(Footnote::new(next));
                 let id = escape_attr(&slugify(&name));
+                // The way back from the note goes to its first reference.
+                let anchor = if std::mem::replace(&mut note.referenced, true) {
+                    String::new()
+                } else {
+                    format!(" id=\"fnref-{id}\"")
+                };
                 Event::Html(CowStr::from(format!(
-                    "<sup class=\"footnote-reference\"><a href=\"#fn-{id}\">{}</a></sup>",
-                    escape_attr(&name)
+                    "<sup class=\"footnote-reference\"{anchor}><a href=\"#fn-{id}\">{}</a></sup>",
+                    note.number
                 )))
             }
             Event::Start(Tag::FootnoteDefinition(name)) => {
+                let next = footnotes.len() + 1;
+                let note = footnotes.entry(slugify(&name)).or_insert(Footnote::new(next));
                 let id = escape_attr(&slugify(&name));
                 Event::Html(CowStr::from(format!(
-                    "<div class=\"footnote-definition\" id=\"fn-{id}\"><sup class=\"footnote-definition-label\">{}</sup>",
-                    escape_attr(&name)
+                    "<div class=\"footnote-definition\" id=\"fn-{id}\"><a class=\"footnote-back\" href=\"#fnref-{id}\" title=\"Back to the text\">{}</a><div class=\"footnote-text\">",
+                    note.number
                 )))
             }
-            Event::End(TagEnd::FootnoteDefinition) => Event::Html(CowStr::from("</div>\n")),
+            Event::End(TagEnd::FootnoteDefinition) => Event::Html(CowStr::from("</div></div>\n")),
+            Event::InlineMath(t) => {
+                // "$5/$10": a dollar sign before a digit is money, not the end of a formula.
+                if text[range.end..].starts_with(|c: char| c.is_ascii_digit()) {
+                    Event::Text(format!("${t}$").into())
+                } else {
+                    Event::InlineHtml(maths.inline(&t).into())
+                }
+            }
+            Event::DisplayMath(t) => Event::InlineHtml(maths.block(&t).into()),
+            Event::Text(t) if in_link == 0 && !in_code => match links::linkify(&t) {
+                Some(html) => Event::InlineHtml(html.into()),
+                None => Event::Text(t),
+            },
             other => other,
         };
         events.push(event);
     }
     let mut out = String::with_capacity(text.len() * 3 / 2);
     html::push_html(&mut out, events.into_iter());
-    out
+    (out, maths)
+}
+
+struct Footnote {
+    number: usize,
+    referenced: bool,
+}
+
+impl Footnote {
+    fn new(number: usize) -> Self {
+        Self {
+            number,
+            referenced: false,
+        }
+    }
 }
 
 fn allowed_class(element: &str, class: &str) -> bool {
     match element {
         "code" => class.starts_with("language-") && class.len() < 64,
         "blockquote" => class.starts_with("markdown-alert"),
-        "sup" => matches!(class, "footnote-reference" | "footnote-definition-label"),
-        "div" => class == "footnote-definition",
+        "sup" => class == "footnote-reference",
+        "a" => class == "footnote-back",
+        "div" => matches!(class, "footnote-definition" | "footnote-text"),
+        "table" => class == "md-meta",
         _ => false,
     }
 }
@@ -266,17 +347,23 @@ fn sanitizer() -> &'static ammonia::Builder<'static> {
     static B: OnceLock<ammonia::Builder<'static>> = OnceLock::new();
     B.get_or_init(|| {
         let mut b = ammonia::Builder::default();
-        b.add_tags(["input"])
+        b.add_tags(["input", "video", "audio", "source"])
+            // Never played here (the CSP blocks them): the preview shows a link in their place.
+            .add_tag_attributes("video", ["src"])
+            .add_tag_attributes("audio", ["src"])
+            .add_tag_attributes("source", ["src"])
             .set_tag_attribute_value("input", "type", "checkbox")
             .set_tag_attribute_value("input", "disabled", "")
             .add_tag_attributes("input", ["checked"])
-            .add_tag_attributes("span", ["data-line"])
+            .add_tag_attributes("span", ["data-line", "data-math"])
             .add_tag_attributes("th", ["style"])
             .add_tag_attributes("td", ["style"])
             .add_tag_attributes("code", ["class"])
             .add_tag_attributes("blockquote", ["class"])
             .add_tag_attributes("sup", ["class"])
             .add_tag_attributes("div", ["class"])
+            .add_tag_attributes("a", ["class"])
+            .add_tag_attributes("table", ["class"])
             .add_generic_attributes(["id"])
             .id_prefix(Some("md-"))
             .filter_style_properties(HashSet::from(["text-align"]))
@@ -297,7 +384,7 @@ fn sanitizer() -> &'static ammonia::Builder<'static> {
                         .collect();
                     (!kept.is_empty()).then(|| Cow::Owned(kept.join(" ")))
                 }
-                ("span", "data-line") => {
+                ("span", "data-line" | "data-math") => {
                     value.parse::<u32>().is_ok().then_some(Cow::Borrowed(value))
                 }
                 _ => Some(Cow::Borrowed(value)),
@@ -308,7 +395,8 @@ fn sanitizer() -> &'static ammonia::Builder<'static> {
 
 /// Markdown → sanitised HTML.
 pub fn render(text: &str, resolver: &dyn ImageResolver) -> String {
-    sanitizer().clean(&render_raw(text, resolver)).to_string()
+    let (raw, maths) = render_raw(text, resolver);
+    maths.place(sanitizer().clean(&raw).to_string())
 }
 
 #[cfg(test)]
