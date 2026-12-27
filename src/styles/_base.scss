@@ -43,11 +43,10 @@ button {
 // Scrollbars are styled with ::-webkit-scrollbar below. No `scrollbar-color` / `scrollbar-width`
 // here: WebKit 18.2+ honours those standard properties and then ignores the ::-webkit-scrollbar
 // sizes, falling back to macOS's hairline overlay scrollbars that hide themselves.
-// 12px tracks with an 8px rounded thumb (easy to see and grab, as in VS Code); it fills more of the
-// track while hovered or dragged.
+// 10px tracks with a slim rounded thumb that fills more of the track while hovered or dragged.
 ::-webkit-scrollbar {
-  width: 12px;
-  height: 12px;
+  width: 10px;
+  height: 10px;
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
@@ -86,25 +85,23 @@ button {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--bg-raised);
-  box-shadow: var(--shadow-sm);
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
   transition: $transition;
 
   &:hover:not(:disabled) {
-    background: var(--bg-hover);
+    background: var(--bg-active);
     border-color: var(--border-strong);
   }
   &:active:not(:disabled) {
-    background: var(--bg-active);
+    border-color: var(--fg-subtle);
   }
   &:disabled {
     opacity: 0.45;
     cursor: default;
   }
-  // Primary: the accent gradient with a hairline top highlight. Hover only brightens (no
-  // re-layout, no gradient animation).
+  // Primary: flat accent blue.
   &--primary {
     height: 32px;
     padding: 0 16px;
@@ -112,12 +109,7 @@ button {
     border-color: transparent;
     color: var(--accent-fg);
     font-weight: 600;
-    box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 18%),
-      0 1px 2px rgb(0 0 0 / 18%);
-    transition:
-      filter 120ms var(--ease),
-      transform 80ms var(--ease);
+    box-shadow: none;
     // Hover deepens the blue (as VS Code does), so the white label keeps its contrast.
     &:hover:not(:disabled) {
       background: var(--accent-hover);
@@ -125,8 +117,7 @@ button {
     }
     &:active:not(:disabled) {
       background: var(--accent-grad);
-      filter: brightness(0.96);
-      transform: translateY(0.5px);
+      filter: brightness(0.92);
     }
   }
   &--toggle.is-on {
@@ -202,7 +193,7 @@ textarea.input {
   width: 100%;
   height: 30px;
   padding: 0 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius);
   background: var(--bg-sunken);
   color: var(--fg);
@@ -213,7 +204,7 @@ textarea.input {
     color: var(--fg-placeholder);
   }
   &:hover {
-    border-color: var(--border-strong);
+    border-color: var(--fg-subtle);
   }
   &:focus {
     outline: none;

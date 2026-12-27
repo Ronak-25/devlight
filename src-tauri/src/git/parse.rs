@@ -244,6 +244,48 @@ pub fn log(text: &str) -> Vec<LogCommit> {
         .collect()
 }
 
+/// Parses `git log --follow --name-status -z` written with [`LOG_FORMAT`]: each commit with the
+/// file's name in it. `rel` is the name now; a commit that lists no file keeps the last one seen.
+pub fn file_log(raw: &[u8], rel: &str) -> Vec<(LogCommit, CommitFile)> {
+    let text = String::from_utf8_lossy(raw);
+    let mut path = rel.to_string();
+    let mut out = Vec::new();
+    for rec in text.split('\x1e') {
+        let (head, files) = rec.split_once(['\0', '\n']).unwrap_or((rec, ""));
+        let Some(commit) = log(head).pop() else { continue };
+        let file = name_status_z(files.trim_start_matches(['\0', '\n']).as_bytes()).into_iter().next().unwrap_or_else(|| CommitFile {
+            status: "M".into(),
+            path: path.clone(),
+            orig_path: None,
+        });
+        path = file.orig_path.clone().unwrap_or_else(|| file.path.clone());
+        out.push((commit, file));
+    }
+    out
+}
+
+/// Parses `git blame --porcelain` of one line. None for a line that is not committed.
+pub fn blame(text: &str) -> Option<super::lines::LineAuthor> {
+    let mut lines = text.lines();
+    let hash = lines.next()?.split(' ').next()?.to_string();
+    if hash.len() < 40 || hash.bytes().all(|b| b == b'0') {
+        return None;
+    }
+    let mut found = super::lines::LineAuthor { hash, author: String::new(), time: 0, summary: String::new(), path: String::new(), orig_path: None };
+    for l in lines.take_while(|l| !l.starts_with('\t')) {
+        match l.split_once(' ') {
+            Some(("author", v)) => found.author = v.into(),
+            Some(("author-time", v)) => found.time = v.parse().unwrap_or(0),
+            Some(("summary", v)) => found.summary = v.into(),
+            Some(("filename", v)) => found.path = v.into(),
+            // "previous <commit> <name>"
+            Some(("previous", v)) => found.orig_path = v.split_once(' ').map(|(_, p)| p.into()),
+            _ => {}
+        }
+    }
+    Some(found)
+}
+
 /// A file changed by a commit (`git diff-tree --name-status`).
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]

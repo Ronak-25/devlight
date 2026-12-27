@@ -1,6 +1,6 @@
 import type { ChangeSet, EditorState, Extension, StateEffect, Text } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
-import type { LineEnding } from '../../types/ipc';
+import type { EditorRules, LineEnding } from '../../types/ipc';
 import type { DocConfig } from './setup';
 
 /**
@@ -28,6 +28,8 @@ export interface DocRecord {
   lineEnding: LineEnding;
   bom: boolean;
   saving: boolean;
+  /** From the project's .editorconfig. */
+  rules?: EditorRules | null;
 }
 
 export const docs = new Map<string, DocRecord>();

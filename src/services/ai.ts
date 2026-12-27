@@ -20,6 +20,8 @@ export const aiService = {
     return call('ai_edit', { request, onEvent: channel });
   },
   complete: (request: AiCompleteRequest): Promise<string | null> => call('ai_complete', { request }),
+  /** From the staged changes, or all of them when nothing is staged. Null when stopped. */
+  commitMessage: (id: string, model: string, repo: string | null): Promise<string | null> => call('ai_commit_message', { id, model, repo }),
   cancel: (id: string): Promise<null> => call('ai_cancel', { id }),
   decide: (id: string, toolId: string, approved: boolean): Promise<null> => call('ai_decide', { id, toolId, approved }),
 };

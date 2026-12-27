@@ -57,12 +57,47 @@ export interface Hover {
   contents: MarkupContent | MarkedString | MarkedString[];
   range?: Range;
 }
+export interface SignatureHelp {
+  signatures: Array<{
+    label: string;
+    documentation?: string | MarkupContent;
+    parameters?: Array<{ label: string | [number, number]; documentation?: string | MarkupContent }>;
+    activeParameter?: number;
+  }>;
+  activeSignature?: number;
+  activeParameter?: number;
+}
 export interface Diagnostic {
   range: Range;
   severity?: 1 | 2 | 3 | 4;
   code?: string | number;
   source?: string;
   message: string;
+  /** The server's own, handed back when asking for fixes. */
+  data?: unknown;
+}
+export interface TextDocumentEdit {
+  textDocument: { uri: string; version?: number | null };
+  edits: TextEdit[];
+}
+export interface WorkspaceEdit {
+  changes?: Record<string, TextEdit[]>;
+  /** Those with a `kind` create, rename or delete a file. */
+  documentChanges?: Array<TextDocumentEdit | { kind: string }>;
+}
+export interface Command {
+  title: string;
+  command: string;
+  arguments?: unknown[];
+}
+export interface CodeAction {
+  title: string;
+  kind?: string;
+  isPreferred?: boolean;
+  disabled?: { reason: string };
+  edit?: WorkspaceEdit;
+  command?: Command;
+  data?: unknown;
 }
 export interface PublishDiagnosticsParams {
   uri: string;
@@ -78,9 +113,13 @@ export interface ServerCapabilities {
   textDocumentSync?: number | { openClose?: boolean; change?: number; save?: boolean | { includeText?: boolean } };
   completionProvider?: { triggerCharacters?: string[]; resolveProvider?: boolean };
   hoverProvider?: boolean | object;
+  signatureHelpProvider?: { triggerCharacters?: string[]; retriggerCharacters?: string[] };
   definitionProvider?: boolean | object;
   referencesProvider?: boolean | object;
   documentFormattingProvider?: boolean | object;
+  documentSymbolProvider?: boolean | object;
+  renameProvider?: boolean | { prepareProvider?: boolean };
+  codeActionProvider?: boolean | { resolveProvider?: boolean };
   positionEncoding?: string;
 }
 

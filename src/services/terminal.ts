@@ -9,11 +9,15 @@ function dataChannel(onData: (bytes: Uint8Array) => void): Channel<ArrayBuffer> 
 }
 
 export const terminalService = {
-  create: (cols: number, rows: number, onData: (bytes: Uint8Array) => void, cwd: string | null = null): Promise<number> =>
-    call('terminal_create', { cwd, cols, rows, onData: dataChannel(onData) }),
+  create: (cols: number, rows: number, onData: (bytes: Uint8Array) => void, /** Starts in the folder this terminal is in now. */ beside: number | null = null): Promise<number> =>
+    call('terminal_create', { cwd: null, beside, cols, rows, onData: dataChannel(onData) }),
   write: (id: number, data: string): Promise<null> => call('terminal_write', { id, data }),
   resize: (id: number, cols: number, rows: number): Promise<null> => call('terminal_resize', { id, cols, rows }),
+  /** Says (`terminal-idle`) when a command that runs now has ended. */
+  watch: (on: boolean): Promise<null> => call('terminal_watch', { on }),
   busy: (id: number): Promise<boolean> => call('terminal_busy', { id }),
+  /** The file a program printed: from the terminal's folder, else the project's. */
+  findFile: (id: number, path: string): Promise<string | null> => call('terminal_find_file', { id, path }),
   close: (id: number): Promise<null> => call('terminal_close', { id }),
   runtimes: (refresh: boolean): Promise<RuntimeReport> => call('runtime_list', { refresh }),
   tasks: (file: string | null): Promise<RunTask[]> => call('task_list', { file }),

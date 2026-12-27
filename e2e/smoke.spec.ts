@@ -201,7 +201,7 @@ test('formats with the bundled Prettier when the project has none', async ({ pag
   await page.keyboard.insertText('const = ;');
   await editor(page).click();
   await page.keyboard.press('Shift+Alt+KeyF');
-  await expect(page.locator('.statusbar__notice')).toContainText('Format failed');
+  await expect(page.locator('.popup')).toContainText('Format failed');
   await expect(editor(page)).toContainText('const = ;');
 });
 

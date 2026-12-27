@@ -2,13 +2,17 @@ import { create } from 'zustand';
 import { kv } from '../services/kv';
 
 export type SidebarView = 'explorer' | 'search' | 'git';
-export type BottomView = 'terminal' | 'problems' | 'references' | 'tasks' | 'runtimes' | 'database' | 'resources';
+export type BottomView = 'terminal' | 'problems' | 'references' | 'tasks' | 'tests' | 'debug' | 'todos' | 'runtimes' | 'database' | 'resources';
 
 interface UiState {
   sidebar: SidebarView;
   bottom: BottomView;
   quickOpen: boolean;
   languagePicker: boolean;
+  /** The list over the window: commands (⇧⌘P) or the file's symbols (⇧⌘O). */
+  picker: 'commands' | 'symbols' | null;
+  /** The settings window is open. */
+  settings: boolean;
   /** Bumped to ask the search input to take focus. */
   searchFocusToken: number;
   /** API testing tool turned on (saved); off means none of its code is loaded. */
@@ -24,6 +28,8 @@ export const useUiStore = create<UiState>()(() => ({
   bottom: 'terminal',
   quickOpen: false,
   languagePicker: false,
+  picker: null,
+  settings: false,
   searchFocusToken: 0,
   apiEnabled: false,
   apiOpen: false,
@@ -33,6 +39,7 @@ export const useUiStore = create<UiState>()(() => ({
 export const setSidebar = (sidebar: SidebarView): void => useUiStore.setState({ sidebar });
 export const setBottomView = (bottom: BottomView): void => useUiStore.setState({ bottom });
 export const setLanguagePicker = (languagePicker: boolean): void => useUiStore.setState({ languagePicker });
+export const setPicker = (picker: UiState['picker']): void => useUiStore.setState({ picker });
 export const setQuickOpen = (quickOpen: boolean): void => useUiStore.setState({ quickOpen });
 export const focusSearch = (): void =>
   useUiStore.setState((s) => ({ sidebar: 'search', searchFocusToken: s.searchFocusToken + 1 }));

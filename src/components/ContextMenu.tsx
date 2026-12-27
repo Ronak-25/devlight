@@ -16,13 +16,13 @@ export type MenuItem =
   | 'separator';
 
 interface MenuState {
-  open: { x: number; y: number; items: MenuItem[] } | null;
+  open: { x: number; y: number; items: MenuItem[]; from: Element | null } | null;
 }
 
 const useMenuStore = create<MenuState>()(() => ({ open: null }));
 
 export function openContextMenu(x: number, y: number, items: MenuItem[]): void {
-  useMenuStore.setState({ open: { x, y, items } });
+  useMenuStore.setState({ open: { x, y, items, from: document.activeElement } });
 }
 
 function close(): void {
@@ -45,11 +45,23 @@ export function ContextMenuHost() {
 
   useEffect(() => {
     if (!open) return;
+    const { from } = open;
     const onDown = (e: MouseEvent): void => {
       if (!ref.current?.contains(e.target as Node)) close();
     };
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') close();
+      if (e.key === 'Escape') {
+        close();
+        // Back to where the keys went before.
+        if (from instanceof HTMLElement && from.isConnected) from.focus({ preventScroll: true });
+      } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        const all = [...(ref.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])];
+        const at = all.indexOf(document.activeElement as HTMLButtonElement);
+        const step = e.key === 'ArrowDown' ? 1 : -1;
+        all[(at + step + all.length) % all.length]?.focus();
+        e.preventDefault();
+        e.stopPropagation();
+      }
     };
     window.addEventListener('mousedown', onDown, true);
     window.addEventListener('keydown', onKey, true);

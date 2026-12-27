@@ -10,18 +10,24 @@ use tauri::{App, AppHandle, Emitter, Manager};
 /// File → Open Folder… (in the front window; a window with a project opens it in a new one).
 pub const OPEN_FOLDER_EVENT: &str = "menu-open-folder";
 
+/// DevLite → Settings… (⌘,), in the project tab in front.
+pub const SETTINGS_EVENT: &str = "menu-settings";
+
 pub fn install(app: &App) -> tauri::Result<()> {
     if !cfg!(target_os = "macos") {
         return Ok(());
     }
     let h = app.handle();
     let quit = MenuItem::with_id(h, "quit", "Quit DevLite", true, Some("CmdOrCtrl+Q"))?;
+    let settings = MenuItem::with_id(h, "settings", "Settings…", true, Some("CmdOrCtrl+,"))?;
     let app_menu = Submenu::with_items(
         h,
         "DevLite",
         true,
         &[
             &PredefinedMenuItem::about(h, None, None)?,
+            &PredefinedMenuItem::separator(h)?,
+            &settings,
             &PredefinedMenuItem::separator(h)?,
             &PredefinedMenuItem::hide(h, None)?,
             &PredefinedMenuItem::hide_others(h, None)?,
@@ -71,6 +77,11 @@ pub fn install(app: &App) -> tauri::Result<()> {
                     log::warn!("could not open a window: {e}");
                 }
             });
+        }
+        "settings" => {
+            if let Some(page) = crate::commands::tabs::front_page(app) {
+                let _ = app.emit_to(page.as_str(), SETTINGS_EVENT, ());
+            }
         }
         "open-folder" => {
             // To the project tab in front, which opens the folder as a new tab.

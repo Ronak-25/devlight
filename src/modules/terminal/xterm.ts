@@ -16,43 +16,43 @@ function cssVar(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
 
-// The 16 terminal colours of VS Code's integrated terminal, for each theme (xterm's defaults are
-// made for dark backgrounds: yellow and the bright colours vanish on white).
+// The 16 terminal colours for each theme: soft on dark, deep on white, all easy to read there
+// (xterm's defaults are made for black: yellow and the bright colours vanish on white).
 const DARK_ANSI: ITheme = {
-  black: '#000000',
-  red: '#cd3131',
-  green: '#0dbc79',
-  yellow: '#e5e510',
-  blue: '#2472c8',
-  magenta: '#bc3fbc',
-  cyan: '#11a8cd',
-  white: '#e5e5e5',
-  brightBlack: '#666666',
-  brightRed: '#f14c4c',
-  brightGreen: '#23d18b',
-  brightYellow: '#f5f543',
-  brightBlue: '#3b8eea',
-  brightMagenta: '#d670d6',
-  brightCyan: '#29b8db',
-  brightWhite: '#e5e5e5',
+  black: '#45494f',
+  red: '#f47067',
+  green: '#6bc46d',
+  yellow: '#daaa3f',
+  blue: '#6cb6ff',
+  magenta: '#dcbdfb',
+  cyan: '#56d4dd',
+  white: '#d4d7dc',
+  brightBlack: '#8b939e',
+  brightRed: '#ff938a',
+  brightGreen: '#8ddb8c',
+  brightYellow: '#eac55f',
+  brightBlue: '#96d0ff',
+  brightMagenta: '#e8d2ff',
+  brightCyan: '#8be5ec',
+  brightWhite: '#ffffff',
 };
 const LIGHT_ANSI: ITheme = {
-  black: '#000000',
-  red: '#cd3131',
-  green: '#107c10',
-  yellow: '#949800',
-  blue: '#0451a5',
-  magenta: '#bc05bc',
-  cyan: '#0598bc',
-  white: '#555555',
-  brightBlack: '#666666',
-  brightRed: '#cd3131',
-  brightGreen: '#14ce14',
-  brightYellow: '#b5ba00',
-  brightBlue: '#0451a5',
-  brightMagenta: '#bc05bc',
-  brightCyan: '#0598bc',
-  brightWhite: '#a5a5a5',
+  black: '#24292f',
+  red: '#c4232c',
+  green: '#14733a',
+  yellow: '#8a5a00',
+  blue: '#0757ba',
+  magenta: '#7a3fc4',
+  cyan: '#11707e',
+  white: '#57606a',
+  brightBlack: '#6a737d',
+  brightRed: '#a51d25',
+  brightGreen: '#0f6130',
+  brightYellow: '#734a00',
+  brightBlue: '#06459a',
+  brightMagenta: '#6130a5',
+  brightCyan: '#0d5c68',
+  brightWhite: '#1f2328',
 };
 
 export function currentTheme(): ITheme {
@@ -63,7 +63,7 @@ export function currentTheme(): ITheme {
     ...(light ? LIGHT_ANSI : DARK_ANSI),
     background: bg,
     foreground: fg,
-    cursor: fg,
+    cursor: cssVar('--accent-text') || fg,
     cursorAccent: bg,
     selectionBackground: cssVar('--editor-selection'),
   };
@@ -74,8 +74,15 @@ export function createXterm(fontSize: number): XtermInstance {
   element.className = 'terminal-host';
   const term = new Terminal({
     scrollback: SCROLLBACK_LINES,
-    fontFamily: cssVar('--font-mono') || 'Menlo, monospace',
+    // The system's own coding font (SF Mono on a Mac), with room between the lines.
+    fontFamily: `ui-monospace, ${cssVar('--font-mono') || 'Menlo, monospace'}`,
     fontSize,
+    lineHeight: 1.15, // more would tear the lines programs draw boxes with
+    // Programs pick colours for a dark background: nudged where they would be hard to read on ours.
+    minimumContrastRatio: 4.5,
+    cursorStyle: 'bar',
+    cursorWidth: 2,
+    cursorInactiveStyle: 'outline',
     cursorBlink: false, // a blinking cursor repaints twice a second even when idle
     allowProposedApi: false,
     macOptionIsMeta: false,

@@ -53,18 +53,29 @@ pub fn start(
     })
 }
 
-/// Changes in `.git` that alter what Source Control shows: HEAD, the index, refs, merge state.
+/// Changes in a `.git` that alter what Source Control shows: HEAD, the index, refs, merge state.
+/// The project's own, or that of a repository in one of its folders.
 /// Lock files and objects are ignored (they churn during every git command).
 pub fn is_git_metadata(root: &Path, path: &Path) -> bool {
-    let Ok(rel) = path.strip_prefix(root.join(".git")) else {
+    let Ok(rel) = path.strip_prefix(root) else {
         return false;
     };
     let rel = rel.to_string_lossy();
-    if rel.ends_with(".lock") {
+    let Some((dir, rel)) = rel
+        .strip_prefix(".git/")
+        .map(|r| ("", r))
+        .or_else(|| rel.split_once("/.git/"))
+    else {
+        return false;
+    };
+    if rel.ends_with(".lock") || (!dir.is_empty() && is_excluded_path(root, &root.join(dir))) {
         return false;
     }
+    // Submodules and worktrees keep theirs in a folder of this one.
+    let nested = rel.starts_with("modules/") || rel.starts_with("worktrees/");
+    let name = if nested { rel.rsplit('/').next().unwrap_or(rel) } else { rel };
     matches!(
-        rel.as_ref(),
+        name,
         "HEAD"
             | "index"
             | "packed-refs"
@@ -73,7 +84,9 @@ pub fn is_git_metadata(root: &Path, path: &Path) -> bool {
             | "FETCH_HEAD"
             | "CHERRY_PICK_HEAD"
             | "REVERT_HEAD"
-    ) || rel.starts_with("refs/")
+    ) && !(nested && (rel.contains("/logs/") || rel.contains("/objects/")))
+        || rel.starts_with("refs/")
+        || nested && rel.contains("/refs/") && !rel.contains("/logs/")
         || rel.starts_with("rebase-merge")
         || rel.starts_with("rebase-apply")
 }
@@ -117,6 +130,11 @@ mod tests {
             "/ws/.git/index",
             "/ws/.git/refs/heads/main",
             "/ws/.git/MERGE_HEAD",
+            "/ws/backend/.git/HEAD",
+            "/ws/apps/web/.git/refs/heads/feature/x",
+            "/ws/.git/modules/lib/HEAD",
+            "/ws/.git/modules/lib/refs/heads/main",
+            "/ws/.git/worktrees/w/HEAD",
         ] {
             assert!(is_git_metadata(r, Path::new(yes)), "{yes}");
         }
@@ -125,6 +143,12 @@ mod tests {
             "/ws/.git/objects/ab/cd",
             "/ws/src/HEAD",
             "/ws/.git/logs/HEAD",
+            "/ws/backend/.git/index.lock",
+            "/ws/backend/.git/logs/HEAD",
+            "/ws/node_modules/x/.git/HEAD",
+            "/ws/.git/modules/lib/logs/HEAD",
+            "/ws/.git/modules/lib/logs/refs/heads/main",
+            "/ws/.github/HEAD",
         ] {
             assert!(!is_git_metadata(r, Path::new(no)), "{no}");
         }

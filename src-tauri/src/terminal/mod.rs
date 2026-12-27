@@ -10,7 +10,7 @@
 
 use std::collections::HashMap;
 use std::io::{Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, TryRecvError};
 use std::sync::{Arc, Mutex};
@@ -41,6 +41,8 @@ struct Session {
     master: Box<dyn MasterPty + Send>,
     writer: SharedWriter,
     child: SharedChild,
+    /// A program, not a shell: busy for as long as it runs.
+    program: bool,
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -55,6 +57,8 @@ pub struct TerminalInfo {
 pub struct TerminalManager {
     sessions: Mutex<HashMap<u32, Session>>,
     next_id: AtomicU32,
+    /// Counts up each time watching starts or stops, which ends the watcher before.
+    watch: Arc<AtomicU32>,
 }
 
 fn size(cols: u16, rows: u16) -> PtySize {
@@ -81,6 +85,43 @@ impl TerminalManager {
         initial_input: Option<String>,
         make_sink: impl FnOnce(u32) -> Sink,
     ) -> AppResult<u32> {
+        let shell = user_shell();
+        let mut cmd = CommandBuilder::new(&shell);
+        if !cfg!(windows) {
+            cmd.arg("-l");
+        }
+        self.open(cmd, false, cwd, cols, rows, initial_input, make_sink)
+    }
+
+    /// Runs a program in place of a shell. The caller has chosen it.
+    #[allow(clippy::too_many_arguments)]
+    pub fn create_program(
+        &self,
+        program: &Path,
+        args: &[String],
+        path_env: &str,
+        cwd: &Path,
+        cols: u16,
+        rows: u16,
+        make_sink: impl FnOnce(u32) -> Sink,
+    ) -> AppResult<u32> {
+        let mut cmd = CommandBuilder::new(program);
+        cmd.args(args);
+        cmd.env("PATH", path_env);
+        self.open(cmd, true, cwd, cols, rows, None, make_sink)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn open(
+        &self,
+        mut cmd: CommandBuilder,
+        program: bool,
+        cwd: &Path,
+        cols: u16,
+        rows: u16,
+        initial_input: Option<String>,
+        make_sink: impl FnOnce(u32) -> Sink,
+    ) -> AppResult<u32> {
         if lock(&self.sessions)?.len() >= MAX_SESSIONS {
             return Err(AppError::Unsupported(format!(
                 "at most {MAX_SESSIONS} terminals can be open"
@@ -89,16 +130,12 @@ impl TerminalManager {
         let pair = native_pty_system()
             .openpty(size(cols, rows))
             .map_err(pty_err)?;
-
-        let shell = user_shell();
-        let mut cmd = CommandBuilder::new(&shell);
-        if !cfg!(windows) {
-            cmd.arg("-l");
-        }
         cmd.cwd(cwd);
         cmd.env("TERM", "xterm-256color");
         cmd.env("COLORTERM", "truecolor");
         cmd.env("TERM_PROGRAM", "DevLite");
+        // Set when DevLite itself was started by Claude Code, which then would not start in it.
+        cmd.env_remove("CLAUDECODE");
         cmd.env_remove("DEVLITE_BENCH_EXIT");
         cmd.env_remove(crate::perf::BENCH_WORKLOAD_ENV);
         // GUI apps on macOS start without a locale; shells then mangle non-ASCII input.
@@ -130,6 +167,7 @@ impl TerminalManager {
                 master: pair.master,
                 writer,
                 child,
+                program,
             },
         );
         Ok(id)
@@ -160,8 +198,67 @@ impl TerminalManager {
     pub fn is_busy(&self, id: u32) -> AppResult<bool> {
         let sessions = lock(&self.sessions)?;
         let s = sessions.get(&id).ok_or_else(|| not_found(id))?;
+        if s.program {
+            return Ok(matches!(lock(&s.child)?.try_wait(), Ok(None)));
+        }
         let shell_pid = lock(&s.child)?.process_id();
         Ok(foreground_pgid(s.master.as_ref()).is_some_and(|fg| Some(fg) != shell_pid))
+    }
+
+    /// The program in front in each terminal, with its name; a shell waiting for a command is none.
+    fn running_programs(&self) -> Vec<(u32, u32, String)> {
+        let Ok(sessions) = lock(&self.sessions) else { return Vec::new() };
+        sessions
+            .iter()
+            .filter(|(_, s)| !s.program)
+            .filter_map(|(id, s)| {
+                let shell = lock(&s.child).ok()?.process_id();
+                let fg = foreground_pgid(s.master.as_ref()).filter(|fg| Some(*fg) != shell)?;
+                Some((*id, fg, String::new()))
+            })
+            .map(|(id, fg, _)| (id, fg, process_name(fg).unwrap_or_default()))
+            .collect()
+    }
+
+    /// Ends the watcher, if there is one.
+    pub fn unwatch(&self) {
+        self.watch.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// Says when a program that runs now has ended: `ended(terminal, name)`. The thread is there
+    /// only while something runs and nobody looks.
+    pub fn watch(ws: &Arc<crate::state::Workspace>, every: Duration, ended: impl Fn(u32, String) + Send + 'static) {
+        let terminals = &ws.terminals;
+        let me = terminals.watch.fetch_add(1, Ordering::Relaxed) + 1;
+        let mut running = terminals.running_programs();
+        if running.is_empty() {
+            return;
+        }
+        let counter = Arc::clone(&terminals.watch);
+        let ws = Arc::downgrade(ws);
+        std::thread::spawn(move || {
+            while !running.is_empty() {
+                std::thread::sleep(every);
+                let Some(ws) = ws.upgrade().filter(|_| counter.load(Ordering::Relaxed) == me) else { return };
+                let now = ws.terminals.running_programs();
+                let open = ws.terminals.ids().unwrap_or_default();
+                running.retain(|(id, pid, name)| {
+                    // `make && ./app`: another program took its place, so the command goes on.
+                    let still = now.iter().any(|(i, ..)| i == id);
+                    if !still && open.contains(id) && !name.is_empty() {
+                        log::info!("terminal {id}: {name} ({pid}) ended");
+                        ended(*id, name.clone());
+                    }
+                    still
+                });
+            }
+        });
+    }
+
+    /// The folder the terminal's shell is in now. None when it has ended or cannot be told.
+    pub fn cwd(&self, id: u32) -> Option<PathBuf> {
+        let pid = self.info().ok()?.into_iter().find(|t| t.id == id)?.pid?;
+        process_cwd(pid)
     }
 
     /// Every session with its shell's pid and whether a program runs in it (Resources panel).
@@ -216,6 +313,18 @@ fn not_found(id: u32) -> AppError {
     AppError::NotFound(format!("terminal {id}"))
 }
 
+#[cfg(target_os = "macos")]
+fn process_name(pid: u32) -> Option<String> {
+    let mut buf = [0_u8; 256];
+    // SAFETY: the buffer is writable for the length given.
+    let n = unsafe { libc::proc_name(i32::try_from(pid).ok()?, buf.as_mut_ptr().cast(), 256) };
+    usize::try_from(n).ok().filter(|n| *n > 0).map(|n| String::from_utf8_lossy(&buf[..n]).into_owned())
+}
+#[cfg(not(target_os = "macos"))]
+fn process_name(pid: u32) -> Option<String> {
+    std::fs::read_to_string(format!("/proc/{pid}/comm")).ok().map(|s| s.trim().to_owned()).or_else(|| Some("The command".into()))
+}
+
 #[cfg(unix)]
 fn foreground_pgid(master: &(dyn MasterPty + Send)) -> Option<u32> {
     master
@@ -236,6 +345,30 @@ fn signal_group(pgid: u32, sig: libc::c_int) {
             unsafe { libc::killpg(pgid, sig) };
         }
     }
+}
+
+#[cfg(target_os = "macos")]
+fn process_cwd(pid: u32) -> Option<PathBuf> {
+    use std::os::unix::ffi::OsStrExt;
+    let pid = libc::c_int::try_from(pid).ok()?;
+    let size = libc::c_int::try_from(std::mem::size_of::<libc::proc_vnodepathinfo>()).ok()?;
+    // SAFETY: a plain C struct for which all zeroes is a valid value.
+    let mut info: libc::proc_vnodepathinfo = unsafe { std::mem::zeroed() };
+    // SAFETY: the buffer is `info`, of the size passed.
+    let n = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDVNODEPATHINFO, 0, std::ptr::addr_of_mut!(info).cast(), size) };
+    if n != size {
+        return None;
+    }
+    let raw = &info.pvi_cdir.vip_path;
+    // SAFETY: `vip_path` is one buffer of `size_of_val` bytes, borrowed from `info`.
+    let bytes = unsafe { std::slice::from_raw_parts(raw.as_ptr().cast::<u8>(), std::mem::size_of_val(raw)) };
+    let end = bytes.iter().position(|b| *b == 0)?;
+    (end > 0).then(|| PathBuf::from(std::ffi::OsStr::from_bytes(&bytes[..end])))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn process_cwd(pid: u32) -> Option<PathBuf> {
+    std::fs::read_link(format!("/proc/{pid}/cwd")).ok()
 }
 
 /// Pids whose session id is `sid` (the shell is the session leader, so its pid is the sid).
@@ -270,6 +403,7 @@ fn terminate(session: Session) {
         master,
         writer,
         child,
+        ..
     } = session;
     let Ok(mut child) = child.lock() else { return };
 
@@ -557,6 +691,32 @@ mod tests {
             assert!(Instant::now() < deadline, "processes survived manager drop");
             std::thread::sleep(Duration::from_millis(50));
         }
+    }
+
+    #[test]
+    fn cwd_follows_the_shell() {
+        let m = TerminalManager::default();
+        let tmp = tempfile::tempdir().unwrap();
+        let root = dunce::canonicalize(tmp.path()).unwrap();
+        let sub = root.join("back end");
+        std::fs::create_dir(&sub).unwrap();
+        let (s, _cap) = sink();
+        let id = m.create(&root, 80, 24, None, |_| s).unwrap();
+        let reaches = |dir: &Path| {
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while Instant::now() < deadline {
+                if m.cwd(id).as_deref() == Some(dir) {
+                    return true;
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            false
+        };
+        assert!(reaches(&root));
+        m.write(id, b"cd 'back end'\r").unwrap();
+        assert!(reaches(&sub), "{:?}", m.cwd(id));
+        m.close(id).unwrap();
+        assert_eq!(m.cwd(id), None);
     }
 
     #[test]

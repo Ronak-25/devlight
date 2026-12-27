@@ -7,8 +7,16 @@ export function isMarkdownPath(path: string): boolean {
   return /\.(md|markdown|mdown|mkd|mdx)$/i.test(path);
 }
 
+/** Files that also open as a table. */
+export const isCsvPath = (path: string): boolean => /\.(csv|tsv)$/i.test(path);
+
 /** Markdown files shown as their rendered preview in place of the source (VS Code: Open Preview). */
-export const usePreviewStore = create<{ inline: Record<string, true>; outline: boolean }>()(() => ({ inline: {}, outline: false }));
+export const usePreviewStore = create<{ inline: Record<string, true>; outline: boolean; diff: boolean }>()(() => ({ inline: {}, outline: false, diff: true }));
+
+/** Whether changed Markdown files show as a rendered page (the default) or as source. */
+export function setDiffPreview(diff: boolean): void {
+  usePreviewStore.setState({ diff });
+}
 
 /** How far the in-place preview of a file was scrolled when its tab was left. */
 export const previewScroll = new Map<string, number>();
@@ -53,7 +61,7 @@ export function togglePreview(path: string | null = activePath()): void {
 export function previewShortcut(): void {
   const path = activePath();
   const meta = path ? useEditorStore.getState().meta[path] : undefined;
-  if (path && meta?.languageId === 'markdown') togglePreview(path);
+  if (path && (meta?.languageId === 'markdown' || isCsvPath(path))) togglePreview(path);
   else useLayoutStore.getState().toggleRight('preview');
 }
 

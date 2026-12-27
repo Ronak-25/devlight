@@ -37,6 +37,9 @@ pub struct Workspace {
     pub initial_folder: Mutex<Option<PathBuf>>,
     pub terminals: TerminalManager,
     pub lsp: LspManager,
+    pub debug: crate::debug::DebugManager,
+    /// Process group of the running tests, or of a build before debugging.
+    pub run: Mutex<Option<u32>>,
     /// File watching is stopped while this project's tab is in the background.
     pub paused: AtomicBool,
     pub sleep: Arc<Mutex<SleepTimer>>,
@@ -56,6 +59,8 @@ impl Workspace {
         // Terminals run inside the workspace; they do not outlive it.
         self.terminals.close_all();
         self.lsp.stop_all();
+        self.debug.stop();
+        self.stop_run();
         lock(&self.watcher)?.take(); // dropping stops the watcher
         *lock(&self.index)? = IndexSlot::default();
         if let Some(c) = lock(&self.search)?.take() {

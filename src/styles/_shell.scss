@@ -85,14 +85,12 @@
     flex: none;
   }
 
-  // Quiet, icon-led controls: the bar stays calm until you reach for it.
-  // Each control is a bordered pill, so it reads as a button at a glance.
+  // Quiet, icon-led controls without outlines: a fill shows on hover and while on.
   &__right .btn {
     height: 28px;
     padding: 0 10px;
-    border: 1px solid var(--border-strong);
+    border: 0;
     background: transparent;
-    box-shadow: none;
     color: var(--fg-muted);
     font-weight: 500;
     &::before {
@@ -100,7 +98,6 @@
     }
     &:hover:not(:disabled) {
       background: var(--bg-hover);
-      border-color: color-mix(in srgb, var(--fg) 30%, transparent);
       color: var(--fg);
     }
     &[title^='Toggle Sidebar']::before {
@@ -119,6 +116,10 @@
       -webkit-mask-image: url('data:image/svg+xml;utf8,#{$icon-claude}');
       mask-image: url('data:image/svg+xml;utf8,#{$icon-claude}');
     }
+    &.topbar__code::before {
+      -webkit-mask-image: url('data:image/svg+xml;utf8,#{$icon-terminal}');
+      mask-image: url('data:image/svg+xml;utf8,#{$icon-terminal}');
+    }
     &.topbar__api::before {
       -webkit-mask-image: url('data:image/svg+xml;utf8,#{$icon-api}');
       mask-image: url('data:image/svg+xml;utf8,#{$icon-api}');
@@ -128,15 +129,13 @@
       padding-right: 8px;
       &.is-on {
         color: var(--fg);
-        border-color: color-mix(in srgb, var(--accent) 55%, transparent);
         &::before {
           color: var(--accent-text);
         }
       }
     }
     &.btn--toggle.is-on {
-      background: var(--accent-soft);
-      border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+      background: var(--bg-active);
       color: var(--fg);
       &::before {
         color: var(--accent-text);
@@ -150,7 +149,7 @@
   &__right .btn[title^='Toggle light'],
   &__right .topbar__api,
   &__right .topbar__claude {
-    margin-left: 8px;
+    margin-left: 2px;
   }
   // The theme switch is icon-only: a square button (its name is its aria-label).
   &__right .topbar__theme {
@@ -196,8 +195,8 @@
 }
 
 // ---- project tabs (Chrome-like) ---------------------------------------------------------------
-// One tab per open project of the window: folder icon, name, ×. The active one is lifted (the
-// colour of the work area, a thin accent line); the others are quiet until hovered.
+// One tab per open project of the window: folder icon, name, ×. The active one is lifted (a
+// raised surface and a blue icon); the others are quiet until hovered.
 .ptabs {
   display: flex;
   align-items: center;
@@ -314,23 +313,10 @@
     color: var(--fg);
   }
   &.is-active {
-    background: var(--bg-elev);
-    color: var(--fg);
+    background: var(--bg-raised);
+    color: var(--fg-strong);
     font-weight: 600;
-    box-shadow:
-      0 0 0 1px var(--border),
-      0 1px 3px rgb(0 0 0 / 0.18);
-    // Accent line along the bottom edge.
-    &::after {
-      content: '';
-      position: absolute;
-      left: 12px;
-      right: 12px;
-      bottom: 0;
-      height: 2px;
-      border-radius: 2px 2px 0 0;
-      background: var(--accent);
-    }
+    box-shadow: 0 0 0 1px var(--border);
   }
   &:focus-visible {
     outline: 2px solid var(--accent-ring);
@@ -362,6 +348,7 @@
     }
     &--home::before {
       @include icon($icon-home, 15px);
+      display: block;
     }
   }
   &:hover &__icon::before {
@@ -484,12 +471,6 @@
   }
 }
 
-[data-theme='light'] .ptab.is-active {
-  box-shadow:
-    0 0 0 1px var(--border),
-    0 1px 2px rgb(16 24 40 / 0.08);
-}
-
 // Narrower windows: icon-only controls before the labels crowd the bar (the text stays as the
 // accessible name; titles give tooltips).
 @media (max-width: 1100px) {
@@ -553,10 +534,8 @@
     height: 36px;
     padding: 0 12px;
     flex: none;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
     color: var(--fg-muted);
   }
   &__title {
@@ -591,8 +570,6 @@
     background: none;
     color: var(--fg-muted);
     font: inherit;
-    letter-spacing: inherit;
-    text-transform: inherit;
     cursor: pointer;
     &::before {
       @include icon($icon-preview, 13px);
@@ -600,6 +577,10 @@
     &--claude::before {
       -webkit-mask-image: url('data:image/svg+xml;utf8,#{$icon-claude}');
       mask-image: url('data:image/svg+xml;utf8,#{$icon-claude}');
+    }
+    &--code::before {
+      -webkit-mask-image: url('data:image/svg+xml;utf8,#{$icon-terminal}');
+      mask-image: url('data:image/svg+xml;utf8,#{$icon-terminal}');
     }
     &:hover {
       color: var(--fg);
@@ -653,7 +634,7 @@
 // ---- welcome ---------------------------------------------------------------------------------
 .welcome {
   max-width: 600px;
-  margin: 12vh auto 0;
+  margin: clamp(24px, 9vh, 96px) auto 0;
   padding: 0 28px 40px;
   animation: dl-fade 200ms var(--ease);
 
@@ -667,7 +648,7 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 2px 28px;
-    margin: 32px 0 0;
+    margin: 28px 0 0;
     > div {
       display: flex;
       align-items: center;
@@ -690,9 +671,9 @@
     display: flex;
     align-items: center;
     gap: 14px;
-    margin: 0 0 10px;
+    margin: 0 0 6px;
     color: var(--fg-strong);
-    font-size: 34px;
+    font-size: 28px;
     font-weight: 700;
     letter-spacing: -0.025em;
     line-height: 1.1;
@@ -706,37 +687,28 @@
       background:
         url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M8.5 7.5L4 12l4.5 4.5M15.5 7.5L20 12l-4.5 4.5'/></svg>")
           center / 24px no-repeat,
-        linear-gradient(135deg, #3d9df2, var(--accent) 55%, #0a5fb0);
-      box-shadow: 0 8px 20px color-mix(in srgb, var(--accent) 32%, transparent), inset 0 1px 0 rgb(255 255 255 / 25%);
+        var(--accent);
     }
   }
   > .btn--primary {
-    margin-top: 24px;
+    margin-top: 22px;
     height: 36px;
     padding: 0 18px;
     font-size: 14px;
-    border-radius: 8px;
-    box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 26%, transparent);
     &::before {
       @include icon($icon-folder, 16px);
     }
   }
   &__recent {
-    margin-top: 40px;
+    margin-top: 32px;
     h2 {
       margin: 0 0 8px;
-      font-size: 11px;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      color: var(--fg-muted);
+      font-size: 13px;
+      color: var(--fg);
       font-weight: 600;
     }
     > p {
       margin: 0;
-      padding: 18px;
-      border: 1px dashed var(--border-strong);
-      border-radius: var(--radius-lg);
-      text-align: center;
     }
     ul {
       list-style: none;

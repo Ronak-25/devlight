@@ -58,13 +58,13 @@ $alerts: (
 
 // ---- the page, its tools and the outline ----
 .md-preview-wrap {
-  > .md-preview__bar { grid-area: 1 / 1 / 2 / -1; }
-  > .error-text { grid-area: 2 / 1 / 3 / -1; }
-  > .md-preview-tools { grid-area: 3 / 1; }
+  > .md-preview-tools { grid-area: 1 / 1; }
+  > .md-preview__bar { grid-area: 2 / 1; }
+  > .error-text { grid-area: 3 / 1; }
   > .md-preview { grid-area: 4 / 1; }
-  > .md-outline { grid-area: 3 / 2 / 5 / 3; }
+  > .md-outline { grid-area: 1 / 2 / 5 / 3; }
   // Absolute, so this is the area it is placed in.
-  > .find-widget { grid-area: 3 / 1 / 5 / 2; }
+  > .find-widget { grid-area: 1 / 1 / 5 / 2; }
 }
 .md-tool {
   display: inline-grid;
@@ -97,9 +97,18 @@ $alerts: (
 .md-preview-tools {
   display: flex;
   gap: 2px;
+  align-items: center;
   justify-content: flex-end;
-  padding: 3px 14px;
+  box-sizing: border-box;
+  height: 36px;
+  padding: 0 14px;
   border-bottom: 1px solid var(--border);
+  // In a file's own tab they are in the line with its path.
+  .pane-line & {
+    height: auto;
+    padding: 0;
+    border: 0;
+  }
 }
 // Under the find box while that is open.
 .find-open .md-preview-tools {
@@ -1359,6 +1368,103 @@ $alerts: (
   100% {
     background: transparent;
     box-shadow: 0 0 0 6px transparent;
+  }
+}
+
+// ---- a changed file, as a page (MarkdownDiff) ----
+// Green for what was added, red and struck through for what was removed, with a bar beside every
+// changed paragraph, item or row. Drawn over each block's own edge, so nothing is laid out for it.
+.md-diff .md-preview {
+  --add: var(--diff-add);
+  --del: var(--diff-del);
+
+  > :first-child {
+    margin-top: 0;
+  }
+  .md-ins,
+  .md-del,
+  .md-removed {
+    color: var(--fg);
+  }
+  .md-ins,
+  .md-del {
+    border-radius: 3px;
+    text-decoration: none;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+  }
+  .md-ins {
+    background: rgb(var(--add) / 26%);
+  }
+  .md-del + .md-ins:not(.md-line) {
+    margin-left: 3px;
+  }
+  // A box that was ticked or cleared.
+  input.md-ins {
+    outline: 3px solid rgb(var(--add) / 45%);
+  }
+  .md-del {
+    background: rgb(var(--del) / 20%);
+    text-decoration: line-through;
+    text-decoration-color: rgb(var(--del) / 90%);
+  }
+  .md-line {
+    display: block;
+    margin: 0 -16px;
+    padding: 0 16px;
+    border-radius: 0;
+    text-decoration: none;
+  }
+  // A changed diagram is in a box of its own: the bar beside it is enough.
+  .md-added:not(td, th, div) {
+    background: rgb(var(--add) / 12%);
+  }
+  .md-removed:not(td, th, div) {
+    background: rgb(var(--del) / 11%);
+    text-decoration: line-through;
+    text-decoration-color: rgb(var(--del) / 70%);
+  }
+  td.md-added,
+  th.md-added,
+  tr.md-added > * {
+    background: rgb(var(--add) / 14%);
+  }
+  td.md-removed,
+  th.md-removed,
+  tr.md-removed > * {
+    background: rgb(var(--del) / 12%);
+    text-decoration: line-through;
+    text-decoration-color: rgb(var(--del) / 70%);
+  }
+  .md-changed {
+    --bar: var(--add);
+    &.md-removed {
+      --bar: var(--del);
+    }
+    // Square, or the bar would bend around the corners.
+    &:not(tr, li, pre) {
+      border-radius: 0;
+      box-shadow: -11px 0 0 0 var(--bg), -14px 0 0 0 rgb(var(--bar));
+    }
+  }
+  tr.md-changed > :first-child {
+    box-shadow: inset 3px 0 0 rgb(var(--bar));
+  }
+  pre.md-changed {
+    border-left: 3px solid rgb(var(--bar));
+  }
+  li.md-changed {
+    border-radius: 0;
+    box-shadow: -26px 0 0 0 var(--bg), -29px 0 0 0 rgb(var(--bar));
+  }
+  // The change stepped to.
+  .is-current:not(tr) {
+    outline: 1px solid var(--accent-ring);
+    outline-offset: 4px;
+  }
+  tr.is-current > * {
+    border-top-color: var(--accent);
+    border-bottom-color: var(--accent);
   }
 }
 

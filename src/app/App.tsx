@@ -1,3 +1,9 @@
+import { startDebugging, stepDebugger, stopDebugging, toggleBreakpointHere } from '../modules/debug/debugKeys';
+import { useDebugStore } from '../modules/debug/debugStore';
+import { resetChanges } from '../modules/claudeCode/changes';
+import { resetCode } from '../modules/claudeCode/codeStore';
+import { goToNextBookmark, toggleBookmarkHere } from '../modules/todos/bookmarks';
+import { resetTests } from '../modules/testing/testStore';
 import { closeActiveProjectTab, cycleProjectTab } from '../stores/projectTabs';
 import { lazy, Suspense, useEffect, useMemo, useRef, type CSSProperties } from 'react';
 import { TopBar } from './TopBar';
@@ -6,28 +12,32 @@ import { useAppEvents } from './useAppEvents';
 import { PanelPull } from '../components/PanelPull';
 import { ResizeHandle } from '../components/ResizeHandle';
 import { DialogHost } from '../components/DialogHost';
+import { Popups } from '../components/Popups';
 import { ContextMenuHost } from '../components/ContextMenu';
 import { Welcome } from '../modules/workspace/Welcome';
 import { Sidebar } from '../modules/workspace/Sidebar';
 import { QuickOpen } from '../modules/search/QuickOpen';
 import { LanguagePicker } from '../modules/languages/LanguagePicker';
 import { BottomPanel } from '../modules/workspace/BottomPanel';
-import { focusOrCreateTerminal, resetTerminals } from '../modules/terminal/terminalActions';
+import { focusOrCreateTerminal, resetTerminals, splitTerminal } from '../modules/terminal/terminalActions';
 import { clearSearch } from '../modules/search/searchStore';
 import { setExplorerRoot } from '../modules/explorer/explorerStore';
 import {
   closeActiveTab,
   closeOtherTabs,
+  goToPlace,
+  reopenClosedTab,
   cycleTab,
   focusPaneEditor,
   saveActive,
   saveAll,
   toggleSplit,
 } from '../modules/editor/editorApi';
+import { openSettings } from '../modules/settings/openSettings';
 import { FONT_SIZE_RANGE, updateSettings, useSettingsStore } from '../modules/settings/settingsStore';
 import { PANEL_LIMITS, useLayoutStore } from '../stores/layout';
 import { useWorkspaceStore } from '../stores/workspace';
-import { focusSearch, setQuickOpen, useUiStore } from '../stores/ui';
+import { focusSearch, setPicker, setQuickOpen, useUiStore } from '../stores/ui';
 import { useGitStore } from '../modules/git/gitStore';
 import { showSourceControl } from '../modules/git/gitActions';
 import { useGlobalShortcuts, type ShortcutTable } from '../hooks/useGlobalShortcuts';
@@ -44,6 +54,11 @@ const DiffView = lazy(() => import('../modules/git/DiffView'));
 const GitGraph = lazy(() => import('../modules/git/GitGraph'));
 // API testing tool: its code and CSS load only when the tool is turned on and opened.
 const ApiClient = lazy(() => import('../modules/api/ApiClient'));
+const FileHistory = lazy(() => import('../modules/git/FileHistory'));
+const PullRequests = lazy(() => import('../modules/git/PullRequests'));
+const LocalHistory = lazy(() => import('../modules/git/LocalHistory'));
+const SettingsDialog = lazy(() => import('../modules/settings/SettingsDialog'));
+const Pickers = lazy(() => import('../modules/palette/Pickers'));
 const BranchPicker = lazy(() => import('../modules/git/BranchPicker').then((m) => ({ default: m.BranchPicker })));
 
 function whenWorkspace(run: () => void): () => void {
@@ -57,6 +72,8 @@ function bumpFontSize(delta: number): void {
   updateSettings({ fontSize: Math.min(FONT_SIZE_RANGE[1], Math.max(FONT_SIZE_RANGE[0], next)) });
 }
 
+const inTerminal = (): boolean => document.activeElement?.closest('.terminal-host') != null;
+
 export function App() {
   const shell = useRef<HTMLDivElement>(null);
   const visible = useLayoutStore((s) => s.visible);
@@ -67,7 +84,11 @@ export function App() {
   const languagePicker = useUiStore((s) => s.languagePicker);
   const diffOpen = useGitStore((s) => s.diff !== null);
   const graphOpen = useGitStore((s) => s.graph);
+  const pullsOpen = useGitStore((s) => s.pulls);
   const branchPicker = useGitStore((s) => s.branchPicker);
+  const history = useGitStore((s) => s.history);
+  const picker = useUiStore((s) => s.picker);
+  const settings = useUiStore((s) => s.settings);
   const apiOpen = useUiStore((s) => s.apiEnabled && s.apiOpen);
 
   useAppEvents();
@@ -76,7 +97,12 @@ export function App() {
     setExplorerRoot(workspace?.root ?? null);
     clearSearch();
     resetTerminals();
+    resetTests();
+    resetCode();
+    resetChanges();
+    if (useDebugStore.getState().status !== 'idle' || useDebugStore.getState().configs.length > 0) void import('../modules/debug/debugActions').then((m) => m.resetDebug());
     setQuickOpen(false);
+    setPicker(null);
   }, [workspace?.root]);
 
   const shortcuts = useMemo<ShortcutTable>(() => {
@@ -91,11 +117,18 @@ export function App() {
       // Claude: open the chat (with the cursor in it).
       ['Mod+L', openClaudeChat],
       ['Mod+S', () => void saveActive()],
-      ['Mod+Alt+S', () => void saveAll()],
+      ['Mod+Alt+S', () => void saveAll({ format: true })],
       ['Mod+W', () => void closeActiveTab()],
       ['Mod+Alt+T', () => void closeOtherTabs()],
+      ['Mod+Shift+T', () => void reopenClosedTab()],
+      ['Ctrl+-', () => void goToPlace(-1)],
+      ['Ctrl+Shift+_', () => void goToPlace(1)],
+      // On a Mac the menu has this one.
+      ['Mod+,', openSettings],
       ['Mod+N', whenWorkspace(() => void import('../modules/explorer/fileActions').then((m) => m.newFileNearActive()))],
       ['Mod+P', whenWorkspace(() => setQuickOpen(true))],
+      ['Mod+Shift+P', () => setPicker('commands')],
+      ['Mod+Shift+O', whenWorkspace(() => setPicker('symbols'))],
       [
         'Mod+Shift+F',
         whenWorkspace(() => {
@@ -103,7 +136,8 @@ export function App() {
           focusSearch();
         }),
       ],
-      ['Mod+\\', () => void toggleSplit()],
+      // In a terminal it splits the terminal, as in VS Code.
+      ['Mod+\\', () => void (inTerminal() ? splitTerminal() : toggleSplit())],
       ['Mod+1', () => focusPaneEditor(0)],
       ['Mod+2', () => focusPaneEditor(1)],
       // Project tabs (Chrome-like): next / previous, close.
@@ -119,6 +153,15 @@ export function App() {
       // Run the editor selection (or file) on the active database connection.
       ['Mod+Shift+Enter', () => void import('../modules/database/dbActions').then((m) => m.runEditorSelection())],
       ['Ctrl+`', whenWorkspace(() => void focusOrCreateTerminal())],
+      ['Mod+Alt+L', whenWorkspace(() => void import('../modules/claudeCode/ask').then((m) => m.sendToClaude()))],
+      ['Mod+Alt+K', whenWorkspace(() => void toggleBookmarkHere())],
+      ['Mod+Alt+J', whenWorkspace(() => void goToNextBookmark())],
+      ['F5', whenWorkspace(startDebugging)],
+      ['Shift+F5', stopDebugging],
+      ['F9', whenWorkspace(() => void toggleBreakpointHere())],
+      ['F10', () => stepDebugger('next')],
+      ['F11', () => stepDebugger('stepIn')],
+      ['Shift+F11', () => stepDebugger('stepOut')],
       ['Alt+z', () => updateSettings({ wordWrap: !useSettingsStore.getState().wordWrap })],
       // Format Document. With a language server attached, the editor's own key binding runs first.
       ['Shift+Alt+F', whenWorkspace(() => void formatDocument())],
@@ -174,6 +217,20 @@ export function App() {
                 <GitGraph />
               </Suspense>
             ) : null}
+            {pullsOpen && workspace ? (
+              <Suspense fallback={null}>
+                <PullRequests />
+              </Suspense>
+            ) : null}
+            {history && workspace ? (
+              <Suspense fallback={null}>
+                {history.saves ? (
+                  <LocalHistory key={`${history.repo}/${history.path}`} repo={history.repo} path={history.path} />
+                ) : (
+                  <FileHistory key={`${history.repo}/${history.path}`} repo={history.repo} path={history.path} />
+                )}
+              </Suspense>
+            ) : null}
             {diffOpen && workspace ? (
               <Suspense fallback={null}>
                 <DiffView />
@@ -220,12 +277,23 @@ export function App() {
       <StatusBar />
       {quickOpen && workspace ? <QuickOpen /> : null}
       {languagePicker && workspace ? <LanguagePicker /> : null}
+      {picker ? (
+        <Suspense fallback={null}>
+          <Pickers key={picker} />
+        </Suspense>
+      ) : null}
       {branchPicker && workspace ? (
         <Suspense fallback={null}>
           <BranchPicker />
         </Suspense>
       ) : null}
+      {settings ? (
+        <Suspense fallback={null}>
+          <SettingsDialog />
+        </Suspense>
+      ) : null}
       <DialogHost />
+      <Popups />
       <ContextMenuHost />
     </div>
   );

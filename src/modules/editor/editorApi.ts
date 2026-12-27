@@ -6,8 +6,10 @@
  * actions that work on open documents (save, close, update on disk changes …) have nothing to
  * do and return immediately.
  */
+import type { Draft } from '../../types/ipc';
 import type { ActiveContext, OpenOptions } from './editorActions';
 import { EMPTY_PANE, useEditorStore } from './editorStore';
+import { useGitStore } from '../git/gitStore';
 import { useUiStore } from '../../stores/ui';
 
 type EditorActions = typeof import('./editorActions');
@@ -34,6 +36,7 @@ export function editorLoaded(): boolean {
 export async function openFile(path: string, opts?: OpenOptions): Promise<void> {
   // A file opened while API Testing covers the editor brings the editor back to the front.
   if (useUiStore.getState().apiOpen) useUiStore.setState({ apiOpen: false });
+  if (useGitStore.getState().history || useGitStore.getState().pulls) useGitStore.setState({ history: null, pulls: false });
   return (await loadEditor()).openFile(path, opts);
 }
 
@@ -51,12 +54,20 @@ export async function saveActive(): Promise<void> {
   return mod?.saveActive();
 }
 
-export async function saveAll(): Promise<boolean> {
-  return mod ? mod.saveAll() : true;
+export async function saveAll(opts?: { format?: boolean }): Promise<boolean> {
+  return mod ? mod.saveAll(opts) : true;
 }
 
 export async function closeActiveTab(): Promise<void> {
   return mod?.closeActiveTab();
+}
+
+export async function reopenClosedTab(): Promise<void> {
+  return mod?.reopenClosedTab();
+}
+
+export async function goToPlace(step: -1 | 1): Promise<void> {
+  return mod?.goToPlace(step);
 }
 
 export async function closeOtherTabs(): Promise<void> {
@@ -98,6 +109,10 @@ export function enableHighlighting(path: string): void {
   mod?.enableHighlighting(path);
 }
 
+export function applySticky(on: boolean): void {
+  mod?.applySticky(on);
+}
+
 export function applyWordWrap(on: boolean): void {
   mod?.applyWordWrap(on);
 }
@@ -124,4 +139,8 @@ export function insertAtCursor(text: string): boolean {
 /** Replaces a document's text (opening it) as one undoable edit, left unsaved. */
 export async function replaceDocText(path: string, text: string): Promise<boolean> {
   return (await loadEditor()).replaceDocText(path, text);
+}
+
+export async function bringBack(d: Draft): Promise<'back' | 'same' | 'failed'> {
+  return (await loadEditor()).bringBack(d);
 }

@@ -1,0 +1,94 @@
+.tests-view {
+  &__sum {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 12px;
+    min-width: 0;
+    b {
+      font-weight: 600;
+    }
+    .is-failed {
+      color: var(--danger);
+    }
+    .is-passed {
+      color: var(--success);
+    }
+  }
+  &__raw {
+    margin-left: auto;
+  }
+  &__row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-height: 26px;
+    padding-right: 14px;
+    font-size: 12.5px;
+    &:hover {
+      background: var(--bg-hover);
+    }
+  }
+  &__name {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+    height: 26px;
+    padding: 0 0 0 14px;
+    border: 0;
+    background: none;
+    color: var(--fg);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  &__mark {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--success);
+    .is-failed & {
+      border-radius: 2px;
+      background: var(--danger);
+    }
+    .is-skipped & {
+      background: none;
+      box-shadow: inset 0 0 0 1.5px var(--fg-subtle);
+    }
+  }
+  &__text,
+  &__why {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  &__text {
+    flex: 0 1 auto;
+  }
+  &__why {
+    flex: 1 1 0;
+    color: var(--danger);
+  }
+  &__ms {
+    min-width: 52px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  &__output {
+    margin: 0;
+    padding: 8px 14px 10px 31px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    color: var(--fg);
+    background: var(--bg-sunken);
+  }
+}
+.tests-view__fix {
+  padding: 0 14px 10px 31px;
+  background: var(--bg-sunken, transparent);
+}

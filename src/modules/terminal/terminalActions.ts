@@ -4,14 +4,19 @@ import { notifyError } from '../../stores/notify';
 import { setBottomView } from '../../stores/ui';
 import { useLayoutStore } from '../../stores/layout';
 import { useSettingsStore } from '../settings/settingsStore';
+import { isMacPlatform } from '../../utils/shortcuts';
+import { addLinks } from './termLinks';
 import type { RunTask } from '../../types/ipc';
 import type { XtermInstance } from './xterm';
-import { addTab, markExited, removeTab, setActiveTerminal, useTerminalStore } from './terminalStore';
+import { addTab, markExited, removeTab, setActiveTerminal, setFinding, useTerminalStore } from './terminalStore';
 
 /** xterm instances live outside React so hidden tabs keep their screen and scrollback. */
 const instances = new Map<number, XtermInstance>();
 let xtermModule: Promise<typeof import('./xterm')> | undefined;
 let counter = 0;
+
+/** ⌘F; elsewhere Ctrl+F belongs to the shell, so ⇧ comes with it. */
+const isFind = (e: KeyboardEvent): boolean => e.code === 'KeyF' && !e.altKey && (isMacPlatform() ? e.metaKey && !e.ctrlKey && !e.shiftKey : e.ctrlKey && e.shiftKey);
 
 const loadXterm = (): Promise<typeof import('./xterm')> => (xtermModule ??= import('./xterm'));
 
@@ -29,29 +34,55 @@ function showPanel(): void {
  * Creates the xterm view first so no early output is lost, then starts the backend session.
  * `start` receives the output sink and returns the backend id.
  */
-async function open(
-  title: string,
-  start: (onData: (bytes: Uint8Array) => void) => Promise<{ id: number; title?: string }>,
-): Promise<number | null> {
+async function open(title: string, start: Start, beside: number | null = null): Promise<number | null> {
+  const made = await create(start);
+  if (!made) return null;
+  const { id, inst } = made;
+  inst.term.attachCustomKeyEventHandler((e) => {
+    if (!isFind(e)) return true;
+    if (e.type === 'keydown') setFinding(id);
+    e.preventDefault();
+    return false;
+  });
+  // Clicked, or reached with the keyboard: in a split, the one that Kill and Split act on.
+  inst.element.addEventListener('focusin', () => {
+    if (useTerminalStore.getState().active !== id) setActiveTerminal(id);
+  });
+  addTab({ id, title: made.title ?? title }, beside);
+  showPanel();
+  return id;
+}
+
+type Start = (onData: (bytes: Uint8Array) => void) => Promise<{ id: number; title?: string }>;
+
+/** `onWord`: what DevLite's hooks send through the terminal (OSC 777), which nothing shows. */
+async function create(start: Start, onWord?: (word: string) => void): Promise<{ id: number; inst: XtermInstance; title?: string } | null> {
   const { createXterm } = await loadXterm();
   const inst = createXterm(useSettingsStore.getState().fontSize);
+  if (onWord) {
+    inst.term.parser.registerOscHandler(777, (data) => {
+      const word = /^notify;DevLite;(\w+)$/.exec(data)?.[1];
+      if (word) onWord(word);
+      return true;
+    });
+  }
   const queued: Uint8Array[] = [];
   let ready = false;
   const onData = (bytes: Uint8Array): void => {
     if (ready) inst.term.write(bytes);
     else queued.push(bytes);
   };
-  let id: number;
+  let started: { id: number; title?: string };
   try {
-    const started = await start(onData);
-    id = started.id;
-    title = started.title ?? title;
+    started = await start(onData);
   } catch (e) {
     inst.term.dispose();
     notifyError('Could not start the terminal', e);
     return null;
   }
+  const { id } = started;
   instances.set(id, inst);
+  addLinks(inst.term, () => (instances.has(id) ? id : null));
   ready = true;
   for (const chunk of queued) inst.term.write(chunk);
   inst.term.onData((data) => {
@@ -60,14 +91,46 @@ async function open(
   inst.term.onResize(({ cols, rows }) => {
     void terminalService.resize(id, cols, rows).catch(() => undefined);
   });
-  addTab({ id, title });
-  showPanel();
-  return id;
+  return { ...started, inst };
+}
+
+/** Programs shown outside the terminal panel (Claude Code), and who to tell when one ends. */
+const embedded = new Map<number, (code: number | null) => void>();
+
+export const embeddedCount = (): number => embedded.size;
+
+export async function openEmbedded(start: Start, onExit: (code: number | null) => void, onWord: (word: string) => void): Promise<number | null> {
+  const made = await create(start, onWord);
+  if (!made) return null;
+  embedded.set(made.id, onExit);
+  return made.id;
+}
+
+/** What is selected in the terminal the keyboard is in; not in Claude Code's own. */
+export function terminalSelection(): string | null {
+  for (const [id, { element, term }] of instances) {
+    if (!embedded.has(id) && element.contains(document.activeElement) && term.hasSelection()) return term.getSelection();
+  }
+  return null;
+}
+
+/** Ends it, if it still runs, and frees its screen. */
+export async function closeEmbedded(id: number): Promise<void> {
+  embedded.delete(id);
+  dispose(id);
+  await terminalService.close(id).catch(() => undefined);
 }
 
 export function newTerminal(): Promise<number | null> {
   counter += 1;
   return open(`Terminal ${counter}`, async (onData) => ({ id: await terminalService.create(80, 24, onData) }));
+}
+
+/** Opens a terminal right of `id` (the one in front if not given), in the same folder. */
+export function splitTerminal(id = useTerminalStore.getState().active): Promise<number | null> {
+  if (id === null) return newTerminal();
+  counter += 1;
+  return open(`Terminal ${counter}`, async (onData) => ({ id: await terminalService.create(80, 24, onData, id) }), id);
 }
 
 export function runTask(task: RunTask, file: string | null): Promise<number | null> {
@@ -120,6 +183,12 @@ function dispose(id: number): void {
 export function handleTerminalExit(id: number, code: number | null): void {
   const inst = instances.get(id);
   if (!inst) return;
+  const told = embedded.get(id);
+  embedded.delete(id);
+  if (told) {
+    told(code);
+    return;
+  }
   markExited(id, code);
   inst.term.write(`\r\n\x1b[2m[process exited${code === null ? '' : ` with code ${code}`}]\x1b[0m\r\n`);
 }
@@ -128,7 +197,7 @@ export function handleTerminalExit(id: number, code: number | null): void {
 export async function busyTerminalCount(): Promise<number> {
   const live = useTerminalStore.getState().tabs.filter((t) => t.exitCode === undefined);
   const busy = await Promise.all(live.map((t) => terminalService.busy(t.id).catch(() => false)));
-  return busy.filter(Boolean).length;
+  return busy.filter(Boolean).length + embedded.size;
 }
 
 /** Confirms closing every terminal when some are busy. Returns false to cancel. */
@@ -136,7 +205,7 @@ export async function confirmCloseTerminals(action: string): Promise<boolean> {
   const n = await busyTerminalCount();
   if (n === 0) return true;
   const choice = await askChoice({
-    title: `${n === 1 ? 'A terminal is' : `${n} terminals are`} still running a program.`,
+    title: n === embedded.size ? 'Claude Code is still open.' : `${n === 1 ? 'A terminal is' : `${n} terminals are`} still running a program.`,
     message: `${action} stops ${n === 1 ? 'it' : 'them'} and every process ${n === 1 ? 'it' : 'they'} started.`,
     choices: [
       { id: 'cancel', label: 'Cancel' },
@@ -149,7 +218,8 @@ export async function confirmCloseTerminals(action: string): Promise<boolean> {
 /** Drops every frontend terminal (the backend closes its sessions with the workspace / app). */
 export function resetTerminals(): void {
   for (const id of [...instances.keys()]) dispose(id);
-  useTerminalStore.setState({ tabs: [], active: null });
+  embedded.clear();
+  useTerminalStore.setState({ tabs: [], active: null, finding: null });
   counter = 0;
 }
 

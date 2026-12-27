@@ -51,6 +51,7 @@ pub async fn write_text_file(
     line_ending: LineEnding,
     bom: bool,
     expected_mtime_ms: Option<i64>,
+    app: tauri::AppHandle,
     state: Ws,
 ) -> AppResult<FileStat> {
     let file = match guard(&state, &path) {
@@ -66,7 +67,24 @@ pub async fn write_text_file(
         }
         Err(e) => return Err(e),
     };
-    blocking(move || files::write_text(&file, &content, line_ending, bom, expected_mtime_ms)).await
+    let store = super::dev::store(&app, &state).ok();
+    blocking(move || {
+        // For the file's history: what is there now, unless it is large.
+        let before = store.as_ref().and_then(|_| {
+            let small = std::fs::metadata(&file).is_ok_and(|m| m.len() <= 1024 * 1024);
+            small.then(|| files::read_text(&file).ok()).flatten()
+        });
+        let stat = files::write_text(&file, &content, line_ending, bom, expected_mtime_ms)?;
+        if let Some(s) = store {
+            let before = before.map(|b| b.content.replace("\r\n", "\n"));
+            // The file is saved: that its history could not be kept is not a failure to save.
+            if let Err(e) = s.record(&file, before.as_deref(), &content) {
+                log::warn!("could not keep a version: {e}");
+            }
+        }
+        Ok(stat)
+    })
+    .await
 }
 
 /// Stat that tolerates deleted files (returns `exists: false`) but still refuses paths

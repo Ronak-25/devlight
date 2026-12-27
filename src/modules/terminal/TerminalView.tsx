@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { terminalInstance } from './terminalActions';
 
-/** Hosts the persistent xterm element of terminal `id` and keeps it sized to the panel. */
-export function TerminalView({ id }: { id: number }) {
+/** Hosts the persistent xterm element of terminal `id` and keeps it sized to its place. */
+export function TerminalView({ id, active }: { id: number; active: boolean }) {
   const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -21,13 +21,16 @@ export function TerminalView({ id }: { id: number }) {
     const observer = new ResizeObserver(fit);
     observer.observe(container);
     fit();
-    inst.term.focus();
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
       if (inst.element.parentElement === container) container.removeChild(inst.element);
     };
   }, [id]);
+
+  useEffect(() => {
+    if (active) terminalInstance(id)?.term.focus();
+  }, [id, active]);
 
   return <div className="terminal-view" ref={box} />;
 }

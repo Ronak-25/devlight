@@ -27,7 +27,7 @@ struct TerminalExit {
     code: Option<u32>,
 }
 
-fn sink(app: AppHandle, label: String, channel: Channel<InvokeResponseBody>) -> impl FnOnce(u32) -> Sink {
+pub(super) fn sink(app: AppHandle, label: String, channel: Channel<InvokeResponseBody>) -> impl FnOnce(u32) -> Sink {
     move |id| Sink {
         on_data: Box::new(move |bytes| {
             let _ = channel.send(InvokeResponseBody::Raw(bytes));
@@ -53,16 +53,24 @@ fn workspace_dir(state: &Workspace, cwd: Option<&str>) -> AppResult<PathBuf> {
     }
 }
 
+/// `beside`: starts in the folder that terminal is in now, if it is one of the project's.
 #[tauri::command]
 pub async fn terminal_create(
     cwd: Option<String>,
+    beside: Option<u32>,
     cols: u16,
     rows: u16,
     on_data: Channel<InvokeResponseBody>,
     app: AppHandle,
     state: Ws,
 ) -> AppResult<u32> {
-    let dir = workspace_dir(&state, cwd.as_deref())?;
+    let shared = beside
+        .and_then(|id| state.terminals.cwd(id))
+        .and_then(|p| workspace_dir(&state, p.to_str()).ok());
+    let dir = match shared {
+        Some(dir) => dir,
+        None => workspace_dir(&state, cwd.as_deref())?,
+    };
     state
         .terminals
         .create(&dir, cols, rows, None, sink(app, state.label.clone(), on_data))
@@ -86,6 +94,24 @@ pub async fn terminal_resize(
 #[tauri::command]
 pub async fn terminal_busy(id: u32, state: Ws) -> AppResult<bool> {
     state.terminals.is_busy(id)
+}
+
+/// A file a program printed, for a link: from the folder the terminal is in now, else from the
+/// project's. `None` unless it is a file inside the project.
+#[tauri::command]
+pub async fn terminal_find_file(id: u32, path: String, state: Ws) -> AppResult<Option<String>> {
+    blocking(move || {
+        let roots = state.roots()?;
+        let cwd = state.terminals.cwd(id);
+        let root = roots.primary()?.to_path_buf();
+        Ok(cwd
+            .into_iter()
+            .chain([root])
+            .filter_map(|dir| roots.resolve_existing(&dir.join(&path)).ok())
+            .find(|p| p.is_file())
+            .and_then(|p| p.to_str().map(str::to_owned)))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -157,4 +183,24 @@ pub async fn task_run(
         label: task.label,
         command: task.command,
     })
+}
+
+#[derive(Clone, serde::Serialize)]
+struct TerminalIdle {
+    id: u32,
+    name: String,
+}
+
+/// `on`: the user looked away, so say when a command that runs now has ended.
+#[tauri::command]
+pub async fn terminal_watch(on: bool, app: AppHandle, state: Ws) -> AppResult<()> {
+    if on {
+        let label = state.label.clone();
+        crate::terminal::TerminalManager::watch(&state.arc(), std::time::Duration::from_secs(2), move |id, name| {
+            let _ = app.emit_to(label.as_str(), "terminal-idle", TerminalIdle { id, name });
+        });
+    } else {
+        state.terminals.unwatch();
+    }
+    Ok(())
 }

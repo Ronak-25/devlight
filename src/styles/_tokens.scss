@@ -4,57 +4,62 @@
 :root,
 [data-theme='dark'] {
   color-scheme: dark;
-  // "Modern dark" (VS Code Dark Modern / Trae): neutral charcoal layers, never pure black, a
-  // hairline border between surfaces and one blue accent for focus, selection and primary actions.
-  --frame: #181818;
-  --bg: #1f1f1f;
-  --bg-side: #181818;
-  --bg-sunken: #191919;
-  --bg-elev: #1b1b1c;
-  --bg-raised: #252526;
-  --bg-hover: #2a2d2e;
-  --bg-active: #37373d;
-  --border: #2b2b2b;
-  --border-strong: #3c3c3c;
-  // Text, strongest to faintest. Contrast on --bg (#1f1f1f): strong 13.9, fg 10.5, muted 7.3,
-  // subtle 5.2, placeholder 4.6 (all at least WCAG AA 4.5:1); disabled is deliberately faint.
-  --fg-strong: #ececec;
-  --fg: #cccccc;
-  --fg-muted: #a8a8a8;
-  --fg-subtle: #919191;
-  --fg-placeholder: #898989;
-  --fg-disabled: #5e5e5e;
+  // Dark: three cool slate steps you can tell apart (frame, side panels, work area), a visible
+  // hairline between them and one blue for focus, selection and primary actions.
+  --frame: #111316;
+  --bg: #1d2025;
+  --bg-side: #17191d;
+  --bg-sunken: #15171b;
+  --bg-elev: #17191d;
+  --bg-raised: #262a31;
+  --bg-hover: #2a2f37;
+  --bg-active: #343a45;
+  --border: #2f343d;
+  --border-strong: #48505d;
+  // Text, strongest to faintest. Contrast on --bg: strong 14.7, fg 11.5, muted 7.5, subtle 6,
+  // placeholder 5.3 (WCAG AA is 4.5); disabled is deliberately faint.
+  --fg-strong: #f1f3f6;
+  --fg: #d5d9e0;
+  --fg-muted: #a9b0bc;
+  --fg-subtle: #959daa;
+  --fg-placeholder: #8b93a0;
+  --fg-disabled: #626a76;
   // Blue as text (links, active labels, accent icons): lighter than the button blue so it reads
-  // on dark surfaces (6.6:1). The button blue stays --accent.
-  --accent-text: #4daafc;
-  --link: #4daafc;
-  --link-hover: #7cc0ff;
-  // VS Code Dark Modern's button blue: white text on it reaches 4.5:1. Hover goes deeper, not lighter.
-  --accent: #0078d4;
-  --accent-hover: #026ec1;
+  // on dark surfaces (7:1). The button blue stays --accent.
+  --accent-text: #5cb0ff;
+  --link: #5cb0ff;
+  --link-hover: #8cc8ff;
+  // Button blue: white text on it passes 4.5:1. Hover goes deeper, not lighter.
+  --accent: #1473cf;
+  --accent-hover: #0f63b6;
   --accent-fg: #ffffff;
-  --accent-soft: rgb(0 120 212 / 18%);
-  --accent-ring: rgb(0 120 212 / 60%);
-  --accent-grad: linear-gradient(180deg, #0078d4, #006bbd);
+  --accent-soft: rgb(45 140 240 / 18%);
+  --accent-ring: rgb(76 163 255 / 75%);
+  --accent-grad: #1473cf;
   // Count badges: white on the button blue (4.5:1).
-  --badge-bg: #0078d4;
+  --badge-bg: #1473cf;
   --badge-fg: #ffffff;
-  --danger: #f48771;
-  --danger-soft: rgb(244 135 113 / 13%);
+  --danger: #ff8f7d;
+  --danger-soft: rgb(255 143 125 / 13%);
   // Behind white text (destructive buttons): 5.5:1.
   --danger-solid: #c72e2e;
-  --warning: #cca700;
-  --success: #89d185;
+  --warning: #e0b341;
+  --success: #7fd18b;
+  // Change marks beside the line numbers.
+  --git-added: #3fb950;
+  --git-changed: #4a9eff;
+  --git-removed: #f85149;
+  --git-old: 248 81 73;
   --info: #59a9f5;
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 40%);
   --shadow-md: 0 8px 24px rgb(0 0 0 / 45%), 0 0 0 1px rgb(255 255 255 / 6%);
   --shadow-lg: 0 20px 56px rgb(0 0 0 / 60%), 0 0 0 1px rgb(255 255 255 / 7%);
   --backdrop: rgb(0 0 0 / 50%);
-  --scrollbar: rgb(121 121 121 / 32%);
+  --scrollbar: rgb(148 160 180 / 28%);
   --guide: rgb(255 255 255 / 7%);
   --guide-hover: rgb(255 255 255 / 15%);
-  --scrollbar-hover: rgb(100 100 100 / 70%);
-  --scrollbar-active: rgb(191 191 191 / 40%);
+  --scrollbar-hover: rgb(148 160 180 / 50%);
+  --scrollbar-active: rgb(148 160 180 / 65%);
   --editor-selection: #264f78;
   // Translucent: the selection is drawn under the lines, so an opaque current-line colour hid it.
   --editor-active-line: rgb(255 255 255 / 4%);
@@ -62,14 +67,14 @@
   --editor-search: rgb(234 92 0 / 33%);
   --editor-search-current: #9e6a03;
   // Selected rows: a soft steel blue, stronger while the list has focus.
-  --selection-row: #26313d;
-  --selection-row-focus: #1f3a56;
+  --selection-row: #2a313c;
+  --selection-row-focus: #1f4066;
   // Code colours: VS Code Dark+.
   --syn-keyword: #569cd6;
   --syn-string: #ce9178;
   --syn-regexp: #d16969;
   --syn-number: #b5cea8;
-  --syn-comment: #6a9955;
+  --syn-comment: #74a862;
   --syn-function: #dcdcaa;
   --syn-type: #4ec9b0;
   --syn-property: #9cdcfe;
@@ -85,26 +90,26 @@
 
 [data-theme='light'] {
   color-scheme: light;
-  // "Modern light" (VS Code Light Modern / Trae): white work surfaces on soft grey chrome, crisp
-  // hairline borders, near-black text and one deep blue accent. Code colours: VS Code Light+.
-  --frame: #f3f3f3;
+  // Light: white work area, soft blue-grey side panels, a darker frame around them and one deep
+  // blue accent. Code colours: VS Code Light+.
+  --frame: #e9edf2;
   --bg: #ffffff;
-  --bg-side: #f8f8f8;
-  --bg-sunken: #f8f8f8;
-  --bg-elev: #f8f8f8;
+  --bg-side: #f6f8fa;
+  --bg-sunken: #f6f8fa;
+  --bg-elev: #f6f8fa;
   --bg-raised: #ffffff;
-  --bg-hover: #ededed;
-  --bg-active: #e4e6f1;
-  --border: #e5e5e5;
-  --border-strong: #d0d0d0;
-  // Text, strongest to faintest. Contrast on --bg (#fff): strong 17.4, fg 12.6, muted 7.5,
-  // subtle 5.3, placeholder 4.5 (all at least WCAG AA 4.5:1); disabled is deliberately faint.
-  --fg-strong: #161616;
-  --fg: #333333;
-  --fg-muted: #575757;
-  --fg-subtle: #6b6b6b;
-  --fg-placeholder: #767676;
-  --fg-disabled: #a6a6a6;
+  --bg-hover: #eaeef3;
+  --bg-active: #dde5ef;
+  --border: #d6dce4;
+  --border-strong: #b6bfcb;
+  // Text, strongest to faintest. Contrast on --bg: strong 18, fg 13.3, muted 7.1, subtle 5.6,
+  // placeholder 4.7 (WCAG AA is 4.5); disabled is deliberately faint.
+  --fg-strong: #12161c;
+  --fg: #2a303a;
+  --fg-muted: #505967;
+  --fg-subtle: #5f6876;
+  --fg-placeholder: #6b7482;
+  --fg-disabled: #a0a8b4;
   --accent-text: #005fb8;
   --link: #005fb8;
   --link-hover: #00478a;
@@ -112,32 +117,36 @@
   --accent-hover: #0258a8;
   --accent-fg: #ffffff;
   --accent-soft: rgb(0 95 184 / 9%);
-  --accent-ring: rgb(0 95 184 / 40%);
-  --accent-grad: linear-gradient(180deg, #0a67be, #005aae);
+  --accent-ring: rgb(0 95 184 / 60%);
+  --accent-grad: #005fb8;
   --badge-bg: #005fb8;
   --badge-fg: #ffffff;
-  --danger: #c4262e;
+  --danger: #b51e27;
   --danger-soft: rgb(196 38 46 / 8%);
   --danger-solid: #c4262e;
-  --warning: #8a5d00;
-  --success: #1a7f37;
+  --warning: #875900;
+  --success: #187a35;
+  --git-added: #1f883d;
+  --git-changed: #0969da;
+  --git-removed: #cf222e;
+  --git-old: 207 34 46;
   --info: #0a64c2;
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 8%);
   --shadow-md: 0 6px 20px rgb(0 0 0 / 10%), 0 0 0 1px rgb(0 0 0 / 6%);
   --shadow-lg: 0 18px 48px rgb(0 0 0 / 16%), 0 0 0 1px rgb(0 0 0 / 7%);
   --backdrop: rgb(0 0 0 / 22%);
-  --scrollbar: rgb(100 100 100 / 30%);
+  --scrollbar: rgb(80 92 110 / 28%);
   --guide: rgb(0 0 0 / 8%);
   --guide-hover: rgb(0 0 0 / 18%);
-  --scrollbar-hover: rgb(100 100 100 / 55%);
-  --scrollbar-active: rgb(0 0 0 / 50%);
+  --scrollbar-hover: rgb(80 92 110 / 50%);
+  --scrollbar-active: rgb(80 92 110 / 65%);
   --editor-selection: #add6ff;
   --editor-active-line: rgb(0 0 0 / 3.5%);
   --editor-match: rgb(173 214 255 / 50%);
   --editor-search: rgb(234 92 0 / 22%);
   --editor-search-current: #f8c45c;
-  --selection-row: #e8edf3;
-  --selection-row-focus: #dbe8f7;
+  --selection-row: #e3e9f1;
+  --selection-row-focus: #cfe2f8;
   --syn-keyword: #0000ff;
   --syn-string: #a31515;
   --syn-regexp: #811f3f;
@@ -162,8 +171,8 @@
   --editor-font-size: 13px;
   --radius-sm: 4px;
   --radius: 6px;
-  --radius-lg: 10px;
-  --radius-xl: 14px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
   --ease: cubic-bezier(0.2, 0, 0, 1);
 }
 
@@ -219,7 +228,15 @@ $icon-tasks: "#{$svg-head}<path d='M2.5 4l1.25 1.25L6 3M2.5 9.5l1.25 1.25L6 8.5M
 $icon-runtimes: "#{$svg-head}<path d='M8 1.75l5.75 3.25v6L8 14.25 2.25 11V5z'/><path d='M2.25 5L8 8.25 13.75 5M8 8.25v6'/></svg>";
 $icon-database: "#{$svg-head}<ellipse cx='8' cy='3.75' rx='5.25' ry='1.75'/><path d='M2.75 3.75v8.5c0 .97 2.35 1.75 5.25 1.75s5.25-.78 5.25-1.75v-8.5M2.75 8c0 .97 2.35 1.75 5.25 1.75S13.25 8.97 13.25 8'/></svg>";
 $icon-resources: "#{$svg-head}<path d='M1.75 8.5h2.5l1.75-4.5 3.5 8.5 1.75-4h3'/></svg>";
+// A flask for tests, a bug for the debugger, two branches joining for pull requests.
+$icon-tests: "#{$svg-head}<path d='M6 2.25h4M6.75 2.25V6L3.3 11.9a1.25 1.25 0 001.1 1.85h7.2a1.25 1.25 0 001.1-1.85L9.25 6V2.25M5 9.75h6'/></svg>";
+$icon-debug: "#{$svg-head}<rect x='5' y='5' width='6' height='8.25' rx='3'/><path d='M6 5a2 2 0 014 0M5 8.25H2.25M5 11l-2.25 1.75M5 6.5L3 4.75M11 8.25h2.75M11 11l2.25 1.75M11 6.5l2-1.75'/></svg>";
+$icon-pulls: "#{$svg-head}<circle cx='4' cy='3.75' r='1.5'/><circle cx='4' cy='12.25' r='1.5'/><circle cx='12' cy='12.25' r='1.5'/><path d='M4 5.25v5.5M12 10.75V6A1.75 1.75 0 0010.25 4.25H7.5M9.25 2.5L7.5 4.25 9.25 6'/></svg>";
+$icon-todos: "#{$svg-head}<path d='M4 2.25h8a.75.75 0 01.75.75v10.75L8 10.75l-4.75 3V3A.75.75 0 014 2.25zM5.9 6.4l1.5 1.5 2.7-2.9'/></svg>";
 $panel-icons: (
+  ('todos', $icon-todos),
+  ('tests', $icon-tests),
+  ('debug', $icon-debug),
   ('terminal', $icon-terminal),
   ('problems', $icon-problems),
   ('references', $icon-references),
@@ -235,10 +252,14 @@ $icon-graph: "#{$svg-head}<circle cx='4' cy='3.5' r='1.5'/><circle cx='4' cy='12
 $icon-pull: "#{$svg-head}<path d='M8 2.5v9M4.25 7.75L8 11.5l3.75-3.75M3 13.75h10'/></svg>";
 $icon-push: "#{$svg-head}<path d='M8 13.5v-9M4.25 8.25L8 4.5l3.75 3.75M3 2.25h10'/></svg>";
 $icon-plus: "#{$svg-head}<path d='M8 3v10M3 8h10'/></svg>";
+$icon-close-all: "#{$svg-head}<rect x='2.25' y='4.75' width='9' height='9' rx='1.5'/><path d='M5 2.25h7.25c.83 0 1.5.67 1.5 1.5V11M5.1 7.6l3.3 3.3M8.4 7.6l-3.3 3.3'/></svg>";
+$icon-split: "#{$svg-head}<rect x='2.25' y='2.75' width='11.5' height='10.5' rx='1.5'/><path d='M8 2.75v10.5'/></svg>";
+$icon-one-column: "#{$svg-head}<rect x='2.25' y='2.75' width='11.5' height='10.5' rx='1.5'/><path d='M4.75 6h6.5M4.75 8h6.5M4.75 10h4'/></svg>";
 $icon-trash: "#{$svg-head}<path d='M2.75 4.25h10.5M6.25 4.25V2.75h3.5v1.5M4 4.25l.6 8.6c.05.66.6 1.15 1.25 1.15h4.3c.66 0 1.2-.5 1.25-1.15l.6-8.6M6.75 7v4.25M9.25 7v4.25'/></svg>";
 $icon-preview: "#{$svg-head}<rect x='1.75' y='2.25' width='12.5' height='11.5' rx='1.75'/><path d='M8 2.25v11.5M3.75 5.5h2.25M3.75 8h2.25M3.75 10.5h2.25M10 6.25l1.75 1.75L10 9.75'/></svg>";
 $icon-discard: "#{$svg-head}<path d='M5.5 3.5 2.75 6.25 5.5 9'/><path d='M3 6.25h6.25a3.75 3.75 0 0 1 0 7.5H7'/></svg>";
 $icon-open-file: "#{$svg-head}<path d='M9 2.25H4.25a1.5 1.5 0 0 0-1.5 1.5v8.5a1.5 1.5 0 0 0 1.5 1.5h7.5a1.5 1.5 0 0 0 1.5-1.5V6.5z'/><path d='M9 2.25V6.5h4.25'/></svg>";
+$icon-sliders: "#{$svg-head}<path d='M2 4.5h6.5M12.5 4.5H14M2 11.5h1.5M7.5 11.5H14'/><circle cx='10.5' cy='4.5' r='1.9'/><circle cx='5.5' cy='11.5' r='1.9'/></svg>";
 $icon-minus: "#{$svg-head}<path d='M3.5 8h9'/></svg>";
 $icon-revert-block: "#{$svg-head}<path d='M2.5 8h10M8.5 4l4 4-4 4'/></svg>";
 $icon-replace: "#{$svg-head}<path d='M2.5 5.5h7.5M7.5 3l2.5 2.5L7.5 8M13.5 10.5H6M8.5 13 6 10.5 8.5 8'/></svg>";

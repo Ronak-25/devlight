@@ -1,0 +1,328 @@
+@use 'sass:map';
+
+$svg: "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'>";
+$dot: "<circle cx='8' cy='12.75' r='1.25' fill='black'/>";
+$tools: (
+  continue: "#{$svg}<path d='M3.25 3v10M6.5 3.5v9L13.5 8z'/></svg>",
+  pause: "#{$svg}<path d='M5.5 3.5v9M10.5 3.5v9'/></svg>",
+  over: "#{$svg}<path d='M2.75 8.5a5.5 5.5 0 0110-2M13.25 3v3.75H9.5'/>#{$dot}</svg>",
+  into: "#{$svg}<path d='M8 2v7M4.75 6L8 9.25 11.25 6'/>#{$dot}</svg>",
+  out: "#{$svg}<path d='M8 9.25V2.25M4.75 5.5L8 2.25l3.25 3.25'/>#{$dot}</svg>",
+  restart: "#{$svg}<path d='M13 8a5 5 0 11-1.6-3.65M13 2.25V5h-2.75'/></svg>",
+  stop: "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect x='3.75' y='3.75' width='8.5' height='8.5' rx='1.5' fill='black'/></svg>",
+  x: "#{$svg}<path d='M4.5 4.5l7 7M11.5 4.5l-7 7'/></svg>",
+  twist: "#{$svg}<path d='M6 4l4 4-4 4'/></svg>",
+);
+@mixin glyph($name, $size) {
+  content: '';
+  display: block;
+  width: $size;
+  height: $size;
+  background: currentColor;
+  -webkit-mask: url('data:image/svg+xml;utf8,#{map.get($tools, $name)}') center / contain no-repeat;
+  mask: url('data:image/svg+xml;utf8,#{map.get($tools, $name)}') center / contain no-repeat;
+}
+
+.debug {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  font-size: 12.5px;
+  &__bar {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    min-height: 36px;
+    padding: 4px 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  &__pick {
+    height: 26px;
+    max-width: 240px;
+    margin-left: 4px;
+    padding: 0 6px;
+    font-size: 12.5px;
+  }
+  &__tool {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    color: var(--fg);
+    @each $name in (continue, pause, over, into, out, restart, stop) {
+      &--#{$name}::before {
+        @include glyph($name, 15px);
+      }
+    }
+    &--continue {
+      color: var(--success);
+    }
+    &--stop {
+      color: var(--danger);
+    }
+    &:disabled {
+      opacity: 0.35;
+    }
+  }
+  &__status {
+    min-width: 0;
+    margin-left: 8px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--fg-muted);
+    &.is-stopped {
+      color: var(--warning);
+    }
+  }
+  &__errors {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+    color: var(--fg-muted);
+  }
+  // Where it stopped, the values, and the console: side by side while there is room.
+  &__cols {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(180px, 0.8fr) minmax(220px, 1.1fr) minmax(220px, 1.3fr);
+  }
+  &__col {
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+    padding-bottom: 8px;
+    & + & {
+      border-left: 1px solid var(--border);
+    }
+  }
+  &__title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 0;
+    padding: 8px 12px 4px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--fg-muted);
+  }
+  &__clear {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--link);
+    font: inherit;
+    font-weight: 400;
+    cursor: pointer;
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+  &__hint {
+    margin: 0;
+    padding: 2px 12px 6px;
+    line-height: 1.45;
+    color: var(--fg-muted);
+  }
+  &__thread {
+    width: calc(100% - 24px);
+    height: 26px;
+    margin: 0 12px 4px;
+  }
+  &__row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 23px;
+    padding: 0 12px;
+    border: 0;
+    background: none;
+    color: var(--fg);
+    font: inherit;
+    text-align: left;
+    &:hover {
+      background: var(--bg-hover);
+    }
+    &.is-selected {
+      background: var(--selection-row);
+    }
+    &.is-quiet {
+      color: var(--fg-muted);
+    }
+    &:is(button) {
+      cursor: pointer;
+    }
+  }
+  &__name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  &__place {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-align: right;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--fg-muted);
+  }
+  &__go {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    min-height: 23px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    &:not(:disabled) {
+      cursor: pointer;
+    }
+  }
+  &__dot {
+    flex: none;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--danger);
+    &.is-limited {
+      border-radius: 2px;
+    }
+    &.is-log {
+      border-radius: 1px;
+      background: var(--accent-text);
+      transform: rotate(45deg) scale(0.85);
+    }
+  }
+  &__x {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--fg-muted);
+    cursor: pointer;
+    &::before {
+      @include glyph(x, 11px);
+    }
+    &:hover {
+      background: var(--bg-active);
+      color: var(--fg);
+    }
+  }
+  &__value {
+    font-family: var(--font-mono);
+    font-size: 12px;
+  }
+  &__value &__go {
+    gap: 6px;
+  }
+  &__twist {
+    flex: none;
+    width: 12px;
+    color: var(--fg-muted);
+    &::before {
+      @include glyph(twist, 11px);
+    }
+    &.is-open {
+      transform: rotate(90deg);
+    }
+    &.is-none {
+      visibility: hidden;
+    }
+  }
+  &__var {
+    flex: none;
+    max-width: 50%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--syn-property);
+  }
+  &__val {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  &__add {
+    width: calc(100% - 24px);
+    height: 26px;
+    margin: 4px 12px 0;
+    font-size: 12px;
+  }
+  &__console {
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+    overflow: hidden;
+  }
+  &__out {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding: 6px 0;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 1.5;
+  }
+  &__line {
+    padding: 0 12px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    &.is-err {
+      color: var(--danger);
+    }
+    &.is-note {
+      color: var(--fg-muted);
+    }
+    &.is-in {
+      color: var(--accent-text);
+      &::before {
+        content: '› ';
+      }
+    }
+  }
+  &__ask {
+    flex: none;
+    width: auto;
+    min-width: 0;
+    height: 28px;
+    margin: 0 10px 8px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+  }
+}
+@container bottom-panel (max-width: 700px) {
+  .debug__cols {
+    display: block;
+    overflow: auto;
+  }
+  .debug__col {
+    overflow: visible;
+    & + & {
+      border-left: 0;
+      border-top: 1px solid var(--border);
+    }
+  }
+  .debug__console {
+    height: 200px;
+  }
+}

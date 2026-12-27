@@ -1,3 +1,6 @@
+import type { Text } from '@codemirror/state';
+import type { EditorRules } from '../../types/ipc';
+
 export interface IndentInfo {
   /** Indentation unit: "\t" or N spaces. */
   unit: string;
@@ -39,4 +42,27 @@ export function detectIndent(text: string, maxLines = 2000): IndentInfo {
     }
   }
   return { unit: ' '.repeat(best), tabSize: best };
+}
+
+/** What the project's .editorconfig says, where it says something. */
+export function indentFor(rules: EditorRules | null, found: IndentInfo): IndentInfo {
+  if (!rules) return found;
+  const unit = rules.indent ?? found.unit;
+  return { unit, tabSize: rules.tabSize ?? (unit === '\t' ? found.tabSize : unit.length) };
+}
+
+/** The edits that make a text follow its rules on spaces at line ends and the last line. */
+export function tidyChanges(doc: Text, rules: EditorRules): { from: number; to: number; insert: string }[] {
+  const out: { from: number; to: number; insert: string }[] = [];
+  if (rules.trimTrailing) {
+    let from = 0;
+    for (const line of doc.iterLines()) {
+      const end = /[ \t]+$/.exec(line);
+      if (end) out.push({ from: from + end.index, to: from + line.length, insert: '' });
+      from += line.length + 1;
+    }
+  }
+  const last = doc.line(doc.lines);
+  if (rules.finalNewline === true && last.length > 0) out.push({ from: doc.length, to: doc.length, insert: '\n' });
+  return out;
 }

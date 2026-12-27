@@ -3,12 +3,14 @@ const backend = {
   busy: new Set<number>(),
   written: [] as Array<[number, string]>,
   closed: [] as number[],
+  beside: [] as (number | null)[],
   sinks: new Map<number, (b: Uint8Array) => void>(),
 };
 
 vi.mock('../../services/terminal', () => ({
   terminalService: {
-    create: vi.fn(async (_c: number, _r: number, onData: (b: Uint8Array) => void) => {
+    create: vi.fn(async (_c: number, _r: number, onData: (b: Uint8Array) => void, beside: number | null = null) => {
+      backend.beside.push(beside);
       const id = backend.nextId++;
       // Output that arrives before the frontend knows the id must not be lost.
       onData(new TextEncoder().encode('early-prompt$ '));
@@ -56,6 +58,8 @@ vi.mock('./xterm', () => ({
         onData: (h: (d: string) => void) => {
           t.dataHandler = h;
         },
+        attachCustomKeyEventHandler: () => undefined,
+        registerLinkProvider: () => undefined,
         onResize: vi.fn(),
         focus: vi.fn(),
         dispose: () => {
@@ -78,8 +82,9 @@ import {
   newTerminal,
   resetTerminals,
   runTask,
+  splitTerminal,
 } from './terminalActions';
-import { useTerminalStore } from './terminalStore';
+import { groupOf, setShares, unsplit, useTerminalStore } from './terminalStore';
 import { useLayoutStore } from '../../stores/layout';
 import { useUiStore } from '../../stores/ui';
 import { askChoice } from '../../stores/dialog';
@@ -90,6 +95,7 @@ beforeEach(() => {
   backend.busy.clear();
   backend.written = [];
   backend.closed = [];
+  backend.beside = [];
   choice.next = 'close';
   vi.mocked(askChoice).mockClear();
 });
@@ -156,5 +162,58 @@ describe('terminal actions', () => {
     expect(useTerminalStore.getState().active).toBe(c);
     await closeTerminal(c);
     expect(useTerminalStore.getState().active).toBe(a);
+  });
+
+  const shown = (): number[] => {
+    const { tabs, active } = useTerminalStore.getState();
+    return groupOf(tabs, active).map((t) => t.id);
+  };
+
+  it('splits beside the active terminal, in its folder, and shows them together', async () => {
+    const a = (await newTerminal())!;
+    const other = (await newTerminal())!;
+    const b = (await splitTerminal(a))!;
+    const c = (await splitTerminal(a))!;
+    expect(backend.beside).toEqual([null, null, a, a]);
+    expect(shown()).toEqual([a, c, b]);
+    expect(useTerminalStore.getState().tabs.map((t) => [t.id, t.share])).toEqual([[a, 1], [c, 1], [b, 1], [other, 1]]);
+    // Clicked in one: that one is active, all stay in view.
+    useTerminalStore.setState({ active: b });
+    expect(shown()).toEqual([a, c, b]);
+    useTerminalStore.setState({ active: other });
+    expect(shown()).toEqual([other]);
+  });
+
+  it('stays in the split when one of it closes, then moves on', async () => {
+    const a = (await newTerminal())!;
+    const b = (await splitTerminal())!;
+    const other = (await newTerminal())!;
+    useTerminalStore.setState({ active: b });
+    await closeTerminal(b);
+    expect(shown()).toEqual([a]);
+    await closeTerminal(a);
+    expect(shown()).toEqual([other]);
+  });
+
+  it('takes any terminal out of a split', async () => {
+    const a = (await newTerminal())!;
+    const b = (await splitTerminal())!;
+    const c = (await splitTerminal())!;
+    const other = (await newTerminal())!;
+    unsplit(a); // the one the split began with
+    expect(shown()).toEqual([a]);
+    expect(useTerminalStore.getState().tabs.map((t) => t.id)).toEqual([b, c, a, other]);
+    useTerminalStore.setState({ active: b });
+    expect(shown()).toEqual([b, c]);
+    unsplit(other); // alone already
+    expect(useTerminalStore.getState().active).toBe(b);
+  });
+
+  it('keeps the widths chosen, and splits a first terminal when there is none', async () => {
+    const a = (await splitTerminal())!;
+    const b = (await splitTerminal())!;
+    setShares(new Map([[a, 0.8], [b, 0.2]]));
+    await splitTerminal(a);
+    expect(useTerminalStore.getState().tabs.map((t) => t.share)).toEqual([0.4, 0.4, 0.2]);
   });
 });

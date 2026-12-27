@@ -3,7 +3,7 @@ import { clamp } from '../utils/clamp';
 
 export type PanelId = 'explorer' | 'bottom' | 'right';
 /** What the right-hand panel shows. */
-export type RightView = 'preview' | 'claude';
+export type RightView = 'preview' | 'claude' | 'code';
 
 export const PANEL_LIMITS: Readonly<Record<PanelId, readonly [min: number, max: number]>> = {
   explorer: [160, 640],

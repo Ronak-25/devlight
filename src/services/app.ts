@@ -1,4 +1,10 @@
+import type { UpdateInfo } from '../types/ipc';
 import { call, runningInTauri } from './ipc';
+
+export const appService = {
+  /** Reads the newest published release from GitHub. */
+  checkUpdate: (): Promise<UpdateInfo> => call('update_check'),
+};
 
 /** Tells the backend the first frame has painted (used for startup benchmarking). */
 export async function markReady(): Promise<void> {

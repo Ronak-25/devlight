@@ -7,6 +7,7 @@ pub mod index;
 pub mod listing;
 pub mod path_guard;
 pub mod search;
+pub mod versions;
 pub mod watcher;
 
 use std::time::{SystemTime, UNIX_EPOCH};

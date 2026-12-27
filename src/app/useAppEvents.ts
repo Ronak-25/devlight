@@ -3,7 +3,7 @@ import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { runningInTauri } from '../services/ipc';
 import { workspaceService } from '../services/workspace';
 import { flushEditorSession, holdEditorSession, startEditorSession } from '../modules/editor/editorSession';
-import type { CloseCheckPayload, FsChangedPayload, LspExitPayload, TerminalExitPayload } from '../types/ipc';
+import type { CloseCheckPayload, DebugEndPayload, FsChangedPayload, LspExitPayload, TerminalExitPayload, TerminalIdlePayload } from '../types/ipc';
 import { initLsp, loadLsp } from '../modules/lsp/lspEntry';
 import { initGit, onFilesChanged } from '../modules/git/gitActions';
 import {
@@ -15,6 +15,7 @@ import {
 } from '../modules/terminal/terminalActions';
 import { refreshForChanges } from '../modules/explorer/explorerStore';
 import {
+  applySticky,
   applyWordWrap,
   closeAllDocuments,
   dirtyPaths,
@@ -22,19 +23,27 @@ import {
   remeasureEditors,
   saveAll,
 } from '../modules/editor/editorApi';
-import { loadSettings, useSettingsStore } from '../modules/settings/settingsStore';
+import { loadSettings, useSettingsStore, watchSettings } from '../modules/settings/settingsStore';
 import { useWorkspaceStore } from '../stores/workspace';
+import { startRecentFiles } from '../modules/editor/recentFiles';
+import { openSettings } from '../modules/settings/openSettings';
 import { loadApiToggle } from '../stores/ui';
+import { onTerminalIdle, watchTerminals } from '../stores/away';
+import { changesMayDiffer } from '../modules/claudeCode/changes';
 
 /** Backend events, window lifecycle and settings side effects. Registered once. */
 export function useAppEvents(): void {
   useEffect(() => {
     void loadSettings();
+    const stopSettings = watchSettings();
+    const stopWatching = watchTerminals();
+    const stopRecent = startRecentFiles();
     void loadApiToggle();
     initLsp();
     const stopGit = initGit();
     const unsubSettings = useSettingsStore.subscribe((s, prev) => {
       if (s.wordWrap !== prev.wordWrap) applyWordWrap(s.wordWrap);
+      if (s.stickyScroll !== prev.stickyScroll) applySticky(s.stickyScroll);
       if (s.fontSize !== prev.fontSize) {
         remeasureEditors();
         applyTerminalFontSize(s.fontSize);
@@ -58,7 +67,8 @@ export function useAppEvents(): void {
       const filesChanged = (paths: readonly string[]): void => {
         void refreshForChanges(paths);
         handleFsChanged(paths);
-        onFilesChanged();
+        onFilesChanged(paths);
+        changesMayDiffer();
       };
       unlisteners.push(
         listen<FsChangedPayload>('fs-changed', (e) => filesChanged(e.payload.paths)),
@@ -72,8 +82,11 @@ export function useAppEvents(): void {
         // A spare page reused for a new project tab.
         listen('open-initial', () => void useWorkspaceStore.getState().openInitial()),
         listen<TerminalExitPayload>('terminal-exit', (e) => handleTerminalExit(e.payload.id, e.payload.code)),
+        listen<TerminalIdlePayload>('terminal-idle', (e) => onTerminalIdle(e.payload)),
         listen<LspExitPayload>('lsp-exit', (e) => void loadLsp().then((m) => m.handleLspExit(e.payload))),
+        listen<DebugEndPayload>('debug-end', (e) => void import('../modules/debug/debugActions').then((m) => m.handleDebugEnd(e.payload))),
         listen('menu-open-folder', () => void useWorkspaceStore.getState().pick()),
+        listen('menu-settings', openSettings),
         // Closing this tab, its window, or quitting: settle unsaved files and running terminals.
         // A tab in the background comes to the front first when it needs to ask.
         listen<CloseCheckPayload>('close-check', (e) => void closeCheck(e.payload.reason)),
@@ -83,6 +96,9 @@ export function useAppEvents(): void {
 
     return () => {
       stopGit();
+      stopSettings();
+      stopRecent();
+      stopWatching();
       unsubSettings();
       window.removeEventListener('blur', onBlur);
       for (const u of unlisteners) void u.then((fn) => fn());

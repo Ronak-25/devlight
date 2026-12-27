@@ -5,6 +5,7 @@ import { EditorState, Prec, type Extension } from '@codemirror/state';
 import { hoverTooltip, keymap, type EditorView, type Tooltip } from '@codemirror/view';
 import { highlightCodeBlocks } from '../markdown/codeHighlight';
 import type { LspClient } from './client';
+import { signatureHints } from './signature';
 import {
   markupToText,
   offsetToPosition,
@@ -34,6 +35,8 @@ export interface FeatureCallbacks {
   goToDefinition(view: EditorView): void;
   findReferences(view: EditorView): void;
   format(view: EditorView): void;
+  rename(view: EditorView): void;
+  quickFix(view: EditorView): void;
 }
 
 /** Text of LSP docs as DOM: fenced blocks become highlighted <pre>, the rest plain paragraphs. */
@@ -169,12 +172,15 @@ export function lspFeatures(client: LspClient, path: string, cb: FeatureCallback
   return [
     EditorState.languageData.of(() => [{ autocomplete: completionSource(client, path) }]),
     hoverTooltip(hoverSource(client, path), { hoverTime: 400 }),
+    signatureHints(client, path),
     lintGutter(),
     Prec.high(
       keymap.of([
         { key: 'F12', run: run(cb.goToDefinition) },
         { key: 'Shift-F12', run: run(cb.findReferences) },
         { key: 'Shift-Alt-f', run: run(cb.format) },
+        { key: 'F2', run: run(cb.rename) },
+        { key: 'Mod-.', run: run(cb.quickFix) },
       ]),
     ),
   ];

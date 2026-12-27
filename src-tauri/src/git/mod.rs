@@ -3,7 +3,10 @@
 //! names are never pathspec magic, `GIT_TERMINAL_PROMPT=0` so it can never wait for input, a
 //! timeout, and its own process group so a timeout also stops ssh / credential helpers.
 
+pub mod lines;
+pub mod message;
 pub mod parse;
+pub mod repos;
 
 use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
@@ -67,6 +70,9 @@ impl Git {
             // No ssh passphrase / host-key prompts either: they would wait forever without a TTY.
             .env("SSH_ASKPASS_REQUIRE", "never")
             .env("GCM_INTERACTIVE", "never")
+            // No editor can open here: messages Git prepares are taken as they are.
+            .env("GIT_EDITOR", "true")
+            .env("GIT_MERGE_AUTOEDIT", "no")
             .env_remove("GIT_DIR")
             .env_remove("GIT_WORK_TREE")
             .stdin(if stdin.is_some() {
@@ -241,19 +247,12 @@ pub fn status(git: &Git, repo: &Path, workspace: &Path) -> AppResult<Status> {
     }
     let out = git.ok(repo, &args, None, STATUS_TIMEOUT)?;
     let (branch, mut entries) = parse::status_v2(&out.stdout);
+    // With every untracked file listed, a folder is a repository of its own: it has its own place
+    // in Source Control. Staged here it would become a broken submodule, discarded it would go.
+    entries.retain(|e| e.kind != parse::EntryKind::Untracked || !e.path.ends_with('/'));
     let truncated = entries.len() > MAX_STATUS_ENTRIES;
     entries.truncate(MAX_STATUS_ENTRIES);
-    let git_dir = git_dir(git, repo)?;
-    let operation = [
-        ("MERGE_HEAD", "merge"),
-        ("rebase-merge", "rebase"),
-        ("rebase-apply", "rebase"),
-        ("CHERRY_PICK_HEAD", "cherry-pick"),
-        ("REVERT_HEAD", "revert"),
-    ]
-    .into_iter()
-    .find(|(f, _)| git_dir.join(f).exists())
-    .map(|(_, op)| op);
+    let operation = operation(git, repo)?;
     Ok(Status {
         repo_root: repo.to_string_lossy().into_owned(),
         branch,
@@ -262,6 +261,30 @@ pub fn status(git: &Git, repo: &Path, workspace: &Path) -> AppResult<Status> {
         operation,
         elapsed_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
     })
+}
+
+/// The operation in progress, if any.
+fn operation(git: &Git, repo: &Path) -> AppResult<Option<&'static str>> {
+    let git_dir = git_dir(git, repo)?;
+    Ok([
+        // First: a rebase stopped at a conflict can have CHERRY_PICK_HEAD as well.
+        ("rebase-merge", "rebase"),
+        ("rebase-apply", "rebase"),
+        ("MERGE_HEAD", "merge"),
+        ("CHERRY_PICK_HEAD", "cherry-pick"),
+        ("REVERT_HEAD", "revert"),
+    ]
+    .into_iter()
+    .find(|(f, _)| git_dir.join(f).exists())
+    .map(|(_, op)| op))
+}
+
+/// Continues the operation in progress (with the message Git prepared), or undoes it.
+pub fn operation_step(git: &Git, repo: &Path, abort: bool) -> AppResult<()> {
+    let op = operation(git, repo)?.ok_or_else(|| AppError::Git("No merge or rebase is in progress.".into()))?;
+    let step = if abort { "--abort" } else { "--continue" };
+    git.ok(repo, &[op, step], None, REMOTE_TIMEOUT)?;
+    Ok(())
 }
 
 pub fn git_dir(git: &Git, repo: &Path) -> AppResult<PathBuf> {
@@ -462,8 +485,21 @@ pub fn push(git: &Git, repo: &Path, branch: &BranchInfo) -> AppResult<RemoteResu
     remote_op(git, repo, &["push", "--set-upstream", &remote, head])
 }
 
-pub fn pull(git: &Git, repo: &Path) -> AppResult<RemoteResult> {
-    remote_op(git, repo, &["pull"])
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PullMode {
+    Merge,
+    Rebase,
+}
+
+/// With no `mode` the user's own settings decide; without any, git refuses when both sides have
+/// new commits, and its message says so.
+pub fn pull(git: &Git, repo: &Path, mode: Option<PullMode>) -> AppResult<RemoteResult> {
+    match mode {
+        None => remote_op(git, repo, &["pull"]),
+        Some(PullMode::Merge) => remote_op(git, repo, &["pull", "--no-rebase", "--no-edit"]),
+        Some(PullMode::Rebase) => remote_op(git, repo, &["pull", "--rebase"]),
+    }
 }
 
 pub fn fetch(git: &Git, repo: &Path) -> AppResult<RemoteResult> {

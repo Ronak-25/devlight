@@ -1,4 +1,4 @@
-import { memo, useRef, type MouseEvent } from 'react';
+import { memo, useLayoutEffect, useRef, type MouseEvent } from 'react';
 import { OverlayScrollbar } from '../../components/OverlayScrollbar';
 import { activateTab, closeTab, closeTabGroup } from './editorActions';
 import { openContextMenu } from '../../components/ContextMenu';
@@ -10,9 +10,8 @@ import { useEditorStore } from './editorStore';
 import { baseName, parentPath } from '../../utils/path';
 import { fileIconKey } from '../explorer/fileIcon';
 import { pendingFocus } from './registry';
-import { showPreview, showSource, usePreviewStore } from '../markdown/previewActions';
-import { useGitStore } from '../git/gitStore';
-import { closeDiff, hideDiff, showDiff } from '../git/gitActions';
+import { repoOf, useGitStore } from '../git/gitStore';
+import { closeDiff, closeFileHistory, hideDiff, openFileHistory, openLocalHistory, showDiff } from '../git/gitActions';
 import { closeApiTab, setApiOpen, useUiStore } from '../../stores/ui';
 
 const NO_TABS: string[] = [];
@@ -22,6 +21,13 @@ function copyText(text: string): void {
     () => notify('Copied to the clipboard'),
     () => notify('Could not copy to the clipboard'),
   );
+}
+
+/** Every tab of the pane. Asks about unsaved files; Cancel keeps the rest open. */
+async function closeAll(pane: number): Promise<void> {
+  if (!(await closeTabGroup(pane, '', 'all')) || pane !== 0) return;
+  if (useGitStore.getState().diff) closeDiff();
+  if (useUiStore.getState().apiTab) closeApiTab();
 }
 
 /** Right-click on a file tab: VS Code's tab menu. */
@@ -34,10 +40,13 @@ function openTabMenu(e: MouseEvent, pane: number, path: string, tabs: readonly s
     { label: 'Close Others', hint: '⌥⌘T', disabled: tabs.length < 2, run: () => void closeTabGroup(pane, path, 'others') },
     { label: 'Close to the Right', disabled: i === tabs.length - 1, run: () => void closeTabGroup(pane, path, 'right') },
     { label: 'Close Saved', run: () => void closeTabGroup(pane, path, 'saved') },
-    { label: 'Close All', run: () => void closeTabGroup(pane, path, 'all') },
     'separator',
+    { label: 'File History', disabled: !repoOf(useGitStore.getState().repos, path), run: () => openFileHistory(path) },
+    { label: 'Saved Versions', disabled: !root || useEditorStore.getState().meta[path]?.image === true, run: () => openLocalHistory(path) },
     { label: 'Copy Path', run: () => copyText(path) },
     { label: 'Copy Relative Path', disabled: !root, run: () => copyText(root ? relativeTo(path, root) : path) },
+    'separator',
+    { label: 'Close All Tabs', run: () => void closeAll(pane) },
   ]);
 }
 
@@ -46,13 +55,35 @@ function TabBarImpl({ pane }: { pane: number }) {
   const tabs = useEditorStore((s) => s.panes[pane]?.tabs ?? NO_TABS);
   const active = useEditorStore((s) => s.panes[pane]?.active ?? null);
   const meta = useEditorStore((s) => s.meta);
-  const inlinePreview = usePreviewStore((s) => (active ? s.inline[active] === true : false));
   // The open diff is a tab of the first pane, as in VS Code.
   const diff = useGitStore((s) => (pane === 0 ? s.diff : null));
   const diffShown = useGitStore((s) => s.diffShown);
   // POSTMAN is the first tab of the first pane while it is open or kept behind a file.
   const apiTab = useUiStore((s) => pane === 0 && s.apiEnabled && s.apiTab);
   const apiShown = useUiStore((s) => s.apiOpen);
+
+  // The tab in front is always in full view: when it changes, and when the line gets narrower.
+  const front = apiShown ? 'api' : diff && diffShown ? 'diff' : active;
+  useLayoutEffect(() => {
+    const el = strip.current;
+    if (!el) return;
+    const reveal = (): void => {
+      const tab = el.querySelector<HTMLElement>('.tab.is-active');
+      if (!tab) return;
+      const box = el.getBoundingClientRect();
+      const r = tab.getBoundingClientRect();
+      if (r.left < box.left) el.scrollLeft += r.left - box.left;
+      else if (r.right > box.right) el.scrollLeft += Math.min(r.right - box.right, r.left - box.left);
+    };
+    reveal();
+    let width = el.clientWidth;
+    const resize = new ResizeObserver(() => {
+      if (el.clientWidth < width) reveal();
+      width = el.clientWidth;
+    });
+    resize.observe(el);
+    return () => resize.disconnect();
+  }, [front, tabs]);
 
   if (tabs.length === 0 && !diff && !apiTab) return <div className="tabbar tabbar--empty" />;
 
@@ -86,19 +117,20 @@ function TabBarImpl({ pane }: { pane: number }) {
   ) : null;
 
   const diffName = diff ? baseName(diff.path) : '';
+  const diffHint = diff?.claude ? 'Claude’s changes' : diff?.commit ? diff.commit.hash.slice(0, 7) : diff?.staged ? 'Index' : 'Working Tree';
   const diffTab = diff ? (
     <div
       key="__diff"
       role="tab"
       aria-selected={diffShown && !apiShown}
       className={`tab tab--diff ${diffShown && !apiShown ? 'is-active' : ''}`}
-      title={`${diff.path} (${diff.staged ? 'Index' : 'Working Tree'})`}
+      title={`${diff.path} (${diffHint})`}
       onClick={showDiff}
       onAuxClick={(e) => e.button === 1 && closeDiff()}
     >
       <span className="tree-row__icon tab__icon" data-icon={fileIconKey(diffName, 'file', false)} aria-hidden="true" />
       <span className="tab__name">{diffName}</span>
-      <span className="tab__hint">{diff.staged ? 'Index' : 'Working Tree'}</span>
+      <span className="tab__hint">{diffHint}</span>
       <button
         type="button"
         className="tab__close"
@@ -115,7 +147,7 @@ function TabBarImpl({ pane }: { pane: number }) {
 
   const names = tabs.map((t) => meta[t]?.name ?? baseName(t));
   const behind = (diff !== null && diffShown) || apiShown;
-  const activeIsMarkdown = !behind && active !== null && meta[active]?.languageId === 'markdown';
+  const count = tabs.length + (diff ? 1 : 0) + (apiTab ? 1 : 0);
   const fileInFront = (path: string): boolean => path === active && !behind;
   return (
     <div className="tabbar">
@@ -143,6 +175,7 @@ function TabBarImpl({ pane }: { pane: number }) {
             title={path}
             onClick={() => {
               hideDiff();
+              closeFileHistory();
               setApiOpen(false);
               pendingFocus.add(pane);
               activateTab(pane, path);
@@ -181,35 +214,12 @@ function TabBarImpl({ pane }: { pane: number }) {
       </div>
       <OverlayScrollbar target={strip} />
       </div>
-      {activeIsMarkdown ? (
+      {/* At the end of the line, whatever is scrolled. */}
+      {count > 1 ? (
         <div className="tabbar__actions">
-          {/* Preview (the default for Markdown) or the source, in the same place. ⇧⌘V switches. */}
-          <div className="tabbar__switch" role="group" aria-label="Markdown view">
-            <button
-              type="button"
-              className={`tabbar__seg tabbar__preview ${inlinePreview ? 'is-on' : ''}`}
-              title="Preview (⇧⌘V)"
-              aria-pressed={inlinePreview}
-              onClick={() => {
-                hideDiff();
-                if (active) showPreview(active);
-              }}
-            >
-              Preview
-            </button>
-            <button
-              type="button"
-              className={`tabbar__seg tabbar__source ${inlinePreview ? '' : 'is-on'}`}
-              title="Markdown source (⇧⌘V)"
-              aria-pressed={!inlinePreview}
-              onClick={() => {
-                hideDiff();
-                if (active) showSource(active);
-              }}
-            >
-              Source
-            </button>
-          </div>
+          <button type="button" className="tabbar__closeall" title="Close All Tabs" aria-label="Close All Tabs" onClick={() => void closeAll(pane)}>
+            <span>Close All</span>
+          </button>
         </div>
       ) : null}
     </div>

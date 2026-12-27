@@ -660,3 +660,31 @@ pub async fn complete(
     let text = unfence(&reply.text());
     Ok((!text.trim().is_empty()).then_some(text))
 }
+
+const MAX_CHANGES_BYTES: usize = 60_000;
+
+/// A commit message for `changes` (a diff). `None` when stopped.
+pub async fn commit_message(client: &Client, model: &str, recent: &str, changes: &str, run: &RunGuard<'_>) -> AppResult<Option<String>> {
+    let model = check_model(model)?;
+    let cut = if changes.len() > MAX_CHANGES_BYTES { "\n(the rest of the changes is left out)" } else { "" };
+    let message = format!(
+        "Recent commits:\n{}\n\n<changes>\n{}{cut}\n</changes>",
+        if recent.trim().is_empty() { "(none yet)" } else { recent.trim() },
+        clip(changes, MAX_CHANGES_BYTES, false),
+    );
+    let p = params(model, 2_048, prompts::COMMIT, BetaEffortLevel::Low, vec![BetaMessageParam::user(message)]);
+    let mut cancel = run.cancel.clone();
+    let request = async { client.beta().messages().create(&p).await };
+    let reply = tokio::select! {
+        r = request => r.map_err(|e| AppError::Ai(describe(&e)))?,
+        () = cancelled(&mut cancel) => return Ok(None),
+    };
+    if reply.stop_reason == Some(BetaStopReason::Refusal) {
+        return Err(AppError::Ai("Claude declined to write this message.".into()));
+    }
+    let text = unfence(&reply.text()).trim().to_owned();
+    if text.is_empty() {
+        return Err(AppError::Ai("Claude gave no message. Try again.".into()));
+    }
+    Ok(Some(text))
+}

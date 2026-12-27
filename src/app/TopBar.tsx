@@ -19,6 +19,7 @@ export function TopBar() {
   const theme = useSettingsStore((s) => s.theme);
   const apiEnabled = useUiStore((s) => s.apiEnabled);
   const claudeOpen = useLayoutStore((s) => s.visible.right && s.rightView === 'claude');
+  const codeOpen = useLayoutStore((s) => s.visible.right && s.rightView === 'code');
   const fullscreen = useFullscreen();
 
   return (
@@ -47,6 +48,15 @@ export function TopBar() {
           onClick={toggleClaudeChat}
         >
           Claude
+        </button>
+        <button
+          type="button"
+          className={`btn btn--toggle topbar__claude topbar__code ${codeOpen ? 'is-on' : ''}`}
+          aria-pressed={codeOpen}
+          title="Claude Code: works on this project from your Mac, with your past chats"
+          onClick={() => useLayoutStore.getState().toggleRight('code')}
+        >
+          Claude Code
         </button>
         <button
           type="button"

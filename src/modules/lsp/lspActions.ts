@@ -11,10 +11,13 @@ import { notify, notifyError } from '../../stores/notify';
 import { setBottomView } from '../../stores/ui';
 import { useLayoutStore } from '../../stores/layout';
 import type { CheckTool, LspExitPayload } from '../../types/ipc';
+import { openContextMenu, type MenuItem } from '../../components/ContextMenu';
+import { askText } from '../../stores/dialog';
 import { baseName } from '../../utils/path';
 import { openFile, setDocLspExtension, updateDocPanes } from '../editor/editorActions';
 import { useEditorStore } from '../editor/editorStore';
-import { docs, onDocEvent, views, type DocEvent } from '../editor/registry';
+import type { FileSymbol } from '../palette/symbols';
+import { docs, onDocEvent, shown, views, type DocEvent } from '../editor/registry';
 import { LspClient } from './client';
 import { lspFeatures } from './features';
 import {
@@ -40,8 +43,14 @@ import {
   type Location,
   type LocationLink,
   type PublishDiagnosticsParams,
+  type CodeAction,
+  type Command,
+  type Diagnostic,
+  type Range,
   type TextEdit,
+  type WorkspaceEdit,
 } from './protocol';
+import { applyWorkspaceEdit, reportEdit } from './workspaceEdit';
 
 const MAX_RESTARTS = 3;
 const PRETTIER_LANGUAGES = new Set([
@@ -65,6 +74,10 @@ interface Session {
   startupExit: LspExitPayload | null;
   /** Progress titles by token. */
   progress: Map<string, string>;
+  /** Problems as the server sent them: it wants them back when asked for fixes. */
+  raw: Map<string, Diagnostic[]>;
+  /** While a quick fix runs: takes the edit the server sends for it. */
+  onEdit: ((edit: WorkspaceEdit) => Promise<void>) | null;
 }
 
 const sessions = new Map<string, Session>();
@@ -96,6 +109,7 @@ export function refreshEditorDiagnostics(path: string): void {
   const rec = docs.get(path);
   if (!rec) return;
   const list = problemsFor(useLspStore.getState(), path);
+  const fixes = Boolean(sessionFor(path)?.client?.capabilities.codeActionProvider) && !rec.config.readonly;
   updateDocPanes(path, (state) => {
     const doc = state.doc;
     const diags: CmDiagnostic[] = list.map((p) => {
@@ -107,6 +121,7 @@ export function refreshEditorDiagnostics(path: string): void {
         severity: p.severity === 'hint' ? 'hint' : p.severity,
         message: p.message,
         source: p.code ? `${p.source} (${p.code})` : p.source,
+        ...(fixes ? { actions: [{ name: 'Quick Fix (⌘.)', apply: (view: EditorView, at: number) => void quickFix(view, at) }] } : {}),
       };
     });
     return setDiagnostics(state, diags);
@@ -127,6 +142,8 @@ function onPublishDiagnostics(session: Session, params: PublishDiagnosticsParams
     source: d.source ?? session.serverId,
     code: d.code === undefined ? null : String(d.code),
   }));
+  if (params.diagnostics.length > 0) session.raw.set(path, params.diagnostics);
+  else session.raw.delete(path);
   setProblems(origin(session), path, list);
   refreshEditorDiagnostics(path);
 }
@@ -165,6 +182,15 @@ function startSession(session: Session): void {
           else if (method === 'window/showMessage' && isObject(params) && params['type'] === 1)
             notify(`${session.serverId}: ${String(params['message'])}`, 'error');
         },
+        onApplyEdit: async (edit) => {
+          if (!session.onEdit) return { applied: false, failureReason: 'not asked for' };
+          try {
+            await session.onEdit(edit);
+            return { applied: true };
+          } catch (e) {
+            return { applied: false, failureReason: e instanceof Error ? e.message : String(e) };
+          }
+        },
       },
       session.root,
       session.initializationOptions,
@@ -192,7 +218,8 @@ function startSession(session: Session): void {
         attached.delete(path);
         setDocServer(path, { serverId: session.serverId, state: 'crashed', detail });
       }
-      notify(`Could not start ${session.serverId}: ${detail}`, 'error');
+      const again = [...session.docs];
+      notify(`Could not start ${session.serverId}: ${detail}`, 'error', [{ label: 'Retry', run: () => again.forEach((p) => void attach(p)) }]);
       return false;
     }
     for (const path of session.docs) openOnServer(session, path);
@@ -207,7 +234,7 @@ function openOnServer(session: Session, path: string): void {
   if (!rec || !client || session.instanceId === null || client.isOpen(path)) return;
   client.didOpen(path, lspLanguageId(rec.config.languageId), rec.latest.doc);
   void lspService.docOpened(session.instanceId).catch(() => undefined);
-  setDocLspExtension(path, lspFeatures(client, path, { goToDefinition, findReferences, format: formatView }));
+  setDocLspExtension(path, lspFeatures(client, path, { goToDefinition, findReferences, format: formatView, rename: renameSymbol, quickFix }));
   setDocServer(path, { serverId: session.serverId, state: 'ready', detail: session.root });
 }
 
@@ -248,6 +275,8 @@ async function attach(path: string): Promise<void> {
       initialized: false,
       startupExit: null,
       progress: new Map(),
+      raw: new Map(),
+      onEdit: null,
     };
     sessions.set(key, session);
     setDocServer(path, { serverId: res.serverId, state: 'starting', detail: res.root });
@@ -275,6 +304,7 @@ function detach(path: string, keepStatus = false): void {
     session.client.didClose(path);
     if (session.instanceId !== null) void lspService.docClosed(session.instanceId).catch(() => undefined);
   }
+  session.raw.delete(path);
   setProblems(origin(session), path, []);
   if (docs.has(path)) {
     setDocLspExtension(path, []);
@@ -338,6 +368,7 @@ export function handleLspExit(payload: LspExitPayload): void {
   session.instanceId = null;
   setProgress(session.key, null);
   clearOrigin(origin(session));
+  session.raw.clear();
   session.initialized = false;
   const paths = [...session.docs];
   for (const p of paths) if (docs.has(p)) setDocLspExtension(p, []);
@@ -358,7 +389,9 @@ export function handleLspExit(payload: LspExitPayload): void {
       attached.delete(p);
       setDocServer(p, { serverId: session.serverId, state: 'crashed', detail: tail || `exit code ${payload.code ?? '?'}` });
     }
-    notify(`${session.serverId} stopped responding after ${MAX_RESTARTS} restarts.${tail ? `\n${tail}` : ''}`, 'error');
+    notify(`${session.serverId} stopped responding after ${MAX_RESTARTS} restarts.${tail ? `\n${tail}` : ''}`, 'error', [
+      { label: 'Start Again', run: () => paths.forEach((p) => void attach(p)) },
+    ]);
     return;
   }
   const delay = 1000 * 2 ** session.restarts;
@@ -456,6 +489,158 @@ export async function findReferences(view: EditorView): Promise<void> {
   }
 }
 
+/** Whether the open files still have the text a request was made for. */
+function sinceNow(): (path: string) => boolean {
+  const then = new Map([...docs].map(([path, rec]) => [path, rec.latest.doc]));
+  return (path) => then.get(path) === docs.get(path)?.latest.doc;
+}
+
+/** F2: the name at the cursor, everywhere in the project. */
+export async function renameSymbol(view: EditorView): Promise<void> {
+  const path = pathOfView(view);
+  const client = path ? sessionFor(path)?.client : undefined;
+  const provider = client?.capabilities.renameProvider;
+  if (!path || !client || !provider) {
+    notify('Renaming needs a language server for this file.');
+    return;
+  }
+  const doc = view.state.doc;
+  const at = { textDocument: { uri: pathToUri(path) }, position: offsetToPosition(doc, view.state.selection.main.head) };
+  const word = view.state.wordAt(view.state.selection.main.head);
+  let old = word ? view.state.sliceDoc(word.from, word.to) : '';
+  try {
+    if (typeof provider === 'object' && provider.prepareProvider) {
+      const ready = await client.request<Range | { range: Range; placeholder: string } | { defaultBehavior: boolean } | null>('textDocument/prepareRename', at);
+      if (!ready) old = '';
+      else if ('placeholder' in ready) old = ready.placeholder;
+      else if ('start' in ready) old = view.state.sliceDoc(positionToOffset(doc, ready.start), positionToOffset(doc, ready.end));
+    }
+  } catch {
+    old = ''; // servers answer with an error as well when there is nothing to rename
+  }
+  if (!old) {
+    notify('There is no name to change here.');
+    return;
+  }
+  const name = await askText({ title: `Rename ${old}`, message: 'Changes it everywhere in the project.', initial: old });
+  view.focus();
+  if (!name || name === old) return;
+  if (view.state.doc !== doc) {
+    notify('The file changed meanwhile. Try again.');
+    return;
+  }
+  try {
+    const current = sinceNow();
+    const edit = await client.request<WorkspaceEdit | null>('textDocument/rename', { ...at, newName: name }, { timeoutMs: 60_000 });
+    const done = edit ? await applyWorkspaceEdit(edit, { current }) : [];
+    if (done.length === 0) notify('Nothing to rename.');
+    else reportEdit(done, `Renamed ${old} to ${name}`);
+  } catch (e) {
+    notifyError(`Could not rename ${old}`, e);
+  }
+}
+
+const MAX_FIXES = 25;
+const isCommand = (a: CodeAction | Command): a is Command => typeof a.command === 'string';
+
+/** ⌘. : what the language server can do about the problem or the code at the cursor. */
+export async function quickFix(view: EditorView, pos?: number): Promise<void> {
+  const path = pathOfView(view);
+  const session = path ? sessionFor(path) : undefined;
+  const client = session?.client;
+  if (!path || !session || !client?.capabilities.codeActionProvider) {
+    notify('Quick fixes need a language server for this file.');
+    return;
+  }
+  const doc = view.state.doc;
+  const main = view.state.selection.main;
+  const from = pos ?? main.from;
+  const to = pos ?? main.to;
+  const line = [doc.lineAt(from).number - 1, doc.lineAt(to).number - 1] as const;
+  const here = (session.raw.get(path) ?? []).filter((d) => {
+    const a = positionToOffset(doc, d.range.start);
+    const b = positionToOffset(doc, d.range.end);
+    return pos === undefined ? d.range.start.line <= line[1] && d.range.end.line >= line[0] : a <= from && b >= from;
+  });
+  // At the problem itself when the cursor is only somewhere on its line.
+  const nearest = here.find((d) => positionToOffset(doc, d.range.start) <= from && positionToOffset(doc, d.range.end) >= from) ?? here[0];
+  const range = from === to && nearest ? nearest.range : { start: offsetToPosition(doc, from), end: offsetToPosition(doc, to) };
+  let list: Array<CodeAction | Command>;
+  const current = sinceNow();
+  try {
+    list =
+      (await client.request<Array<CodeAction | Command> | null>('textDocument/codeAction', {
+        textDocument: { uri: pathToUri(path) },
+        range,
+        context: { diagnostics: here, triggerKind: 1 },
+      })) ?? [];
+  } catch (e) {
+    notifyError('Could not ask for fixes', e);
+    return;
+  }
+  const rank = (a: CodeAction | Command): number => (isCommand(a) ? 2 : a.isPreferred ? 0 : a.kind?.startsWith('quickfix') ? 1 : 3);
+  const usable = list
+    .filter((a) => isCommand(a) || !a.disabled)
+    .map((a) => [rank(a), a] as const)
+    .sort((a, b) => a[0] - b[0])
+    .slice(0, MAX_FIXES);
+  if (usable.length === 0) {
+    notify('No quick fix here.');
+    return;
+  }
+  const items: MenuItem[] = [];
+  usable.forEach(([r, action], i) => {
+    if (r === 3 && i > 0 && usable[i - 1]?.[0] !== 3) items.push('separator');
+    items.push({
+      label: action.title,
+      run: () => {
+        view.focus();
+        void runAction(session, action, current);
+      },
+    });
+  });
+  const at = view.coordsAtPos(from) ?? view.dom.getBoundingClientRect();
+  openContextMenu(at.left, at.bottom + 4, items);
+}
+
+async function runAction(session: Session, picked: CodeAction | Command, current: (path: string) => boolean): Promise<void> {
+  const client = session.client;
+  if (!client) return;
+  const apply = async (edit: WorkspaceEdit): Promise<void> => reportEdit(await applyWorkspaceEdit(edit, { current }), picked.title);
+  try {
+    let action = picked;
+    if (!isCommand(action)) {
+      const provider = client.capabilities.codeActionProvider;
+      if (!action.edit && typeof provider === 'object' && provider.resolveProvider) action = await client.request<CodeAction>('codeAction/resolve', action);
+      if ((action as CodeAction).edit) await apply((action as CodeAction).edit!);
+    }
+    const command = isCommand(action) ? action : (action as CodeAction).command;
+    if (!command) return;
+    // The edit comes back as a request of the server's: for its version of the text.
+    session.onEdit = async (edit) => {
+      const same = (path: string, version: number | null): boolean => version === null || version === client.version(path);
+      reportEdit(await applyWorkspaceEdit(edit, { current: same }), picked.title);
+    };
+    try {
+      await client.request('workspace/executeCommand', { command: command.command, arguments: command.arguments ?? [] }, { timeoutMs: 30_000 });
+    } finally {
+      session.onEdit = null;
+    }
+  } catch (e) {
+    notifyError(`${picked.title} failed`, e);
+  }
+}
+
+const ACTIONS = { goToDefinition, findReferences, renameSymbol, quickFix };
+
+/** From the command palette. */
+export async function onActiveView(what: keyof typeof ACTIONS): Promise<void> {
+  const view = views.get(useEditorStore.getState().focused);
+  if (!view) return;
+  if (!pathOfView(view)) notify('This needs a language server for this file.');
+  else await ACTIONS[what](view);
+}
+
 const MAX_PREVIEW_FILES = 40;
 
 async function showReferences(title: string, locs: Location[]): Promise<void> {
@@ -491,44 +676,92 @@ function showBottom(view: 'problems' | 'references'): void {
 /** Prettier from the project when it has one, else the language server's formatter, else bundled Prettier. */
 export async function formatView(view: EditorView): Promise<void> {
   const path = pathOfView(view) ?? activePath();
-  const rec = path ? docs.get(path) : undefined;
-  if (!path || !rec || rec.config.readonly) return;
-  const before = view.state.doc;
+  if (!path) return;
   try {
-    if (PRETTIER_LANGUAGES.has(rec.config.languageId)) {
-      const formatted = await lspService.prettier(path, before.toString());
-      if (formatted !== null) {
-        if (view.state.doc !== before) return; // edited meanwhile: don't clobber
-        applyMinimalReplace(view, formatted);
-        return;
-      }
-    }
-    const session = sessionFor(path);
-    const unit = rec.config.indent.unit;
-    if (!session?.client?.capabilities.documentFormattingProvider) {
-      // Neither the project's Prettier nor a language server: the Prettier bundled with DevLite.
-      const { formatBundled } = await import('../format/bundledPrettier');
-      const formatted = await formatBundled(before.toString(), rec.config.languageId, path, {
-        tabWidth: unit === '\t' ? rec.config.indent.tabSize : unit.length,
-        useTabs: unit === '\t',
-      });
-      if (formatted === null) {
-        notify(`No formatter for ${rec.config.languageId}: install a language server for it.`);
-        return;
-      }
-      if (view.state.doc !== before) return; // edited meanwhile: don't clobber
-      applyMinimalReplace(view, formatted);
-      return;
-    }
-    const edits = await session.client.request<TextEdit[] | null>('textDocument/formatting', {
-      textDocument: { uri: pathToUri(path) },
-      options: { tabSize: unit === '\t' ? rec.config.indent.tabSize : unit.length, insertSpaces: unit !== '\t' },
-    });
-    if (view.state.doc !== before || !edits?.length) return;
-    view.dispatch({ changes: textEditsToChanges(before, edits), userEvent: 'format' });
+    if ((await formatDoc(path, view)) === 'none') notify(`No formatter for ${docs.get(path)?.config.languageId}: install a language server for it.`);
   } catch (e) {
     notifyError('Format failed', e);
   }
+}
+
+/** Longer than this and the file is saved as it is: saving never waits for a formatter. */
+const SAVE_FORMAT_MS = 3_000;
+
+/** Format on Save. Quiet: no formatter, or code it cannot read, is no reason not to save. */
+export async function formatBeforeSave(path: string): Promise<void> {
+  const pane = [...views].find(([p]) => shown.get(p) === path);
+  if (!pane) return; // behind another tab: saved as it is
+  let late: ReturnType<typeof setTimeout> | undefined;
+  const wait = new Promise<void>((done) => (late = setTimeout(done, SAVE_FORMAT_MS)));
+  const stop = { now: false };
+  await Promise.race([formatDoc(path, pane[1], stop).then(() => undefined, () => undefined), wait]);
+  stop.now = true;
+  clearTimeout(late);
+}
+
+/** 'none': nothing can format this language. Nothing is changed once `stop.now` is set. */
+async function formatDoc(path: string, view: EditorView, stop?: { readonly now: boolean }): Promise<'done' | 'none'> {
+  const rec = docs.get(path);
+  if (!rec || rec.config.readonly) return 'done';
+  const before = view.state.doc;
+  // Edited meanwhile, or another file is shown: don't clobber.
+  const moved = (): boolean => view.state.doc !== before || stop?.now === true;
+  if (PRETTIER_LANGUAGES.has(rec.config.languageId)) {
+    const formatted = await lspService.prettier(path, before.toString());
+    if (formatted !== null) {
+      if (!moved()) applyMinimalReplace(view, formatted);
+      return 'done';
+    }
+  }
+  const session = sessionFor(path);
+  const unit = rec.config.indent.unit;
+  const tabSize = unit === '\t' ? rec.config.indent.tabSize : unit.length;
+  if (!session?.client?.capabilities.documentFormattingProvider) {
+    // Neither the project's Prettier nor a language server: the Prettier bundled with DevLite.
+    const { formatBundled } = await import('../format/bundledPrettier');
+    const formatted = await formatBundled(before.toString(), rec.config.languageId, path, { tabWidth: tabSize, useTabs: unit === '\t' });
+    if (formatted === null) return 'none';
+    if (!moved()) applyMinimalReplace(view, formatted);
+    return 'done';
+  }
+  const edits = await session.client.request<TextEdit[] | null>('textDocument/formatting', {
+    textDocument: { uri: pathToUri(path) },
+    options: { tabSize, insertSpaces: unit !== '\t' },
+  });
+  if (!moved() && edits?.length) view.dispatch({ changes: textEditsToChanges(before, edits), userEvent: 'format' });
+  return 'done';
+}
+
+interface ServerSymbol {
+  name: string;
+  kind: number;
+  selectionRange?: { start: { line: number; character: number } };
+  /** Older servers: a flat list. */
+  location?: { range: { start: { line: number; character: number } } };
+  children?: ServerSymbol[];
+}
+
+/** LSP SymbolKind, the ones worth jumping to. Fields, keys and local variables are left out. */
+const SYMBOL_KINDS: Readonly<Record<number, string>> = {
+  2: 'module', 3: 'namespace', 5: 'class', 6: 'method', 9: 'constructor', 10: 'enum', 11: 'interface', 12: 'function', 14: 'constant', 23: 'struct', 26: 'type',
+};
+
+/** The file's symbols from its language server; null when none runs or it does not list them. */
+export async function serverSymbols(path: string): Promise<FileSymbol[] | null> {
+  const client = sessionFor(path)?.client;
+  if (!client?.capabilities.documentSymbolProvider || !client.isOpen(path)) return null;
+  const list = await client.request<ServerSymbol[] | null>('textDocument/documentSymbol', { textDocument: { uri: pathToUri(path) } }, { timeoutMs: 2_000 });
+  const out: FileSymbol[] = [];
+  const walk = (items: readonly ServerSymbol[], depth: number): void => {
+    for (const s of items) {
+      const kind = SYMBOL_KINDS[s.kind] ?? (s.kind === 13 && depth === 0 ? 'variable' : undefined);
+      const at = s.selectionRange?.start ?? s.location?.range.start;
+      if (kind && at) out.push({ name: s.name, kind, line: at.line + 1, column: at.character, depth });
+      if (s.children) walk(s.children, kind ? depth + 1 : depth);
+    }
+  };
+  walk(list ?? [], 0);
+  return out;
 }
 
 /** Replaces only the region that differs, so the cursor and undo stay sensible. */

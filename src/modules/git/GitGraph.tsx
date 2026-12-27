@@ -87,6 +87,8 @@ function GraphCell({
 /** History of every branch as a graph (lazy chunk; git runs only while this view is open). */
 export default function GitGraph() {
   const status = useGitStore((s) => s.status);
+  const at = useGitStore((s) => s.repo);
+  const name = useGitStore((s) => (s.repos.length > 1 ? s.repos.find((r) => r.root === s.repo)?.name : undefined));
   const [commits, setCommits] = useState<GitLogCommit[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -98,7 +100,8 @@ export default function GitGraph() {
   const load = useCallback(async (skip: number, limit: number, append: boolean) => {
     setLoading(true);
     try {
-      const page = await gitService.log(skip, limit);
+      const page = await gitService.log(at, skip, limit);
+      if (useGitStore.getState().repo !== at) return;
       setCommits((prev) => {
         const next = append ? [...prev, ...page.commits] : page.commits;
         loaded.current = next.length;
@@ -107,15 +110,26 @@ export default function GitGraph() {
       setHasMore(page.hasMore);
       setError(null);
     } catch (e) {
-      setError(toIpcError(e).message);
+      if (useGitStore.getState().repo === at) setError(toIpcError(e).message);
     } finally {
-      setLoading(false);
+      if (useGitStore.getState().repo === at) setLoading(false);
     }
-  }, []);
+  }, [at]);
+
+  // Another repository: nothing of the last one stays.
+  useEffect(() => {
+    loaded.current = 0;
+    setCommits([]);
+    setHasMore(false);
+    setSelected(null);
+    setError(null);
+  }, [at]);
+
 
   // Reload when HEAD moves (commit, checkout, pull), not on every status refresh.
   const headKey = `${status?.branch.head ?? ''}@${status?.branch.oid ?? ''}`;
   useEffect(() => {
+    if (headKey === '@') return; // the status is not read yet
     void load(0, Math.min(MAX_RELOAD, Math.max(PAGE, loaded.current)), false);
   }, [headKey, load]);
 
@@ -132,14 +146,14 @@ export default function GitGraph() {
       return;
     }
     let alive = true;
-    gitService.commitDetails(current.hash).then(
+    gitService.commitDetails(at, current.hash).then(
       (d) => alive && setDetails(d),
       (e: unknown) => alive && setError(toIpcError(e).message),
     );
     return () => {
       alive = false;
     };
-  }, [current]);
+  }, [at, current]);
 
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent): void => {
@@ -168,7 +182,7 @@ export default function GitGraph() {
   return (
     <div className="git-graph" role="region" aria-label="Git Graph" style={{ ['--graph-w' as string]: `${graphWidth}px` }}>
       <header className="diff-view__header git-graph__header">
-        <strong>Git Graph</strong>
+        <strong>Git Graph{name ? `: ${name}` : ''}</strong>
         <span className="muted">
           {commits.length} commit{commits.length === 1 ? '' : 's'}
           {hasMore ? '+' : ''} · all branches

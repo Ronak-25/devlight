@@ -1,0 +1,110 @@
+.todos {
+  &__filter {
+    width: 180px;
+    min-width: 60px;
+    height: 26px;
+    margin-left: auto;
+  }
+  &__title {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin: 0;
+    padding: 8px 14px 3px;
+    font-size: 12.5px;
+    font-weight: 600;
+    span {
+      overflow: hidden;
+      font-weight: 400;
+      font-size: 12px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+  &__clear {
+    margin-left: auto;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--accent-text);
+    font: inherit;
+    font-weight: 400;
+    cursor: pointer;
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+  &__row {
+    display: flex;
+    align-items: center;
+    padding-right: 10px;
+    &:hover {
+      background: var(--bg-hover);
+      .todos__remove {
+        opacity: 1;
+      }
+    }
+  }
+  &__go {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    height: 26px;
+    padding: 0 4px 0 14px;
+    border: 0;
+    background: none;
+    color: var(--fg);
+    font: inherit;
+    font-size: 12.5px;
+    text-align: left;
+    cursor: pointer;
+    &:focus-visible {
+      outline: 2px solid var(--accent-text);
+      outline-offset: -2px;
+    }
+  }
+  &__tag {
+    flex: none;
+    width: 48px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--accent-text);
+    &.is-fixme {
+      color: var(--danger);
+    }
+    &.is-hack,
+    &.is-xxx {
+      color: var(--warning);
+    }
+  }
+  &__text,
+  &__code {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  &__code {
+    font-family: var(--font-mono);
+    font-size: 12px;
+  }
+  &__at {
+    flex: none;
+  }
+  &__mark {
+    flex: none;
+    width: 9px;
+    height: 12px;
+    background: var(--accent-text);
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 70%, 0 100%);
+  }
+  &__remove {
+    flex: none;
+    opacity: 0;
+    &:focus-visible {
+      opacity: 1;
+    }
+  }
+}

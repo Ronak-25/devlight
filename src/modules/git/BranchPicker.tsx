@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
 import { gitService } from '../../services/git';
 import { toIpcError } from '../../services/ipc';
 import type { GitBranch } from '../../types/ipc';
-import { checkout, createBranch, openCreateBranchFrom, promptCreateBranch } from './gitActions';
+import { checkout, createBranch, openCreateBranchFrom, promptCreateBranch, selectRepo } from './gitActions';
 import { useGitStore } from './gitStore';
 
 type Item =
@@ -21,6 +21,9 @@ const close = (): void => useGitStore.setState({ branchPicker: false, branchFrom
  */
 export function BranchPicker() {
   const fromMode = useGitStore((s) => s.branchFrom);
+  const repo = useGitStore((s) => s.repo);
+  const repos = useGitStore((s) => s.repos);
+  const busy = useGitStore((s) => s.busy !== null);
   const [branches, setBranches] = useState<GitBranch[] | null>(null);
   const [tags, setTags] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -28,13 +31,31 @@ export function BranchPicker() {
   const [index, setIndex] = useState(0);
 
   useEffect(() => {
-    gitService.branches().then(setBranches, (e: unknown) => setError(toIpcError(e).message));
-  }, []);
+    let current = true;
+    setBranches(null);
+    setError(null);
+    gitService.branches(repo).then(
+      (b) => current && setBranches(b),
+      (e: unknown) => current && setError(toIpcError(e).message),
+    );
+    return () => {
+      current = false;
+    };
+  }, [repo]);
   useEffect(() => {
     setQuery('');
     setIndex(0);
-    if (fromMode) gitService.tags().then(setTags, () => setTags([]));
-  }, [fromMode]);
+    setTags([]);
+    if (!fromMode) return;
+    let current = true;
+    gitService.tags(repo).then(
+      (t) => current && setTags(t),
+      () => undefined,
+    );
+    return () => {
+      current = false;
+    };
+  }, [fromMode, repo]);
 
   const items = useMemo<Item[]>(() => {
     const q = query.trim();
@@ -109,6 +130,26 @@ export function BranchPicker() {
           onKeyDown={onKeyDown}
           aria-label={fromMode ? 'Starting point' : 'Branch'}
         />
+        {repos.length > 1 ? (
+          <div className="branch-repos" role="tablist" aria-label="Repository">
+            {repos.map((r) => (
+              <button
+                key={r.root}
+                type="button"
+                role="tab"
+                aria-selected={r.root === repo}
+                className="branch-repos__repo"
+                title={`${r.root}\n${r.branch ?? 'Detached HEAD'}`}
+                disabled={busy}
+                // The caret stays in the field.
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => selectRepo(r.root)}
+              >
+                {r.name}
+              </button>
+            ))}
+          </div>
+        ) : null}
         <ul className="quick-open__list" role="listbox">
           {items.map((item, i) => (
             <li

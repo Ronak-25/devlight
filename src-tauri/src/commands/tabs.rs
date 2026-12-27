@@ -274,6 +274,30 @@ fn show(app: &AppHandle, state: &AppState, window: &str, page: &str) -> AppResul
     bring(app, state, window, page)
 }
 
+/// The user is in DevLite, in this very project.
+pub fn in_view(app: &AppHandle, state: &AppState, page: &str) -> bool {
+    let window = window_of(app, state, page);
+    let front = app.get_window(&window).is_some_and(|w| w.is_focused().unwrap_or(false));
+    // Without a tab (a single page) the window is the page.
+    front && snapshot(state, &window).is_ok_and(|t| t.active.as_deref().is_none_or(|a| a == page) && !t.claude.active)
+}
+
+/// A click on a notification: its project comes to the front, whatever was there.
+pub fn reveal(app: &AppHandle, page: &str) {
+    let Some(state) = app.try_state::<AppState>() else { return };
+    let window = window_of(app, &state, page);
+    if let Some(w) = app.get_window(&window) {
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+    }
+    if snapshot(&state, &window).is_ok_and(|t| t.order.iter().any(|l| l == page)) {
+        let _ = with_tabs(&state, &window, |t| t.claude.active = false);
+        if let Err(e) = show(app, &state, &window, page) {
+            log::warn!("could not show {page}: {e}");
+        }
+    }
+}
+
 /// Shows a page that exists; the window's first page may have to load again before.
 fn bring(app: &AppHandle, state: &AppState, window: &str, page: &str) -> AppResult<()> {
     let loading = page == window
@@ -358,7 +382,7 @@ fn create_page(app: &AppHandle, state: &AppState, window: &str, page: &str) -> A
     let size = win.inner_size().map_err(AppError::internal)?.to_logical::<f64>(scale);
     let builder = WebviewBuilder::new(page, WebviewUrl::App("index.html".into()))
         .auto_resize()
-        .background_color(Color(0x1b, 0x1d, 0x21, 0xff));
+        .background_color(Color(0x11, 0x13, 0x16, 0xff));
     let webview = win
         .add_child(builder, LogicalPosition::new(0.0, 0.0), size)
         .map_err(AppError::internal)?;

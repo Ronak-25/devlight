@@ -35,6 +35,11 @@ export function initLsp(): void {
   });
 }
 
+/** Something about the name at the cursor, from the command palette. */
+export async function onSymbol(what: 'goToDefinition' | 'findReferences' | 'renameSymbol' | 'quickFix'): Promise<void> {
+  await (await loadLsp()).onActiveView(what);
+}
+
 /** Format Document on the focused editor (loads the language-server chunk if needed). */
 export async function formatDocument(): Promise<void> {
   await (await loadLsp()).formatActive();

@@ -257,7 +257,7 @@ fn create(app: &AppHandle, window: &str, insets: Insets) -> AppResult<()> {
         .ok_or_else(|| AppError::NotFound("window".into()))?;
     let url: Url = HOME.parse().map_err(AppError::internal)?;
     let builder = WebviewBuilder::<Wry>::new(label(window), WebviewUrl::External(url))
-        .background_color(Color(0x1b, 0x1d, 0x21, 0xff))
+        .background_color(Color(0x11, 0x13, 0x16, 0xff))
         .profile_identifier(PROFILE)
         // Files dropped on the page go to claude.ai (attachments), not to DevLite.
         .disable_drag_drop_handler()

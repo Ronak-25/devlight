@@ -65,7 +65,6 @@
     &.is-active {
       color: var(--fg);
       background: var(--bg-active);
-      font-weight: 600;
     }
     .count {
       margin-left: 6px;
@@ -110,6 +109,10 @@
       -webkit-mask-image: url('data:image/svg+xml;utf8,#{$icon-branch}');
       mask-image: url('data:image/svg+xml;utf8,#{$icon-branch}');
     }
+    &[data-view='settings']::before {
+      -webkit-mask-image: url('data:image/svg+xml;utf8,#{$icon-sliders}');
+      mask-image: url('data:image/svg+xml;utf8,#{$icon-sliders}');
+    }
     &[data-view='api']::before {
       -webkit-mask-image: url('data:image/svg+xml;utf8,#{$icon-api}');
       mask-image: url('data:image/svg+xml;utf8,#{$icon-api}');
@@ -122,21 +125,21 @@
       color: var(--fg);
       background: var(--bg-active);
     }
-    // Accent marker on the window edge for the active view.
+    // Accent marker beside the active view's icon.
     &.is-active::after {
       content: '';
       position: absolute;
-      left: -6px;
+      left: -5px;
       top: 9px;
       bottom: 9px;
       width: 3px;
-      border-radius: 0 3px 3px 0;
+      border-radius: 3px;
       background: var(--accent);
     }
     .count {
       position: absolute;
-      top: 1px;
-      right: -1px;
+      top: -3px;
+      right: -4px;
       min-width: 16px;
       height: 16px;
       margin: 0;
@@ -176,15 +179,13 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--fg-muted);
 }
 
 .shell__bottom > .panel__header {
-  border-bottom: 1px solid var(--border);
+  box-shadow: inset 0 -1px 0 var(--border);
   background: var(--bg-elev);
   height: 34px;
   min-width: 0;
@@ -196,8 +197,10 @@
   container: bottom-panel / inline-size;
 }
 @container bottom-panel (max-width: 760px) {
-  .shell__bottom .sidebar__tab[data-view] {
+  .shell__bottom > .panel__header .sidebar__tab[data-view] {
     gap: 0;
+    justify-content: center;
+    min-width: 32px;
     padding: 0 8px;
     font-size: 0;
     .count {
@@ -279,7 +282,7 @@
 
 // Tree connectors (├ └ │) from each folder's chevron to its children. Rows indent 14px a level,
 // so a folder's line sits under the centre of its chevron; each branch stops 3px short of the
-// child's chevron (folder) or icon (file). The selected item's folder line uses the accent.
+// child's chevron (folder) or icon (file). The selected item's folder line is a little stronger.
 .tree-lines {
   position: absolute;
   inset: 0;
@@ -327,11 +330,11 @@
 :root,
 [data-theme='dark'] {
   --tree-line: rgb(255 255 255 / 14%);
-  --tree-line-active: color-mix(in srgb, var(--accent) 75%, transparent);
+  --tree-line-active: rgb(255 255 255 / 34%);
 }
 [data-theme='light'] {
   --tree-line: rgb(0 0 0 / 16%);
-  --tree-line-active: color-mix(in srgb, var(--accent) 60%, transparent);
+  --tree-line-active: rgb(0 0 0 / 38%);
 }
 
 .tree-row[aria-expanded] .tree-row__name {
@@ -772,7 +775,7 @@
   bottom: 0;
   left: 0;
   z-index: 3;
-  height: 8px;
+  height: 7px; // to grab; what shows is thinner
   opacity: 0;
   pointer-events: none;
   transition: opacity 160ms var(--ease);
@@ -786,17 +789,16 @@
 }
 .oscroll__thumb {
   position: absolute;
-  top: 1px;
-  bottom: 1px;
+  top: 4px;
+  bottom: 0;
   left: 0;
-  border-radius: 6px;
+  border-radius: 3px;
   background: var(--scrollbar);
   cursor: default;
-  transition: background-color 120ms var(--ease), top 120ms var(--ease), bottom 120ms var(--ease);
+  transition: background-color 120ms var(--ease), top 120ms var(--ease);
   .oscroll:hover &,
   .oscroll.is-dragging & {
-    top: 0;
-    bottom: 0;
+    top: 2px;
     background: var(--scrollbar-hover);
   }
   .oscroll.is-dragging & {
@@ -846,6 +848,7 @@
 }
 
 .tabbar {
+  container: tabbar / inline-size;
   display: flex;
   height: 36px;
   flex: none;
@@ -862,33 +865,70 @@
   padding: 0 8px 0 6px;
   box-shadow: inset 1px 0 0 var(--border), inset 0 -1px 0 var(--border);
 }
-.tabbar__action {
+.tabbar__closeall {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 26px;
-  padding: 0 9px 0 7px;
-  border: 1px solid transparent;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px 0 6px;
+  border: 0;
   border-radius: var(--radius);
   background: none;
   color: var(--fg-muted);
   font: inherit;
   font-size: 12px;
-  font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
   transition: $transition;
+  &::before {
+    @include icon($icon-close-all, 14px);
+  }
   &:hover {
     background: var(--bg-hover);
     color: var(--fg);
   }
-  &.is-on {
-    background: var(--accent-soft);
-    border-color: color-mix(in srgb, var(--accent) 30%, transparent);
-    color: var(--accent-text);
+  &:active {
+    background: var(--bg-active);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--accent-ring);
+    outline-offset: -1px;
+  }
+  // Little room (a split editor): the icon alone.
+  @container tabbar (max-width: 460px) {
+    padding: 0 6px;
+    span {
+      display: none;
+    }
   }
 }
-// Markdown: Preview | Source, one segmented switch.
-.tabbar__switch {
+// Markdown and CSV: the path, the page's tools and the Preview | Source switch, in one line.
+.pane-line {
+  container: pane-line / inline-size;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  height: 36px;
+  padding-right: 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+  > .path-bar {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  > .md-switch {
+    flex: none;
+  }
+  &__tools {
+    display: flex;
+    flex: none;
+    align-items: center;
+    margin-left: auto;
+  }
+}
+.md-switch {
   display: inline-flex;
   align-items: center;
   gap: 2px;
@@ -897,7 +937,7 @@
   border-radius: calc(var(--radius) + 2px);
   background: color-mix(in srgb, var(--fg) 6%, transparent);
 }
-.tabbar__seg {
+.md-switch__seg {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -919,13 +959,16 @@
     background: var(--bg-raised);
     color: var(--fg);
     box-shadow: var(--shadow-sm), 0 0 0 1px var(--border);
+    :root:not([data-theme='light']) & {
+      background: var(--bg-active);
+    }
   }
   &:focus-visible {
     outline: 2px solid var(--accent-ring);
     outline-offset: -1px;
   }
 }
-.tabbar__preview::before {
+.md-switch__preview::before {
   @include icon($icon-preview, 14px);
 }
 // + after the last tab: a new file next to the one being edited.
@@ -1051,8 +1094,7 @@
   }
   &--api &__name {
     font-size: 12px;
-    font-weight: 700;
-    letter-spacing: 0.06em;
+    font-weight: 600;
   }
   &--api:not(.is-active) &__name {
     color: var(--fg-muted);
@@ -1160,6 +1202,21 @@
     padding: 0 7px;
     font-size: 11px;
     background: var(--bg-active);
+  }
+  // A long branch name is cut short (the tooltip has all of it), so messages keep their room.
+  &__branch {
+    display: block;
+    flex: none;
+    max-width: 38vw;
+    overflow: hidden;
+    line-height: 20px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    &::before {
+      @include icon($icon-branch, 13px);
+      margin-right: 5px;
+      vertical-align: -2px;
+    }
   }
   &__notice {
     border: 0;
@@ -1278,7 +1335,7 @@
         background: var(--bg-hover);
       }
       &.is-selected {
-        background: var(--selection-row);
+        background: var(--selection-row-focus);
       }
     }
   }
@@ -1368,12 +1425,92 @@
     min-width: 0;
     min-height: 0;
   }
+  // Split terminals share the width; `flex-grow` is each one's share.
+  &__view {
+    display: flex;
+  }
+  &__pane {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 100%;
+    overflow: hidden;
+  }
+  &__pane {
+    position: relative;
+  }
+  // The one with the keyboard: an accent line on top, as on the tab of the focused editor.
+  &__view.is-split > &__pane.is-active::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: 1;
+    height: 2px;
+    background: var(--accent);
+  }
+  // The others a little quieter, so it is clear which one has the keyboard.
+  &__view.is-split > &__pane:not(.is-active) .xterm-screen {
+    opacity: 0.86;
+  }
+  &__divider {
+    position: relative;
+    z-index: 2;
+    flex: none;
+    width: 7px;
+    margin: 0 -3px;
+    cursor: col-resize;
+    outline: none;
+    &::before {
+      content: '';
+      position: absolute;
+      inset: 0 3px;
+      background: var(--border);
+    }
+    &:hover::before,
+    &:active::before,
+    &:focus-visible::before {
+      inset: 0 2px;
+      background: var(--accent);
+    }
+  }
+  // Which rows of the list are one split.
+  &__join {
+    flex: none;
+    align-self: stretch;
+    position: relative;
+    width: 9px;
+    margin-left: 8px;
+    margin-right: -4px;
+    color: var(--fg-subtle);
+    &::before,
+    &::after {
+      content: '';
+      position: absolute;
+      left: 0;
+      background: currentColor;
+    }
+    &::before {
+      top: -2px;
+      bottom: 0;
+      width: 1px;
+    }
+    &::after {
+      top: 50%;
+      width: 6px;
+      height: 1px;
+    }
+    &.is-first::before {
+      top: 50%;
+    }
+    &.is-last::before {
+      bottom: 50%;
+    }
+  }
   // Terminal list (two or more terminals), like VS Code's tabs on the right.
   &__tabs {
     list-style: none;
     margin: 0;
-    padding: 6px;
-    width: 180px;
+    padding: 8px;
+    width: 188px;
     flex: none;
     border-left: 1px solid var(--border);
     background: var(--bg-side);
@@ -1382,9 +1519,9 @@
       position: relative;
       display: flex;
       align-items: center;
-      height: 28px;
+      height: 30px;
       margin-bottom: 2px;
-      border-radius: var(--radius);
+      border-radius: calc(var(--radius) + 2px);
       color: var(--fg-muted);
       transition: background-color 100ms var(--ease), color 100ms var(--ease);
       &:hover {
@@ -1464,10 +1601,15 @@
   }
 }
 
-// Header actions for the terminal view: New, Kill.
+// Header actions for the terminal view: New, Split, Kill.
 // Hide the bottom panel (it has no top-bar button; ⌃` or Control + drag up opens it).
+// Always in reach: it stays put when the tabs of a very narrow panel scroll under it.
 .panel__hide {
+  position: sticky;
+  right: 0;
+  flex: none;
   margin-left: auto;
+  background: var(--bg-elev);
   display: grid;
   place-items: center;
   &::before {
@@ -1536,6 +1678,9 @@
   &__new::before {
     @include icon($icon-plus, 15px);
   }
+  &__split::before {
+    @include icon($icon-split, 14px);
+  }
   &__kill::before {
     @include icon($icon-trash, 14px);
   }
@@ -1602,9 +1747,16 @@
 
 .terminal-view {
   height: 100%;
-  padding: 6px 0 0 12px;
+  padding: 10px 4px 6px 16px;
   box-sizing: border-box;
   background: var(--bg);
+  // xterm draws its own scrollbar, a wide block: a slim rounded one instead.
+  .xterm-scrollable-element > .scrollbar.vertical > .slider {
+    left: auto !important;
+    right: 2px;
+    width: 6px !important;
+    border-radius: 3px;
+  }
 }
 
 .terminal-host {
@@ -1617,8 +1769,9 @@
   overflow: auto;
   &__bar {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 10px;
+    gap: 4px 10px;
     padding: 6px 12px;
     position: sticky;
     top: 0;
@@ -1739,6 +1892,16 @@
 }
 
 // ---- Source control (Phase 7)
+// The repository list above it takes its own height, so the view fills only what is left.
+.panel__body:has(> .scm__repos) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  > .scm {
+    flex: 1;
+    height: auto;
+  }
+}
 .scm {
   display: flex;
   flex-direction: column;
@@ -1771,6 +1934,9 @@
     &--more::before {
       @include icon($icon-more, 16px);
     }
+    &--pulls::before {
+      @include icon($icon-pulls, 15px);
+    }
   }
   // A thin bar under the title while git works (VS Code's progress line).
   &__progress {
@@ -1795,6 +1961,65 @@
     gap: 6px;
     min-width: 0;
     padding: 4px 10px 8px;
+  }
+  // Several repositories in the project: one row each, over the one shown.
+  &__repos {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: 2px;
+    max-height: 152px;
+    margin: 4px 10px 6px;
+    overflow: auto;
+  }
+  &__repo {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+    padding: 5px 9px;
+    border: 1px solid transparent;
+    border-radius: var(--radius);
+    background: none;
+    color: var(--fg);
+    font: inherit;
+    font-size: 12.5px;
+    line-height: 1.35;
+    text-align: left;
+    cursor: pointer;
+    &:hover:enabled {
+      background: var(--bg-hover);
+    }
+    &[aria-selected='true'] {
+      background: var(--selection-row-focus);
+      .scm__repo-name {
+        color: var(--fg-strong);
+        font-weight: 600;
+      }
+    }
+    &:disabled {
+      opacity: 0.6;
+      cursor: default;
+    }
+  }
+  &__repo-name,
+  &__repo-branch {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  &__repo-branch {
+    color: var(--fg-muted);
+    font-size: 11.5px;
+  }
+  &__operation {
+    flex-direction: column;
+    padding-right: 10px;
+  }
+  &__operation-actions {
+    display: flex;
+    gap: 6px;
   }
   &__branch-btn {
     display: flex;
@@ -1874,6 +2099,7 @@
   }
   // Commit box: message that grows with its text, then the split Commit button.
   &__commit {
+    position: relative;
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -1884,6 +2110,9 @@
     min-height: 32px;
     resize: none;
     padding: 7px 9px;
+    &:has(+ .scm__write) {
+      padding-right: 32px;
+    }
     line-height: 18px;
     font-family: inherit;
     font-size: 13px;
@@ -2007,10 +2236,8 @@
     gap: 4px;
     height: 26px;
     padding: 0 10px 0 6px;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
     color: var(--fg-muted);
     cursor: pointer;
     user-select: none;
@@ -2155,7 +2382,7 @@
   }
 }
 .sidebar__card:has(.scm__toolbar) .sidebar__title {
-  padding-right: 106px;
+  padding-right: 130px;
 }
 @keyframes scm-progress {
   from {
@@ -2194,42 +2421,190 @@
   display: flex;
   flex-direction: column;
   background: var(--bg);
+  container: diff-view / inline-size;
+  --diff-add: 63 185 80;
+  --diff-del: 248 81 73;
+  [data-theme='light'] & {
+    --diff-add: 31 136 61;
+    --diff-del: 207 34 46;
+  }
   &__header {
     display: flex;
+    flex: none;
     align-items: center;
     gap: 10px;
-    padding: 4px 12px;
+    height: 40px;
+    padding: 0 8px 0 12px;
     border-bottom: 1px solid var(--border);
     background: var(--bg-elev);
-    min-height: 36px;
-    strong {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      font-weight: 600;
+    white-space: nowrap;
+    > * {
+      flex: none;
+    }
+    > .scm__spacer {
+      flex: 1 1 0;
     }
   }
+  // The file's name always whole if it fits; its folder gives way first.
+  &__header > &__name {
+    display: flex;
+    flex: 0 1 auto;
+    flex-wrap: wrap; // a folder without room for a few letters goes to a second line, out of sight
+    gap: 8px;
+    align-items: baseline;
+    height: 20px;
+    min-width: 60px;
+    line-height: 20px;
+    overflow: hidden;
+    strong {
+      flex: 0 1 auto;
+      overflow: hidden;
+      color: var(--fg-strong);
+      font-weight: 600;
+      text-overflow: ellipsis;
+    }
+  }
+  &__dir {
+    flex: 1 1 48px;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--fg-muted);
+    font-size: 12px;
+    text-overflow: ellipsis;
+  }
+  &__sides {
+    color: var(--fg-muted);
+    font-size: 12px;
+  }
+  &__lines {
+    font-size: 12px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    .is-added {
+      color: var(--success);
+    }
+    .is-removed {
+      color: var(--danger);
+    }
+  }
+  &__steps {
+    display: inline-flex;
+    gap: 2px;
+    align-items: center;
+    color: var(--fg-muted);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  &__at {
+    min-width: 46px;
+    text-align: center;
+  }
+  &__prev::before {
+    @include icon($icon-arrow-up, 14px);
+  }
+  &__next::before {
+    @include icon($icon-arrow-down, 14px);
+  }
+  &__close::before {
+    @include icon($icon-close, 13px);
+  }
+  // Little room: what the tab and the marks already say goes first, then the buttons' words.
+  @container diff-view (max-width: 1000px) {
+    &__sides {
+      display: none;
+    }
+  }
+  @container diff-view (max-width: 760px) {
+    &__dir,
+    &__lines {
+      display: none;
+    }
+  }
+  @container diff-view (max-width: 600px) {
+    &__header {
+      gap: 6px;
+      padding: 0 4px 0 8px;
+    }
+    &__discard::before {
+      display: none;
+    }
+    &__steps .diff-view__at,
+    &__open {
+      display: none;
+    }
+  }
+  > .md-preview-wrap {
+    flex: 1;
+    min-height: 0;
+    height: auto;
+  }
   &__body {
+    &[hidden] {
+      display: none;
+    }
     flex: 1;
     min-height: 0;
     overflow: auto;
     .cm-mergeView {
+      display: flex;
       min-height: 100%;
+    }
+    .cm-mergeViewEditors {
+      flex: 1;
+      min-width: 0;
+    }
+    .cm-mergeViewEditor + .cm-mergeViewEditor {
+      border-left: 1px solid var(--border);
+    }
+    .cm-merge-revert + .cm-mergeViewEditor {
+      border-left: 0;
+    }
+    .cm-gutters {
+      padding-left: 4px;
+    }
+    // Long lines wrap, so a side never scrolls by itself. As a scroll area of its own WebKit takes
+    // 10px off the text for a scrollbar that never shows, and the line numbers drift.
+    .cm-editor .cm-scroller {
+      overflow: visible !important;
+    }
+    // Changed lines: a tint of the whole line, the changed words in it stronger. (The library
+    // underlines them, and has colours for light pages only.)
+    .cm-editor.cm-merge-a .cm-changedLine {
+      background: rgb(var(--diff-del) / 9%);
+    }
+    .cm-editor.cm-merge-b .cm-changedLine {
+      background: rgb(var(--diff-add) / 9%);
+    }
+    .cm-editor .cm-changedLine .cm-changedText {
+      border-radius: 3px;
+      background: rgb(var(--diff-del) / 15%);
+    }
+    .cm-editor.cm-merge-b .cm-changedLine .cm-changedText {
+      background: rgb(var(--diff-add) / 15%);
+    }
+    .cm-editor .cm-changedLine :is(ins, del) {
+      text-decoration: none;
+    }
+    .cm-editor.cm-merge-a .cm-changedLineGutter {
+      background: rgb(var(--diff-del));
+    }
+    .cm-editor.cm-merge-b .cm-changedLineGutter {
+      background: rgb(var(--diff-add));
     }
     // "N unchanged lines" folds. @codemirror/merge picks light or dark colours from the theme's
     // dark flag, which DevLite's CSS-variable theme does not set, so it always drew its light grey
     // (#f3f3f3) bar, even on the dark theme. These follow the theme and read as a quiet fold.
+    // No margin: the editor does not count it, and the line numbers would drift off their lines.
     .cm-editor .cm-collapsedLines {
       display: flex;
       align-items: center;
       gap: 8px;
-      margin: 2px 0;
-      padding: 3px 12px;
+      margin: 0;
+      padding: 5px 12px;
       font: 500 12px $font-ui;
-      color: var(--fg-subtle);
+      color: var(--fg-muted);
       background: var(--bg-elev);
-      border-top: 1px dashed var(--border-strong);
-      border-bottom: 1px dashed var(--border-strong);
+      border: 0;
       transition: $transition;
       &::before,
       &::after {
@@ -2267,10 +2642,8 @@
     justify-content: space-between;
     height: 32px;
     padding: 0 6px 0 12px;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
     color: var(--fg-muted);
   }
   &__conns {
@@ -2580,10 +2953,8 @@
       height: 28px;
       padding: 0 12px;
       text-align: left;
-      font-size: 11px;
+      font-size: 12px;
       font-weight: 600;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
       color: var(--fg-muted);
       background: var(--bg);
       border-bottom: 1px solid var(--border);
@@ -2630,9 +3001,23 @@
 
 // ==== Polish pass: panel icons, overlays, empty states, motion ===================================
 
-// Bottom panel tabs carry an icon for their view.
+// Bottom panel tabs carry an icon for their view; the open one is underlined, like every other
+// row of view tabs (right panel, POSTMAN).
 .shell__bottom .sidebar__tab[data-view] {
   gap: 7px;
+  height: 100%;
+  border-radius: 0;
+  &:hover,
+  &.is-active {
+    background: none;
+  }
+  &.is-active {
+    color: var(--fg-strong);
+    box-shadow: inset 0 -2px 0 var(--accent);
+  }
+  &:active {
+    transform: none;
+  }
   &::before {
     @include icon($icon-terminal, 14px);
     opacity: 0.8;
@@ -2668,8 +3053,7 @@
     background: var(--bg-elev);
     border: 1px solid var(--border);
     -webkit-mask: none;
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 4%);
-    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23686b73' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M8.5 7.5L4 12l4.5 4.5M15.5 7.5L20 12l-4.5 4.5'/></svg>");
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238b93a0' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M8.5 7.5L4 12l4.5 4.5M15.5 7.5L20 12l-4.5 4.5'/></svg>");
     background-repeat: no-repeat;
     background-position: center;
     background-size: 34px;
@@ -2713,6 +3097,38 @@
 }
 
 // Quick Open, language and branch pickers: search glyph in the field, compact rows with icons.
+// The branch picker's repositories, when the project has several.
+.branch-repos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 96px;
+  margin-top: 8px;
+  overflow: auto;
+  &__repo {
+    max-width: 100%;
+    padding: 4px 10px;
+    overflow: hidden;
+    border: 1px solid var(--border-strong);
+    border-radius: 999px;
+    background: none;
+    color: var(--fg);
+    font: inherit;
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+    &:hover:enabled {
+      background: var(--bg-hover);
+    }
+    &[aria-selected='true'] {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--accent-text);
+    }
+  }
+}
+
 .quick-open {
   position: relative;
   &::before {
@@ -2794,10 +3210,8 @@
   &__heading {
     padding: 6px 10px 2px;
     color: var(--fg-subtle);
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
   }
 }
 
@@ -2855,6 +3269,32 @@
 
 
 // ==== Git Graph =================================================================================
+// In the message box: Claude writes it.
+.scm__write {
+  position: absolute;
+  top: 4px;
+  right: 14px;
+  width: 24px;
+  min-width: 24px;
+  height: 24px;
+  padding: 0;
+  color: var(--fg-subtle);
+  &::before {
+    @include icon($icon-claude, 14px);
+  }
+  &:hover,
+  &.is-busy {
+    color: var(--accent-text);
+  }
+  &.is-busy::before {
+    animation: dl-spin 1.2s linear infinite;
+  }
+}
+@keyframes dl-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
 .scm__graph-btn {
   font-size: 0;
   &::before {
@@ -2916,10 +3356,8 @@
   &__cols {
     height: 26px;
     border-bottom: 1px solid var(--border);
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
     color: var(--fg-subtle);
     .git-graph__g {
       padding-left: 10px;
@@ -3025,10 +3463,8 @@
     }
     h3 {
       margin: 12px 0 4px;
-      font-size: 11px;
+      font-size: 12px;
       font-weight: 600;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
       color: var(--fg-subtle);
     }
   }
@@ -3240,30 +3676,341 @@
     background: var(--danger-soft);
   }
 }
+// Between the two sides: Stage Block and Revert Block, on the block's first line.
 .diff-view .cm-mergeView .cm-merge-revert {
-  width: 26px;
+  width: 50px;
   background: var(--bg-elev);
   box-shadow: inset 1px 0 0 var(--border), inset -1px 0 0 var(--border);
 }
-.diff-view .cm-merge-revert button.diff-revert {
-  left: 3px;
-  width: 20px;
+.diff-block {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: center;
+  gap: 2px;
+}
+.diff-view .diff-block__btn {
+  position: static;
+  flex: none;
+  width: 21px;
   height: 20px;
-  margin-top: 1px;
+  margin: 1px 0 0;
   padding: 0;
+  border: 0;
   border-radius: 5px;
+  background: none;
   color: var(--fg-muted);
-  opacity: 0.75;
+  cursor: pointer;
   transition: $transition;
   &::before {
     @include icon($icon-revert-block, 14px);
-    margin: 3px;
+    margin: 0 auto;
   }
   &:hover {
-    opacity: 1;
     color: var(--accent-text);
     background: var(--accent-soft);
   }
+}
+.diff-view .diff-block__stage::before {
+  -webkit-mask-image: url('data:image/svg+xml;utf8,#{$icon-plus}');
+  mask-image: url('data:image/svg+xml;utf8,#{$icon-plus}');
+}
+.diff-view .diff-block__stage[title^='Unstage']::before {
+  -webkit-mask-image: url('data:image/svg+xml;utf8,#{$icon-minus}');
+  mask-image: url('data:image/svg+xml;utf8,#{$icon-minus}');
+}
+
+// One column: the old lines, then the new ones.
+.diff-view__layout {
+  &::before {
+    @include icon($icon-one-column, 14px);
+  }
+  &.is-unified::before {
+    -webkit-mask-image: url('data:image/svg+xml;utf8,#{$icon-split}');
+    mask-image: url('data:image/svg+xml;utf8,#{$icon-split}');
+  }
+}
+.diff-view .cm-editor .cm-deletedChunk {
+  position: relative;
+  padding: 0 2px 0 6px;
+  background: rgb(var(--diff-del) / 9%);
+  .cm-deletedLine,
+  del {
+    text-decoration: none;
+  }
+  .cm-deletedText {
+    border-radius: 3px;
+    background: rgb(var(--diff-del) / 15%);
+  }
+  .cm-chunkButtons {
+    display: flex;
+    gap: 2px;
+    // A new block has no old lines: the buttons lie over its first line.
+    position: absolute;
+    top: 0;
+    right: 6px;
+    inset-inline-end: 6px;
+    z-index: 1;
+    padding: 0 2px;
+    border-radius: 6px;
+    background: var(--bg-elev);
+    box-shadow: 0 0 0 1px var(--border);
+    button {
+      margin: 0;
+      background: none;
+      &:hover {
+        background: var(--accent-soft);
+      }
+    }
+  }
+}
+// No second side to point at here: the same arrow back as Discard.
+.diff-view .cm-chunkButtons .diff-block__revert::before {
+  -webkit-mask-image: url('data:image/svg+xml;utf8,#{$icon-discard}');
+  mask-image: url('data:image/svg+xml;utf8,#{$icon-discard}');
+}
+.diff-view .cm-editor .cm-deletedLineGutter {
+  background: rgb(var(--diff-del));
+}
+
+// ==== Git in the editor =========================================================================
+// Marks beside changed lines, against what is staged. Wide enough to press, narrow to look at.
+.cm-editor .cm-gitGutter {
+  width: 11px;
+  .cm-gutterElement {
+    position: relative;
+  }
+  .cm-gitMark {
+    cursor: pointer;
+    &::after {
+      content: '';
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 4px;
+      width: 3px;
+      background: var(--mark);
+    }
+    &:hover::after {
+      left: 3px;
+      width: 5px;
+    }
+    &.is-added {
+      --mark: var(--git-added);
+    }
+    &.is-changed {
+      --mark: var(--git-changed);
+    }
+    // Lines are gone above this one: a wedge at its top.
+    &.is-removed::after {
+      top: -4px;
+      bottom: auto;
+      height: 0;
+      width: 0;
+      border: 4px solid transparent;
+      border-left: 6px solid var(--git-removed);
+      background: none;
+    }
+  }
+}
+.cm-gitPeek {
+  border: solid var(--border-strong);
+  border-width: 1px 0;
+  background: var(--bg-elev);
+  font-family: $font-ui;
+  &__bar {
+    position: sticky;
+    left: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 640px;
+    height: 34px;
+    padding: 0 8px 0 12px;
+    font-size: 12px;
+    color: var(--fg-muted);
+  }
+  &__space {
+    width: 8px;
+  }
+  &__prev::before {
+    @include icon($icon-arrow-up, 13px);
+  }
+  &__next::before {
+    @include icon($icon-arrow-down, 13px);
+  }
+  &__close::before {
+    @include icon($icon-close, 12px);
+  }
+  &__old {
+    max-height: 240px;
+    overflow: auto;
+    padding: 4px 6px;
+    background: rgb(var(--git-old) / 12%);
+    font-family: $font-mono;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    user-select: text;
+    &.is-empty {
+      padding: 6px 12px;
+      background: none;
+      font: 12px $font-ui;
+      color: var(--fg-muted);
+    }
+  }
+}
+.cm-conflictBar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 4px;
+  padding: 5px 4px 3px;
+  font-family: $font-ui;
+  &__btn {
+    height: 22px;
+    padding: 0 8px;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    background: var(--bg-elev);
+    color: var(--fg);
+    font: 500 12px $font-ui;
+    cursor: pointer;
+    &:hover {
+      border-color: var(--border-strong);
+      background: var(--bg-hover);
+    }
+    &.is-current,
+    &.is-incoming {
+      &::before {
+        content: '';
+        display: inline-block;
+        width: 7px;
+        height: 7px;
+        margin-right: 6px;
+        border-radius: 2px;
+        background: var(--git-added);
+      }
+    }
+    &.is-incoming::before {
+      background: var(--git-changed);
+    }
+  }
+}
+.cm-editor .cm-conflict {
+  &.is-current {
+    background: color-mix(in srgb, var(--git-added) 8%, transparent);
+  }
+  &.is-incoming {
+    background: color-mix(in srgb, var(--git-changed) 8%, transparent);
+  }
+  &.is-base {
+    background: var(--bg-hover);
+  }
+  &.is-marker {
+    font-weight: 600;
+  }
+}
+.cm-lineAuthor {
+  margin-left: 3em;
+  color: var(--fg-subtle);
+  font: 12px $font-ui;
+  white-space: pre;
+  cursor: pointer;
+  user-select: none;
+  &:hover {
+    color: var(--accent-text);
+    text-decoration: underline;
+  }
+}
+
+// ==== File history ==============================================================================
+.file-history {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  container: file-history / inline-size;
+  background: var(--bg);
+  &__list {
+    flex: 1;
+    min-height: 0;
+    &:focus-visible {
+      outline: none;
+    }
+  }
+  &__row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(80px, 160px) 160px 64px;
+    align-items: center;
+    column-gap: 12px;
+    height: 100%;
+    padding: 0 14px;
+    font-size: 13px;
+    cursor: pointer;
+    &:hover {
+      background: var(--bg-hover);
+    }
+    &.is-selected {
+      background: var(--selection-row);
+    }
+    .is-selected & {
+      color: var(--fg);
+    }
+  }
+  // Saved versions: when, the day, the size.
+  &__row--saved {
+    grid-template-columns: minmax(0, 1fr) minmax(80px, 220px) 80px;
+  }
+  &__subject {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  &__text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  &__what {
+    flex: none;
+    padding: 1px 6px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    font-size: 11px;
+    color: var(--fg-muted);
+  }
+  @container file-history (max-width: 640px) {
+    &__row {
+      grid-template-columns: minmax(0, 1fr) 90px 60px;
+    }
+    .git-graph__date {
+      display: none;
+    }
+  }
+}
+
+// ==== Command palette and symbols ===============================================================
+.quick-open .pick {
+  flex: 1;
+  .quick-open__name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .quick-open__dir {
+    flex: none;
+  }
+}
+.pick__keys {
+  flex: none;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--fg-muted);
+  font: 12px $font-ui;
 }
 
 // Replace preview in search results: the match struck out, the replacement after it.
@@ -3425,6 +4172,438 @@
   }
 }
 // Source: the Preview button's other state.
-.tabbar__source::before {
+.md-switch__source::before {
   @include icon($icon-open-file, 14px);
+}
+
+// Code on a red, green or blue tint: the same colours, a little stronger, so they stay readable.
+.diff-view :is(.cm-changedLine, .cm-deletedChunk),
+.cm-editor .cm-conflict {
+  [data-theme='dark'] & {
+    --syn-keyword: #7cb8ea;
+    --syn-tag: #7cb8ea;
+    --syn-comment: #8cc27a;
+    --syn-string: #dfa88f;
+  }
+  [data-theme='light'] & {
+    --syn-number: #05593a;
+    --syn-comment: #005c00;
+    --syn-type: #0d4f63;
+    --syn-function: #5c4619;
+  }
+}
+
+// ==== Pop-up messages ===========================================================================
+.popups {
+  position: fixed;
+  right: 14px;
+  bottom: $statusbar-h + 12px;
+  z-index: 90; // under dialogs
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(380px, calc(100vw - 28px));
+}
+.popup {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 8px 10px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--bg-raised);
+  box-shadow: var(--shadow-md);
+  animation: dl-slide-up 160ms var(--ease);
+  &__icon {
+    flex: none;
+    margin-top: 1px;
+    line-height: 0;
+    color: var(--info);
+    &::before {
+      @include icon($icon-problems, 16px);
+      transform: rotate(180deg); // the same sign upside down: an i
+    }
+  }
+  &.is-error &__icon {
+    color: var(--danger);
+    &::before {
+      transform: none;
+    }
+  }
+  &__body {
+    flex: 1;
+    min-width: 0;
+  }
+  &__text {
+    margin: 0;
+    max-height: 9em;
+    overflow: auto;
+    color: var(--fg);
+    font-size: 13px;
+    line-height: 18px;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+    user-select: text;
+  }
+  &__actions {
+    display: flex;
+    gap: 6px;
+    margin-top: 8px;
+  }
+  &__close {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--fg-muted);
+    cursor: pointer;
+    &::before {
+      @include icon($icon-close, 12px);
+    }
+    &:hover {
+      background: var(--bg-hover);
+      color: var(--fg);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--accent-ring);
+    }
+  }
+}
+
+// ==== Settings ==================================================================================
+.settings {
+  display: flex;
+  flex-direction: column;
+  width: min(580px, 92vw);
+  max-height: min(640px, 88vh);
+  padding: 0;
+  outline: none;
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 14px 12px 22px;
+    border-bottom: 1px solid var(--border);
+    .modal__title {
+      margin: 0;
+    }
+  }
+  &__body {
+    overflow: auto;
+    padding: 4px 22px 18px;
+    h3 {
+      margin: 18px 0 2px;
+      color: var(--fg-strong);
+      font-size: 13px;
+      font-weight: 600;
+    }
+  }
+  &__row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    min-height: 46px;
+    padding: 6px 0;
+    & + & {
+      border-top: 1px solid var(--border);
+    }
+    > div:first-child {
+      min-width: 0;
+    }
+  }
+  &__label {
+    color: var(--fg);
+    font-size: 13px;
+  }
+  &__hint {
+    margin-top: 1px;
+    color: var(--fg-muted);
+    font-size: 12px;
+  }
+}
+.segments,
+.stepper {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: calc(var(--radius) + 2px);
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+  button {
+    height: 24px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--radius);
+    background: none;
+    color: var(--fg-muted);
+    font: 500 12px $font-ui;
+    cursor: pointer;
+    transition: $transition;
+    &:hover:not(.is-on, :disabled) {
+      color: var(--fg);
+    }
+    &.is-on {
+      background: var(--bg-raised);
+      color: var(--fg);
+      box-shadow: var(--shadow-sm), 0 0 0 1px var(--border);
+      :root:not([data-theme='light']) & {
+        background: var(--bg-active);
+      }
+    }
+    &:focus-visible {
+      outline: 2px solid var(--accent-ring);
+      outline-offset: -1px;
+    }
+  }
+}
+.stepper {
+  button {
+    width: 28px;
+    padding: 0;
+    font-size: 15px;
+    line-height: 1;
+    &:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+  }
+  output {
+    min-width: 26px;
+    text-align: center;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+}
+.switch {
+  position: relative;
+  flex: none;
+  width: 36px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: var(--fg-placeholder);
+  cursor: pointer;
+  transition: background-color 120ms var(--ease);
+  &::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #fff;
+    transition: transform 120ms var(--ease);
+  }
+  &.is-on {
+    background: var(--accent);
+    &::after {
+      transform: translateX(16px);
+    }
+  }
+  &:focus-visible {
+    outline: 2px solid var(--accent-ring);
+    outline-offset: 2px;
+  }
+}
+
+// Settings sits at the foot of the icon bar.
+.sidebar > .sidebar__tabs > .sidebar__tab--settings {
+  margin-top: auto;
+}
+
+// ==== Path bar ==================================================================================
+.path-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 26px;
+  padding: 0 8px 0 6px;
+  background: var(--bg);
+  color: var(--fg-muted);
+  font-size: 12px;
+  &__go {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 22px;
+    height: 20px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: inherit;
+    cursor: pointer;
+    &::before {
+      @include icon($icon-revert-block, 13px);
+    }
+    &.is-back::before {
+      transform: scaleX(-1);
+    }
+    &:hover:not(:disabled) {
+      background: var(--bg-hover);
+      color: var(--fg);
+    }
+    &:disabled {
+      opacity: 0.35;
+      cursor: default;
+    }
+  }
+  &__line {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    margin-left: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+  &__part {
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+    gap: 5px;
+    max-width: 260px;
+    height: 20px;
+    padding: 0 4px;
+    overflow: hidden;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+    & + &::before {
+      @include icon($icon-chevron, 9px);
+      margin: 0 3px 0 -4px;
+      opacity: 0.7;
+    }
+    &.is-file,
+    &.is-symbol {
+      color: var(--fg);
+    }
+    &:hover:not(:disabled) {
+      background: var(--bg-hover);
+      color: var(--fg);
+    }
+    &:disabled {
+      cursor: default;
+    }
+    .tree-row__icon {
+      width: 14px;
+      height: 14px;
+      margin: 0;
+    }
+  }
+  &__go:focus-visible,
+  &__part:focus-visible {
+    outline: 2px solid var(--accent-ring);
+    outline-offset: -2px;
+  }
+}
+
+// A list that opens where it was asked for.
+.modal-backdrop--clear {
+  background: transparent;
+  animation: none;
+}
+.quick-open--at {
+  position: absolute;
+  width: 340px;
+  .quick-open__list {
+    max-height: min(360px, 50vh);
+  }
+  .quick-open__list li {
+    min-height: 28px;
+    padding: 2px 8px;
+  }
+}
+.quick-open__note {
+  flex: none;
+  margin-left: auto;
+  padding-left: 12px;
+  color: var(--fg-muted);
+  font-size: 12px;
+}
+
+// ==== Git in the file list ======================================================================
+.tree-row[data-git='changed'] {
+  --mark: var(--warning);
+}
+.tree-row[data-git='new'] {
+  --mark: color-mix(in srgb, var(--success) 88%, var(--fg));
+}
+.tree-row[data-git='conflict'] {
+  --mark: var(--danger);
+}
+.tree-row[data-git] .tree-row__name,
+.tree-row[data-git].is-selected .tree-row__name {
+  color: var(--mark);
+}
+.tree-row__git {
+  flex: none;
+  width: 16px;
+  margin: 0 6px 0 auto;
+  color: var(--mark);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+  &.is-dot::before {
+    content: '';
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--mark);
+    opacity: 0.8;
+    vertical-align: 1px;
+  }
+}
+
+// ==== Find in a terminal ========================================================================
+.terminal-find {
+  z-index: 5;
+  padding-left: 6px;
+  .fw-row:first-child .fw-input {
+    padding-right: 32px;
+  }
+  .fw-field {
+    flex-basis: 200px;
+    width: 200px;
+  }
+}
+.terminal-actions__find::before {
+  @include icon($icon-search, 14px);
+}
+
+.problems-view__fix {
+  flex: none;
+  height: 20px;
+  margin-left: 8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--bg-active);
+  color: var(--accent-text);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+  opacity: 0;
+  .problems-view__row:hover &,
+  &:focus-visible {
+    opacity: 1;
+  }
 }

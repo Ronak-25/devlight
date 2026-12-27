@@ -71,6 +71,17 @@ export function ProblemsView() {
                     {p.source}
                     {p.code ? `(${p.code})` : ''} [{p.line + 1}, {p.character + 1}]
                   </span>
+                  <button
+                    type="button"
+                    className="problems-view__fix"
+                    title="Sends this problem to Claude Code"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void import('../claudeCode/ask').then((m) => m.fixProblem(p));
+                    }}
+                  >
+                    Fix with Claude
+                  </button>
                 </div>
               );
             })}

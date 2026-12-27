@@ -40,6 +40,29 @@ const ai = {
 const aiModels = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'];
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const writes: { path: string; content: string }[] = [];
+/** Unsaved copies, test runs, the debugger, pull requests and Claude Code (mocked). */
+const dev = {
+  drafts: [] as Record<string, unknown>[],
+  // `?draft`: DevLite ended with app.ts not saved.
+  restore: new URLSearchParams(location.search).has('draft') ? [{ path: `${ROOT}/src/app.ts`, content: 'export const typed = 1;\n', mtimeMs: 1_700_000_000_000 }] : [],
+  rules: null as Record<string, unknown> | null,
+  runs: [] as Record<string, unknown>[],
+  sent: [] as { command: string; arguments: Record<string, unknown> }[],
+  debug: null as { onmessage?: (m: string) => void } | null,
+  created: [] as Record<string, unknown>[],
+  code: [] as Record<string, unknown>[],
+  typed: [] as { id: unknown; data: string }[],
+  told: [] as Record<string, unknown>[],
+  settled: [] as Record<string, unknown>[],
+  // `?changes`: files Claude Code changed.
+  changes: new URLSearchParams(location.search).has('changes')
+    ? [
+        { path: `${ROOT}/src/orders.ts`, timeMs: 3, before: 'text', deleted: false },
+        { path: `${ROOT}/src/pages.ts`, timeMs: 2, before: 'new', deleted: false },
+        { path: `${ROOT}/.env.local`, timeMs: 1, before: 'none', deleted: false },
+      ]
+    : ([] as Record<string, unknown>[]),
+};
 const unknown = new Set<string>();
 let terminals = 0;
 let newWindows = 0;
@@ -48,6 +71,12 @@ const recentList = new URLSearchParams(location.search).has('recent');
 const opened: Record<string, unknown>[] = [];
 // `?git=1`: the folder is a repository with a small branched history (Git Graph tests).
 const gitRepo = new URLSearchParams(location.search).has('git');
+// `?repos`: a folder that holds two repositories and is none itself.
+const manyRepos = new URLSearchParams(location.search).has('repos');
+const repoBranch = new Map([
+  ['shop-backend', 'feature/develop/SH-12-order-list/2026-01-10'],
+  ['shop-frontend', 'feature/SH-12-order-form-step4-/2026-01-08'],
+]);
 // `?gitfail`: status reads fail until a test sets `__e2e.git.fail = false`.
 const gitHealth = { fail: new URLSearchParams(location.search).has('gitfail') };
 const h = (n: number) => String(n).repeat(40);
@@ -309,8 +338,30 @@ function handle(cmd: string, a: Record<string, unknown>): unknown {
         .filter((i) => i.relPath.toLowerCase().includes(q))
         .slice(0, Number(a.limit) || 50);
     }
+    case 'git_repos':
+      if (manyRepos) return [...repoBranch].map(([name, branch]) => ({ root: `${ROOT}/${name}`, name, branch }));
+      return gitRepo ? [{ root: ROOT, name: 'demo', branch: 'main' }] : [];
+    case 'git_operation':
+      opened.push({ cmd, ...a });
+      return null;
     case 'git_status':
       if (gitHealth.fail) fail('Io', 'git status failed: index.lock exists');
+      if (manyRepos) {
+        const root = String(a.repo);
+        const name = root.slice(ROOT.length + 1);
+        const file = name === 'shop-backend' ? 'src/app.module.ts' : 'src/App.tsx';
+        return {
+          kind: 'repo',
+          status: {
+            repoRoot: root,
+            branch: { head: repoBranch.get(name) ?? null, oid: h(5), upstream: 'origin/x', ahead: name === 'shop-backend' ? 2 : 0, behind: 0 },
+            entries: [{ path: file, origPath: null, kind: 'ordinary', index: '.', worktree: 'M', submodule: false }],
+            truncated: false,
+            operation: null,
+            elapsedMs: 1,
+          },
+        };
+      }
       if (!gitRepo) return { kind: 'noRepo' };
       return {
         kind: 'repo',
@@ -334,6 +385,48 @@ function handle(cmd: string, a: Record<string, unknown>): unknown {
         modifiedLabel: 'Working tree',
       };
     }
+    case 'git_base': {
+      const abs = `${a.repo ?? ROOT}/${String(a.path)}`;
+      const text = gitIndex.get(abs) ?? files.get(abs);
+      if (text === undefined || !gitRepo) return { kind: 'none' };
+      const oid = `${text.length}:${text}`;
+      return a.known === oid ? { kind: 'same' } : { kind: 'text', oid, text };
+    }
+    case 'git_apply_block': {
+      opened.push({ cmd, ...a });
+      const abs = `${a.repo ?? ROOT}/${String(a.path)}`;
+      const b = a.block as { oldFrom: number; oldTo: number; oldLines: string[]; newLines: string[] };
+      const lines = (gitIndex.get(abs) ?? '').split('\n');
+      if (lines.slice(b.oldFrom, b.oldTo).join('\n') !== b.oldLines.join('\n')) fail('Git', 'The file changed since this was shown.');
+      gitIndex.set(abs, [...lines.slice(0, b.oldFrom), ...b.newLines, ...lines.slice(b.oldTo)].join('\n'));
+      return null;
+    }
+    case 'git_file_log': {
+      const path = String(a.path);
+      const commits = gitLog.slice(0, 6).map((c, i) => ({
+        ...c,
+        file: i === 4 ? { status: 'R', path, origPath: 'old/name.ts' } : { status: i === 5 ? 'A' : 'M', path, origPath: null },
+      }));
+      return { commits: commits.slice(Number(a.skip) || 0), hasMore: false };
+    }
+    case 'git_commit_diff': {
+      const text = files.get(`${a.repo ?? ROOT}/${String(a.path)}`) ?? 'one\ntwo\n';
+      return {
+        original: { text: text.split('\n').slice(1).join('\n') },
+        modified: { text },
+        originalLabel: 'Before',
+        modifiedLabel: String(a.hash).slice(0, 7),
+      };
+    }
+    case 'terminal_find_file': {
+      const abs = path.startsWith('/') ? path : `${ROOT}/${path}`;
+      return files.has(abs) ? abs : null;
+    }
+    case 'git_blame_line':
+      opened.push({ cmd, ...a });
+      return { hash: h(3), author: 'Asha Patel', time: Math.floor(Date.now() / 1000) - 86_400 * 3, summary: 'Load the list in pages', path: a.path, origPath: a.path };
+    case 'update_check':
+      return { current: '0.1.0', latest: null, newer: false, url: null };
     case 'git_branches':
       return [
         { name: 'main', remote: false, oid: h(5), upstream: 'origin/main', current: true, committedUnix: 3 },
@@ -385,6 +478,7 @@ function handle(cmd: string, a: Record<string, unknown>): unknown {
       return '/work/demo/assets/logo.png';
     case 'git_checkout':
       opened.push({ cmd, ...a });
+      if (manyRepos) repoBranch.set(String(a.repo).slice(ROOT.length + 1), String(a.name).replace('origin/', ''));
       // A plain switch to `develop` is blocked by local changes, as git would refuse it.
       if (a.name === 'develop' && !a.mode)
         fail('Git', 'error: Your local changes to the following files would be overwritten by checkout:\n\tREADME.md');
@@ -440,8 +534,14 @@ function handle(cmd: string, a: Record<string, unknown>): unknown {
       return null;
     case 'terminal_create':
       terminals += 1;
+      // What the shell prints: tests send it with `__e2eTerminals[n].onmessage(bytes)`.
+      ((window as unknown as { __e2eTerminals?: unknown[] }).__e2eTerminals ??= []).push(a.onData);
       return terminals;
     case 'terminal_write':
+      dev.typed.push({ id: a.id, data: String(a.data) });
+      return null;
+    case 'terminal_watch':
+      return null;
     case 'terminal_resize':
     case 'terminal_close':
       return null;
@@ -459,7 +559,7 @@ function handle(cmd: string, a: Record<string, unknown>): unknown {
       const q = String((a.options as { query: string }).query);
       const items = [...files.entries()].flatMap(([path, text]) =>
         text.split('\n').flatMap((line, i) => {
-          const c = line.indexOf(q);
+          const c = (a.options as { regex?: boolean }).regex ? line.search(new RegExp(q)) : line.indexOf(q);
           return c < 0 ? [] : [{ path, relPath: path.slice(ROOT.length + 1), line: i + 1, column: c, length: q.length, preview: line, previewOffset: c }];
         }),
       );
@@ -473,6 +573,8 @@ function handle(cmd: string, a: Record<string, unknown>): unknown {
       // A test (or screenshot) can hand in HTML from the real renderer.
       const given = (window as unknown as { __e2eMarkdownHtml?: unknown }).__e2eMarkdownHtml;
       if (typeof given === 'string') return { html: given, renderMs: 1 };
+      const page = (window as unknown as { __e2eMarkdownPages?: Map<string, string> }).__e2eMarkdownPages?.get(String(a.text));
+      if (page !== undefined) return { html: page, renderMs: 1 };
       // Enough Markdown for smoke tests: headings and paragraphs, escaped.
       const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
       const html = String(a.text)
@@ -522,6 +624,108 @@ function handle(cmd: string, a: Record<string, unknown>): unknown {
     // The top bar asks whether the window is in full screen (it never is here).
     case 'plugin:window|is_fullscreen':
       return false;
+    case 'history_list':
+      return [1, 7, 60, 1500].map((min, i) => ({ id: Date.now() - min * 60_000, size: 900 - i * 120 }));
+    case 'history_read':
+      return `// kept version\n${(files.get(String(a.path)) ?? '').split('\n').slice(0, -4).join('\n')}\n`;
+    case 'draft_set':
+      dev.drafts.push({ path: a.path, content: a.content });
+      return null;
+    case 'draft_list':
+      return dev.restore;
+    case 'editor_rules':
+      return dev.rules;
+    case 'test_run': {
+      const path = String(a.path);
+      dev.runs.push({ ...a });
+      const assertionResults = [
+        { ancestorTitles: ['orders'], title: 'adds up', status: 'passed', duration: 2.1 },
+        { ancestorTitles: ['orders'], title: 'finds none', status: 'failed', duration: 5, failureMessages: [`AssertionError: expected 3 to be 0\n\nExpected: 0\nReceived: 3\n    at ${path}:10:21`] },
+        { ancestorTitles: [], title: 'later', status: 'pending' },
+      ].filter((t) => !a.name || [...t.ancestorTitles, t.title].join(' ').startsWith(String(a.name)));
+      return pause(400).then(() => ({ runner: 'vitest', command: `vitest run ${path}`, cwd: ROOT, code: 1, report: JSON.stringify({ testResults: [{ name: path, assertionResults }] }), output: ' ❯ orders.test.ts (3 tests | 1 failed)\n' }));
+    }
+    case 'test_stop':
+      return null;
+    case 'debug_start':
+      dev.debug = a.onMessage as { onmessage?: (m: string) => void };
+      return 1;
+    case 'debug_send': {
+      const m = JSON.parse(String(a.message)) as { seq: number; command: string; arguments: Record<string, unknown> };
+      dev.sent.push(m);
+      const say = (x: object): void => dev.debug?.onmessage?.(JSON.stringify(x));
+      const event = (name: string, body: object): void => say({ type: 'event', event: name, body });
+      const at = files.has(`${ROOT}/src/orders.ts`) ? `${ROOT}/src/orders.ts` : `${ROOT}/src/app.ts`;
+      const body =
+        m.command === 'threads'
+          ? { threads: [{ id: 1, name: 'Main' }] }
+          : m.command === 'stackTrace'
+            ? { stackFrames: [{ id: 1, name: 'loadOrders', line: 12, column: 3, source: { path: at } }, { id: 2, name: 'main', line: 2, column: 1, source: { path: `${ROOT}/src/app.ts` } }, { id: 3, name: 'processTicksAndRejections', line: 105, column: 5 }] }
+            : m.command === 'scopes'
+              ? { scopes: [{ name: 'Local', variablesReference: 10 }, { name: 'Module', variablesReference: 11 }] }
+              : m.command === 'variables'
+                ? { variables: m.arguments.variablesReference === 12 ? [{ name: 'items', value: '(3) [{…}, {…}, {…}]', variablesReference: 0 }] : [{ name: 'page', value: '2', type: 'number', variablesReference: 0 }, { name: 'res', value: "{items: Array(3), next: '/orders?page=3'}", type: 'object', variablesReference: 12 }] }
+                : m.command === 'evaluate'
+                  ? { result: `<${String(m.arguments.expression)}>`, variablesReference: 0 }
+                  : {};
+      say({ type: 'response', request_seq: m.seq, success: true, body });
+      if (m.command === 'launch') event('initialized', {});
+      if (m.command === 'configurationDone' || m.command === 'next') {
+        event('output', { category: 'stdout', output: 'Loading orders…\n' });
+        event('stopped', { reason: m.command === 'next' ? 'step' : 'breakpoint', threadId: 1 });
+      }
+      return null;
+    }
+    case 'debug_stop':
+      return null;
+    case 'github_list':
+      return {
+        kind: 'list',
+        defaultBranch: 'develop',
+        items: [
+          { number: 214, title: 'Show the order total in the list', author: 'kishan', head: 'feature/order-total', base: 'develop', draft: false, url: 'https://github.com/x/y/pull/214', updatedAt: '2026-12-26T10:00:00Z', review: 'approved', checks: 'passed' },
+          { number: 209, title: 'Load pages of orders one after the other so that the server is asked less often', author: 'ronak', head: 'fix/pages', base: 'develop', draft: true, url: 'https://github.com/x/y/pull/209', updatedAt: '2026-12-20T10:00:00Z', review: 'changes', checks: 'failed' },
+          { number: 201, title: 'Newer packages', author: 'bot', head: 'packages', base: 'develop', draft: false, url: 'https://github.com/x/y/pull/201', updatedAt: '2026-12-02T10:00:00Z', review: 'waiting', checks: 'running' },
+        ],
+      };
+    case 'github_create':
+      dev.created.push({ ...a });
+      return 'https://github.com/x/y/pull/215';
+    case 'github_checkout':
+      dev.created.push({ ...a });
+      return null;
+    case 'claude_code_info':
+      return {
+        installed: !new URLSearchParams(location.search).has('noclaude'),
+        chats: [
+          { id: 'c1', title: 'Make the list of orders load faster', timeMs: Date.now() - 5 * 60_000 },
+          { id: 'c2', title: 'Why does the login test fail on the second run, and only on the build server?', timeMs: Date.now() - 26 * 3_600_000 },
+        ],
+      };
+    case 'claude_code_start':
+      dev.code.push({ resume: a.resume, chat: a.chat, remote: a.remote, prompt: a.prompt });
+      ((window as unknown as { __e2eTerminals?: unknown[] }).__e2eTerminals ??= []).push(a.onData);
+      return ++terminals;
+    case 'notify_user':
+      dev.told.push({ ...a });
+      return true;
+    case 'claude_changes_list':
+      return dev.changes;
+    case 'claude_changes_before': {
+      const c = dev.changes.find((x) => x.path === a.path);
+      const text = files.get(String(a.path)) ?? '';
+      return c?.before === 'text' ? { kind: 'text', text: c.text ?? text.replace('PAGE = 50', 'PAGE = 20').replace(/\n  get size[\s\S]*?\n  }\n/, '\n') } : { kind: c?.before ?? 'new' };
+    }
+    case 'claude_changes_settle': {
+      dev.settled.push({ ...a });
+      const c = dev.changes.find((x) => x.path === a.path);
+      if (c && a.before !== null) c.text = a.before;
+      else dev.changes = dev.changes.filter((x) => x !== c);
+      return null;
+    }
+    case 'ai_commit_message':
+      ai.requests.push({ ...a });
+      return pause(400).then(() => (ai.cancelled.has(String(a.id)) ? null : 'Load more orders on each page\n\nThe server is asked less often.'));
     default:
       unknown.add(cmd);
       return fail('Unsupported', `e2e mock: ${cmd} is not mocked`);
@@ -584,6 +788,6 @@ async function mockChat(r: AiRequest, ch: { onmessage?: (e: unknown) => void }):
 (globalThis as { isTauri?: boolean }).isTauri = true;
 mockWindows('main');
 mockIPC((cmd, payload) => handle(cmd, (payload ?? {}) as Record<string, unknown>), { shouldMockEvents: true });
-(window as unknown as { __e2e: unknown }).__e2e = { calls, writes, files, unknown, kv, git: gitHealth, opened, ai, claudeNet, claudeCover, get newWindows() { return newWindows; } };
+(window as unknown as { __e2e: unknown }).__e2e = { dev, calls, writes, files, gitIndex, unknown, kv, git: gitHealth, opened, ai, claudeNet, claudeCover, get newWindows() { return newWindows; } };
 
 await import('../src/main');

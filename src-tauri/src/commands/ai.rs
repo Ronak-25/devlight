@@ -108,6 +108,16 @@ pub async fn ai_complete(
     run::complete(&c, &request, &guard).await
 }
 
+/// A commit message for what would be committed now: the staged changes, or all of them when
+/// nothing is staged. `None` when stopped.
+#[tauri::command]
+pub async fn ai_commit_message(id: String, model: String, repo: Option<String>, ws: Ws, state: State<'_, AppState>) -> AppResult<Option<String>> {
+    let (recent, changes) = blocking(move || super::git::changes_for_message(&ws, repo.as_deref())).await?;
+    let c = claude(&state).await?;
+    let guard = state.ai.start(&id)?;
+    run::commit_message(&c, &model, &recent, &changes, &guard).await
+}
+
 /// Stops a request. Unknown ids are ignored (it may have just finished).
 #[tauri::command]
 pub async fn ai_cancel(id: String, state: State<'_, AppState>) -> AppResult<()> {

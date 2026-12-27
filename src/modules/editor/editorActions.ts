@@ -1,24 +1,33 @@
 import { isImagePath } from './imageFiles';
-import { Annotation, countColumn, EditorState, Text, Transaction, type TransactionSpec } from '@codemirror/state';
+import { Annotation, type ChangeSpec, countColumn, EditorState, Text, Transaction, type TransactionSpec } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
+import { editorRules } from '../../services/dev';
 import { fsService } from '../../services/fs';
 import { toIpcError } from '../../services/ipc';
 import { askChoice } from '../../stores/dialog';
 import { notify, notifyError } from '../../stores/notify';
 import { baseName, isWithin } from '../../utils/path';
 import { useSettingsStore } from '../settings/settingsStore';
-import { DEFAULT_INDENT, detectIndent } from './indent';
+import { DEFAULT_INDENT, detectIndent, indentFor, tidyChanges } from './indent';
 import { indentFolding } from './indentFold';
 import { detectLanguageId } from '../languages/detect';
 import { loadLanguage } from '../languages/loader';
 import { languageById, PLAINTEXT_ID } from '../languages/registry';
 import type { Extension } from '@codemirror/state';
-import { showPreview, showSource, usePreviewStore } from '../markdown/previewActions';
+import type { Draft } from '../../types/ipc';
+import { isCsvPath, showPreview, showSource, usePreviewStore } from '../markdown/previewActions';
+import { forgetClosed, rememberClosed, takeClosed } from './closedTabs';
+import { renameBreakpoints } from '../debug/breakpoints';
+import { renameBookmarks } from '../todos/bookmarks';
+import { dropDrafts, moveDraft } from './drafts';
+import { forgetPlaces, notePlace, travel, type Place } from './places';
 import { docs, emitDocChange, emitDocEvent, pendingFocus, pendingReveal, shown, views, type DocRecord } from './registry';
 
 /** Marks transactions that mirror an edit from another pane (or a reload), so they aren't re-propagated. */
 export const syncAnnotation = Annotation.define<boolean>();
-import { buildExtensions, languageCompartment, LARGE_FILE_BYTES, lspCompartment, wrapCompartment } from './setup';
+import { buildExtensions, languageCompartment, LARGE_FILE_BYTES, lspCompartment, stickyCompartment, wrapCompartment } from './setup';
+import { docLanguage } from './docLanguage';
+import { stickyScroll } from './sticky';
 import { EMPTY_PANE, patchMeta, useEditorStore, type CursorInfo, type PaneState } from './editorStore';
 
 export interface OpenOptions {
@@ -49,8 +58,8 @@ export async function openFile(path: string, opts: OpenOptions = {}): Promise<vo
   const fresh = !docs.has(path);
   const rec = docs.get(path) ?? (await loadDoc(path));
   if (!rec) return;
-  // Markdown opens as its rendered preview; opened at a line (search, a problem, go to), the source.
-  if (useEditorStore.getState().meta[path]?.languageId === 'markdown') {
+  // Markdown opens as its rendered preview and CSV as a table; opened at a line (search, a problem, go to), the source.
+  if (useEditorStore.getState().meta[path]?.languageId === 'markdown' || isCsvPath(path)) {
     if (opts.line !== undefined) showSource(path);
     else if (fresh) showPreview(path);
   }
@@ -130,16 +139,19 @@ function loadDoc(path: string): Promise<DocRecord | null> {
 
   const task = (async (): Promise<DocRecord | null> => {
     try {
-      const file = await fsService.read(path);
+      // The project's .editorconfig, if it has one, before what the file looks like.
+      const [file, rules] = await Promise.all([fsService.read(path), editorRules(path).catch(() => null)]);
+      const lineEnding = rules?.lineEnding ?? file.lineEnding;
       const languageId = detectLanguageId(path, firstLineOf(file.content));
       const config = {
         languageId,
         readonly: file.readonly,
         large: file.size > LARGE_FILE_BYTES,
-        indent: detectIndent(file.content),
+        indent: indentFor(rules, detectIndent(file.content)),
         wordWrap: useSettingsStore.getState().wordWrap,
+        sticky: useSettingsStore.getState().stickyScroll,
       };
-      const languageExt: Extension = indentFolding;
+      const languageExt: Extension = [indentFolding, docLanguage.of(languageId)];
       const extensions = buildExtensions(config, languageExt);
       const state = EditorState.create({ doc: file.content, extensions });
       const rec: DocRecord = {
@@ -153,9 +165,10 @@ function loadDoc(path: string): Promise<DocRecord | null> {
         lspExt: [],
         extensions,
         mtimeMs: file.mtimeMs,
-        lineEnding: file.lineEnding,
+        lineEnding,
         bom: file.bom,
         saving: false,
+        rules,
       };
       docs.set(path, rec);
       const hasGrammar = languageId !== PLAINTEXT_ID;
@@ -168,7 +181,7 @@ function loadDoc(path: string): Promise<DocRecord | null> {
             dirty: false,
             readonly: config.readonly,
             large: config.large,
-            lineEnding: file.lineEnding,
+            lineEnding,
             bom: file.bom,
             indent: config.indent,
             conflict: 'none',
@@ -184,7 +197,7 @@ function loadDoc(path: string): Promise<DocRecord | null> {
       emitDocEvent({ type: 'opened', path });
       return rec;
     } catch (e) {
-      notifyError(`Could not open ${baseName(path)}`, e);
+      notifyError(`Could not open ${baseName(path)}`, e, [{ label: 'Retry', run: () => void openFile(path) }]);
       return null;
     } finally {
       loading.delete(path);
@@ -209,7 +222,7 @@ function reconfigureDoc(rec: DocRecord, spec: TransactionSpec): void {
 async function applyLanguage(path: string, languageId: string): Promise<void> {
   const desc = languageById(languageId);
   if (!desc?.load) {
-    setLanguageExt(path, indentFolding);
+    setLanguageExt(path, [indentFolding, docLanguage.of(languageId)]);
     patchMeta(path, { highlighting: 'none' });
     return;
   }
@@ -225,7 +238,7 @@ async function applyLanguage(path: string, languageId: string): Promise<void> {
   const rec = docs.get(path);
   // The document was closed, or its language changed again, while the grammar loaded.
   if (!rec || rec.config.languageId !== languageId || !support) return;
-  setLanguageExt(path, desc.syntaxFolding ? support : [support, indentFolding]);
+  setLanguageExt(path, [support, docLanguage.of(languageId), desc.syntaxFolding ? [] : indentFolding]);
   patchMeta(path, { highlighting: 'on' });
 }
 
@@ -351,6 +364,14 @@ export function cursorInfo(state: EditorState): CursorInfo {
   };
 }
 
+/** No line in an image, or in a Markdown file shown as a page. */
+function placeOf(path: string, state: EditorState | null | undefined): Place {
+  if (!state || usePreviewStore.getState().inline[path] === true) return { path, line: 0, column: 0 };
+  const { head } = state.selection.main;
+  const line = state.doc.lineAt(head);
+  return { path, line: line.number, column: head - line.from };
+}
+
 /** Status-bar cursor updates are throttled: typing never re-renders React on every keystroke. */
 export function scheduleCursor(): void {
   if (cursorTimer !== undefined) return;
@@ -360,6 +381,7 @@ export function scheduleCursor(): void {
     const path = s.panes[s.focused]?.active;
     const view = views.get(s.focused);
     const cursor = path && view && shown.get(s.focused) === path ? cursorInfo(view.state) : null;
+    if (path) notePlace(placeOf(path, view && cursor ? view.state : null));
     const prev = s.cursor;
     if (
       prev?.line !== cursor?.line ||
@@ -405,6 +427,11 @@ function scheduleAutoSave(path: string): void {
 // ---------------------------------------------------------------------------------------------
 // Saving / reloading
 
+/** The file itself shows the buttons to choose with. */
+function notifyConflict(name: string, path: string): void {
+  notify(`${name} changed on disk. Reload it or overwrite it.`, 'error', [{ label: 'Show', run: () => void openFile(path) }]);
+}
+
 export async function saveDoc(path: string, opts: { force?: boolean } = {}): Promise<boolean> {
   const rec = docs.get(path);
   const meta = useEditorStore.getState().meta[path];
@@ -414,7 +441,7 @@ export async function saveDoc(path: string, opts: { force?: boolean } = {}): Pro
     return false;
   }
   if (meta.conflict === 'changed' && !opts.force) {
-    notify(`${meta.name} changed on disk. Reload it or overwrite it.`, 'error');
+    notifyConflict(meta.name, path);
     return false;
   }
   if (rec.saving) return false;
@@ -437,9 +464,9 @@ export async function saveDoc(path: string, opts: { force?: boolean } = {}): Pro
     const err = toIpcError(e);
     if (err.kind === 'Conflict') {
       patchMeta(path, { conflict: 'changed' });
-      notify(`${meta.name} changed on disk. Reload it or overwrite it.`, 'error');
+      notifyConflict(meta.name, path);
     } else {
-      notifyError(`Could not save ${meta.name}`, err);
+      notifyError(`Could not save ${meta.name}`, err, [{ label: 'Retry', run: () => void saveDoc(path) }]);
     }
     return false;
   } finally {
@@ -450,13 +477,27 @@ export async function saveDoc(path: string, opts: { force?: boolean } = {}): Pro
 export async function saveActive(): Promise<void> {
   const s = useEditorStore.getState();
   const path = s.panes[s.focused]?.active;
-  if (path) await saveDoc(path);
+  if (path) await saveFormatted(path);
 }
 
-export async function saveAll(): Promise<boolean> {
+/** ⌘S and Save All: formats first when that is turned on. Saves by themselves never do. */
+async function saveFormatted(path: string): Promise<boolean> {
+  if (useSettingsStore.getState().formatOnSave) {
+    const { loadLsp } = await import('../lsp/lspEntry');
+    await (await loadLsp()).formatBeforeSave(path).catch(() => undefined);
+  }
+  const rec = docs.get(path);
+  if (rec?.rules && isDirty(path)) {
+    const changes = tidyChanges(rec.latest.doc, rec.rules);
+    if (changes.length > 0) editDoc(path, changes);
+  }
+  return saveDoc(path);
+}
+
+export async function saveAll(opts: { format?: boolean } = {}): Promise<boolean> {
   let ok = true;
   for (const path of [...docs.keys()]) {
-    if (isDirty(path)) ok = (await saveDoc(path)) && ok;
+    if (isDirty(path)) ok = (await (opts.format ? saveFormatted(path) : saveDoc(path))) && ok;
   }
   return ok;
 }
@@ -483,9 +524,9 @@ export async function reloadDoc(path: string): Promise<void> {
     rec.saved = rec.latest.doc;
     emitDocEvent({ type: 'replaced', path });
     rec.mtimeMs = file.mtimeMs;
-    rec.lineEnding = file.lineEnding;
+    rec.lineEnding = rec.rules?.lineEnding ?? file.lineEnding;
     rec.bom = file.bom;
-    patchMeta(path, { dirty: false, conflict: 'none', lineEnding: file.lineEnding, bom: file.bom });
+    patchMeta(path, { dirty: false, conflict: 'none', lineEnding: rec.lineEnding, bom: file.bom });
   } catch (e) {
     notifyError(`Could not reload ${baseName(path)}`, e);
   }
@@ -542,6 +583,11 @@ export function renameOpenDocuments(oldPath: string, newPath: string): void {
     moved.set(path, next);
   }
   if (moved.size === 0) return;
+  for (const [from, to] of moved) {
+    moveDraft(from, to);
+    renameBreakpoints(from, to);
+    renameBookmarks(from, to);
+  }
   for (const [pane, p] of shown) if (p && moved.has(p)) shown.set(pane, moved.get(p) ?? p);
   const map = (p: string): string => moved.get(p) ?? p;
   useEditorStore.setState((s) => {
@@ -586,6 +632,10 @@ export async function closeTab(pane: number, path: string): Promise<boolean> {
   }
 
   const rec = docs.get(path);
+  if (!elsewhere) {
+    const at = placeOf(path, rec?.states.get(pane));
+    rememberClosed({ path, index: s.panes[pane].tabs.indexOf(path), at: at.line > 0 ? at : null });
+  }
   rec?.states.delete(pane);
   rec?.scroll.delete(pane);
   if (pendingReveal.get(pane)?.path === path) pendingReveal.delete(pane);
@@ -622,6 +672,38 @@ export async function closeTab(pane: number, path: string): Promise<boolean> {
   if (pane === useEditorStore.getState().focused) pendingFocus.add(pane);
   scheduleCursor();
   return true;
+}
+
+/** Already open, or still on disk. */
+const canOpen = async (path: string): Promise<boolean> =>
+  useEditorStore.getState().meta[path] !== undefined || (await fsService.stat(path).then((s) => s.exists, () => false));
+
+/** ⇧⌘T: the tab closed last comes back in its place, with the cursor where it was. */
+export async function reopenClosedTab(): Promise<void> {
+  for (let tab = takeClosed(); tab; tab = takeClosed()) {
+    const { path, index, at } = tab;
+    if (useEditorStore.getState().meta[path] || !(await canOpen(path))) continue;
+    await openFile(path, at ?? {});
+    useEditorStore.setState((s) => ({
+      panes: s.panes.map((p, i) => {
+        if (i !== s.focused || !p.tabs.includes(path)) return p;
+        const tabs = p.tabs.filter((t) => t !== path);
+        tabs.splice(Math.min(index, tabs.length), 0, path);
+        return { ...p, tabs };
+      }),
+    }));
+    return;
+  }
+  notify('No closed tab to reopen.');
+}
+
+/** ⌃- and ⌃⇧-: where the cursor was before, in this or another file. */
+export function goToPlace(step: -1 | 1): Promise<void> {
+  return travel(step, async ({ path, line, column }) => {
+    if (!(await canOpen(path))) return false;
+    await openFile(path, line > 0 ? { line, column } : {});
+    return true;
+  });
 }
 
 function movePaneStates(from: number, to: number): void {
@@ -750,11 +832,15 @@ export async function closeAllDocuments(): Promise<boolean> {
       return false;
     }
   }
+  // Saved, or not wanted: nothing of it may come back.
+  await dropDrafts();
   resetEditor();
   return true;
 }
 
 export function resetEditor(): void {
+  forgetClosed();
+  forgetPlaces();
   docs.clear();
   pendingReveal.clear();
   pendingFocus.clear();
@@ -776,6 +862,14 @@ export function applyWordWrap(on: boolean): void {
   }
 }
 
+export function applySticky(on: boolean): void {
+  for (const rec of docs.values()) {
+    rec.config = { ...rec.config, sticky: on };
+    rec.extensions = buildExtensions(rec.config, rec.languageExt, rec.lspExt);
+    if (!rec.config.large) reconfigureDoc(rec, { effects: stickyCompartment.reconfigure(on ? stickyScroll() : []) });
+  }
+}
+
 export function remeasureEditors(): void {
   for (const v of views.values()) v.requestMeasure();
 }
@@ -787,6 +881,49 @@ export function setDocLspExtension(path: string, ext: Extension): void {
   rec.lspExt = ext;
   rec.extensions = buildExtensions(rec.config, rec.languageExt, ext);
   reconfigureDoc(rec, { effects: lspCompartment.reconfigure(ext) });
+}
+
+/** Edits an open document wherever it is shown, or behind another tab; ⌘Z takes it back. */
+export function editDoc(path: string, changes: ChangeSpec): boolean {
+  const rec = docs.get(path);
+  if (!rec || rec.config.readonly) return false;
+  const view = paneView(path);
+  if (view) {
+    view.dispatch({ changes, userEvent: 'input.refactor' });
+    return true;
+  }
+  const before = rec.latest.doc;
+  const set = rec.latest.changes(changes);
+  for (const [pane, st] of rec.states) rec.states.set(pane, st.update({ changes: set, userEvent: 'input.refactor' }).state);
+  rec.latest = rec.states.values().next().value ?? rec.latest.update({ changes: set }).state;
+  emitDocEvent({ type: 'edited', path, changes: set, before });
+  emitDocChange(path);
+  scheduleDirtyCheck(path);
+  scheduleAutoSave(path);
+  return true;
+}
+
+/** Puts text that was never saved back into its file, as an edit: still unsaved. */
+export async function bringBack(d: Draft): Promise<'back' | 'same' | 'failed'> {
+  if (!docs.has(d.path)) await openFile(d.path, { focus: false });
+  const rec = docs.get(d.path);
+  if (!rec) return 'failed';
+  const text = Text.of(d.content.split('\n'));
+  if (rec.latest.doc.eq(text)) return 'same';
+  // Something was typed since: that is newer.
+  if (isDirty(d.path) || rec.config.readonly) return 'failed';
+  editDoc(d.path, { from: 0, to: rec.latest.doc.length, insert: text });
+  // The file was changed since by something else: the user picks which one stays.
+  if (rec.mtimeMs !== d.mtimeMs) patchMeta(d.path, { conflict: 'changed' });
+  return 'back';
+}
+
+/** F9, and what else needs the focused editor's line. */
+export function cursorPlace(): { path: string; line: number; state: EditorState } | null {
+  const s = useEditorStore.getState();
+  const path = shown.get(s.focused);
+  const view = views.get(s.focused);
+  return path && view ? { path, state: view.state, line: view.state.doc.lineAt(view.state.selection.main.head).number } : null;
 }
 
 /** Applies a transaction spec (e.g. diagnostics) to every pane state of a document. */

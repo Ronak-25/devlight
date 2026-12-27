@@ -12,6 +12,7 @@ import {
   type RpcMessage,
   type ServerCapabilities,
   type TextDocumentContentChangeEvent,
+  type WorkspaceEdit,
 } from './protocol';
 
 export interface Transport {
@@ -21,6 +22,8 @@ export interface Transport {
 export interface ClientHandlers {
   /** Notifications from the server (diagnostics, progress, messages). */
   onNotification(method: string, params: unknown): void;
+  /** The server asks to change files (`workspace/applyEdit`). */
+  onApplyEdit?(edit: WorkspaceEdit): Promise<{ applied: boolean; failureReason?: string }>;
 }
 
 export class RequestError extends Error {
@@ -145,8 +148,8 @@ export class LspClient {
         result = null;
         break;
       case 'workspace/applyEdit':
-        // Server-initiated edits (code actions, refactors) are not supported yet.
-        result = { applied: false, failureReason: 'DevLite does not apply server edits yet' };
+        // The second half of a quick fix; refused at any other time.
+        result = (await this.handlers.onApplyEdit?.((params as { edit: WorkspaceEdit }).edit)) ?? { applied: false, failureReason: 'not asked for' };
         break;
       default:
         error = { code: -32601, message: `Unhandled method ${method}` };
@@ -170,7 +173,7 @@ export class LspClient {
         capabilities: {
           general: { positionEncodings: ['utf-16'] },
           window: { workDoneProgress: true },
-          workspace: { configuration: true, workspaceFolders: true, applyEdit: false },
+          workspace: { configuration: true, workspaceFolders: true, applyEdit: true, workspaceEdit: { documentChanges: true } },
           textDocument: {
             synchronization: { didSave: true, willSave: false, willSaveWaitUntil: false, dynamicRegistration: false },
             completion: {
@@ -184,9 +187,24 @@ export class LspClient {
               },
             },
             hover: { contentFormat: ['markdown', 'plaintext'] },
+            signatureHelp: {
+              contextSupport: true,
+              signatureInformation: { documentationFormat: ['plaintext', 'markdown'], parameterInformation: { labelOffsetSupport: true }, activeParameterSupport: true },
+            },
             definition: { linkSupport: true },
             references: {},
             formatting: {},
+            rename: { prepareSupport: true },
+            codeAction: {
+              codeActionLiteralSupport: {
+                codeActionKind: { valueSet: ['', 'quickfix', 'refactor', 'refactor.extract', 'refactor.inline', 'refactor.rewrite', 'source', 'source.organizeImports'] },
+              },
+              isPreferredSupport: true,
+              disabledSupport: true,
+              dataSupport: true,
+              resolveSupport: { properties: ['edit'] },
+            },
+            documentSymbol: { hierarchicalDocumentSymbolSupport: true },
             publishDiagnostics: { relatedInformation: false, versionSupport: true },
           },
         },
@@ -230,6 +248,12 @@ export class LspClient {
 
   isOpen(path: string): boolean {
     return this.docs.has(path);
+  }
+
+  /** The version of the text the server has; null when it is not the latest. */
+  version(path: string): number | null {
+    const d = this.docs.get(path);
+    return d && !d.pending ? d.version : null;
   }
 
   didOpen(path: string, languageId: string, text: Text): void {

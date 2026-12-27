@@ -1,0 +1,218 @@
+.code-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  &__bar {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 10px;
+    min-height: 36px;
+    padding: 0 8px;
+    border-bottom: 1px solid var(--border);
+  }
+  &__title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12.5px;
+    font-weight: 500;
+  }
+  &__remote {
+    flex: none;
+    font-size: 12px;
+    color: var(--success);
+  }
+  &__close::before {
+    content: '';
+    display: block;
+    width: 13px;
+    height: 13px;
+    background: currentColor;
+    -webkit-mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round'><path d='M4 4l8 8M12 4l-8 8'/></svg>") center / contain no-repeat;
+    mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round'><path d='M4 4l8 8M12 4l-8 8'/></svg>") center / contain no-repeat;
+  }
+  &__ended {
+    flex: none;
+    margin: 0;
+    padding: 7px 14px;
+    font-size: 12.5px;
+    color: var(--warning);
+  }
+  &__screen {
+    flex: 1;
+    min-height: 0;
+    .terminal-view {
+      padding-left: 10px;
+    }
+  }
+  &__start {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 14px 14px 8px;
+  }
+  &__switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    border-color: transparent;
+    background: none;
+    color: var(--fg-muted);
+    &.is-on {
+      color: var(--fg);
+    }
+  }
+  &__hint {
+    margin: 0;
+    padding: 0 14px 12px;
+    font-size: 12.5px;
+    line-height: 1.45;
+    color: var(--fg-muted);
+  }
+  &__list {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding: 6px 0;
+    border-top: 1px solid var(--border);
+  }
+  &__chat {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    min-height: 32px;
+    padding: 0 14px;
+    border: 0;
+    background: none;
+    color: var(--fg);
+    font: inherit;
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+    &:hover {
+      background: var(--bg-hover);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: -2px;
+    }
+  }
+  &__name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  &__when {
+    flex: none;
+    font-size: 12px;
+    color: var(--fg-muted);
+  }
+  &__chat.is-live &__when {
+    color: var(--success);
+  }
+  &__none {
+    padding: 18px 16px;
+    p {
+      margin: 0 0 14px;
+      line-height: 1.5;
+    }
+    div {
+      display: flex;
+      gap: 8px;
+    }
+  }
+}
+
+.code-panel {
+  &__state {
+    flex: none;
+    font-size: 12px;
+    color: var(--fg-muted);
+    &.is-asks {
+      color: var(--warning);
+      font-weight: 600;
+    }
+  }
+  &__changes {
+    flex: none;
+  }
+  &__file {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding-right: 8px;
+    &:hover {
+      background: var(--bg-hover);
+    }
+    &.is-shown {
+      background: var(--bg-active);
+    }
+  }
+  &__open {
+    display: flex;
+    flex: 1;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+    padding: 8px 4px 8px 14px;
+    border: 0;
+    background: none;
+    color: var(--fg);
+    font: inherit;
+    font-size: 12.5px;
+    text-align: left;
+    cursor: pointer;
+    .code-panel__name {
+      flex: 0 1 auto;
+    }
+  }
+  &__dir {
+    flex: 1 10 0;
+    overflow: hidden;
+    color: var(--fg-muted);
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  &__what {
+    flex: none;
+    font-size: 12px;
+    color: var(--fg-muted);
+    &.is-new {
+      color: var(--success);
+    }
+  }
+  &__act {
+    flex: none;
+    height: 24px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--radius);
+    background: none;
+    color: var(--accent-text);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+    &.is-undo {
+      color: var(--danger);
+    }
+    &:hover:not(:disabled) {
+      background: var(--bg-active);
+    }
+    &:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+  }
+  &__files {
+    border-top: 0;
+  }
+}

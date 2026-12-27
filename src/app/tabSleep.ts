@@ -7,6 +7,9 @@ import { holdCalls, releaseCalls } from '../services/ipc';
 import { kv } from '../services/kv';
 import { workspaceService } from '../services/workspace';
 import { useDialogStore } from '../stores/dialog';
+import { embeddedCount } from '../modules/terminal/terminalActions';
+import { useDebugStore } from '../modules/debug/debugStore';
+import { useTestStore } from '../modules/testing/testStore';
 import { useLayoutStore, type PanelId, type RightView } from '../stores/layout';
 import { useUiStore, type BottomView, type SidebarView } from '../stores/ui';
 import { useWorkspaceStore } from '../stores/workspace';
@@ -31,7 +34,7 @@ interface SavedPage {
   explorer: { expanded: string[]; selected: string | null };
   layout: { visible: Record<PanelId, boolean>; size: Record<PanelId, number>; rightView: RightView };
   ui: { sidebar: SidebarView; bottom: BottomView; apiOpen: boolean; apiTab: boolean };
-  git: { diff: DiffTarget | null; diffShown: boolean; graph: boolean };
+  git: { diff: DiffTarget | null; diffShown: boolean; graph: boolean; history?: { repo: string; path: string; saves?: boolean } | null };
 }
 
 /** By the project's id: the store takes no paths in its keys. */
@@ -44,9 +47,12 @@ export async function keepsAwake(): Promise<string | null> {
   if (dirtyPaths().length > 0) return 'unsaved files';
   if (Object.values(useEditorStore.getState().meta).some((m) => m.dirty || m.conflict !== 'none')) return 'a file to settle';
   if (useTerminalStore.getState().tabs.length > 0) return 'terminals';
+  if (embeddedCount() > 0) return 'Claude Code';
+  if (useTestStore.getState().running) return 'tests';
+  if (useDebugStore.getState().status !== 'idle') return 'the debugger';
   if (useDialogStore.getState().current) return 'a question';
   const git = useGitStore.getState();
-  if (git.busy || git.amend || git.message.trim()) return 'a commit being written';
+  if (git.busy || git.amend || git.message.trim() || Object.keys(git.drafts).length > 0) return 'a commit being written';
   const search = useSearchStore.getState();
   if (search.running || search.replacing || search.options.query) return 'a search';
   const db = useDbStore.getState();
@@ -70,7 +76,7 @@ async function save(root: string): Promise<SavedPage> {
   const { saveEditor } = await import('../modules/editor/editorWake');
   const { visible, size, rightView } = useLayoutStore.getState();
   const { sidebar, bottom, apiOpen, apiTab } = useUiStore.getState();
-  const { diff, diffShown, graph } = useGitStore.getState();
+  const { diff, diffShown, graph, history } = useGitStore.getState();
   const { expanded, selected } = useExplorerStore.getState();
   return {
     version: 1,
@@ -80,7 +86,7 @@ async function save(root: string): Promise<SavedPage> {
     explorer: { expanded: Object.keys(expanded).filter((p) => expanded[p]), selected },
     layout: { visible, size, rightView },
     ui: { sidebar, bottom, apiOpen, apiTab },
-    git: { diff, diffShown, graph },
+    git: { diff, diffShown, graph, history },
   };
 }
 

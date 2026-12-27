@@ -282,7 +282,7 @@ body.api-resizing {
     &.is-active {
       background: var(--bg);
       color: var(--fg);
-      box-shadow: inset 0 -2px 0 var(--accent), 1px 0 0 var(--border), -1px 0 0 var(--border);
+      box-shadow: inset 0 2px 0 var(--accent), 1px 0 0 var(--border), -1px 0 0 var(--border);
     }
   }
   &__label {
@@ -559,8 +559,6 @@ body.api-resizing {
     color: var(--fg-subtle);
     font-size: 11px;
     font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
   }
   &__none {
     margin: 6px 14px;
@@ -698,8 +696,6 @@ body.api-resizing {
     color: var(--fg-subtle);
     font-size: 11px;
     font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
   }
   &__status {
     flex: none;
@@ -1074,8 +1070,7 @@ body.api-resizing {
       color: var(--fg);
     }
     &.is-active {
-      color: var(--fg);
-      font-weight: 600;
+      color: var(--fg-strong);
       box-shadow: inset 0 -2px 0 var(--accent);
     }
   }
@@ -1118,8 +1113,6 @@ body.api-resizing {
   color: var(--fg-subtle);
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
   & + * {
     margin-bottom: 14px;
   }
@@ -1369,6 +1362,7 @@ body.api-resizing {
     justify-content: center;
     padding: 24px;
     text-align: center;
+    container: api-empty / size;
   }
   &__bar {
     display: flex;
@@ -1470,7 +1464,17 @@ body.api-resizing {
   }
 }
 
-// Empty, loading and cancelled states.
+// Empty, loading and cancelled states. In a short pane the picture, then the shortcuts, give way.
+@container api-empty (max-height: 220px) {
+  .api-empty__art {
+    display: none;
+  }
+}
+@container api-empty (max-height: 120px) {
+  .api-empty .api-empty__keys {
+    display: none;
+  }
+}
 .api-empty {
   display: flex;
   flex-direction: column;
@@ -1496,11 +1500,10 @@ body.api-resizing {
   &__art {
     display: grid;
     place-items: center;
-    width: 64px;
-    height: 64px;
-    border-radius: 20px;
-    background: linear-gradient(145deg, var(--accent-soft), transparent);
-    box-shadow: inset 0 0 0 1px var(--accent-soft);
+    width: 56px;
+    height: 56px;
+    border-radius: var(--radius-xl);
+    background: var(--accent-soft);
     color: var(--accent-text);
     &::before {
       @include mask($i-plane, 28px);

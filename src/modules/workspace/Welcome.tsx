@@ -30,23 +30,10 @@ export function Welcome() {
       <button type="button" className="btn btn--primary" onClick={() => void pick()} disabled={busy}>
         Open Folder…
       </button>
-      {/* Keyboard reference only (the shortcuts are registered in App.tsx). */}
-      <dl className="welcome__keys" aria-label="Keyboard shortcuts">
-        {SHORTCUTS.map(([keys, label]) => (
-          <div key={label}>
-            <dt>{label}</dt>
-            <dd>
-              {keys.map((k) => (
-                <kbd key={k}>{k}</kbd>
-              ))}
-            </dd>
-          </div>
-        ))}
-      </dl>
       <section className="welcome__recent" aria-label="Recent projects">
         <h2>Recent</h2>
         {recent.length === 0 ? (
-          <p className="muted">No recent projects.</p>
+          <p className="muted">Projects you open are listed here.</p>
         ) : (
           <ul>
             {recent.map((p) => (
@@ -71,6 +58,19 @@ export function Welcome() {
           </ul>
         )}
       </section>
+      {/* Keyboard reference only (the shortcuts are registered in App.tsx). */}
+      <dl className="welcome__keys" aria-label="Keyboard shortcuts">
+        {SHORTCUTS.map(([keys, label]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>
+              {keys.map((k) => (
+                <kbd key={k}>{k}</kbd>
+              ))}
+            </dd>
+          </div>
+        ))}
+      </dl>
     </div>
   );
 }

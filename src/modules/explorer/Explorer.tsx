@@ -9,6 +9,9 @@ import { collapseAll, collapseDir, expandDir, loadDir, selectPath, toggleDir, us
 import { createEntry, renameEntry, trashEntry } from './fileActions';
 import { fileIconKey, folderKind } from './fileIcon';
 import { treeGuides, type RowGuides } from './treeGuides';
+import { openFileHistory, openLocalHistory } from '../git/gitActions';
+import { repoOf, useGitStore } from '../git/gitStore';
+import { LETTER, MARK_NAME, markFor, treeStatus } from '../git/treeStatus';
 import { isMarkdownPath, showPreview } from '../markdown/previewActions';
 
 const ROW_HEIGHT = 22;
@@ -27,6 +30,21 @@ export function Explorer({ root }: { root: string }) {
     return { path: row.entry.path.slice(0, row.entry.path.lastIndexOf('/')), column: row.depth - 1 };
   }, [rows, selected]);
   const selectedIndex = useMemo(() => rows.findIndex((r) => r.entry.path === selected), [rows, selected]);
+
+  const gitRoot = useGitStore((s) => s.repo);
+  const gitStatus = useGitStore((s) => s.status);
+  const gitOthers = useGitStore((s) => s.others);
+  const git = useMemo(
+    () =>
+      treeStatus(
+        [
+          ...(gitRoot && gitStatus ? [{ root: gitRoot, entries: gitStatus.entries }] : []),
+          ...Object.entries(gitOthers).flatMap(([r, entries]) => (r === gitRoot ? [] : [{ root: r, entries }])),
+        ],
+        root,
+      ),
+    [gitRoot, gitStatus, gitOthers, root],
+  );
 
   const activate = useCallback((row: TreeRow) => {
     selectPath(row.entry.path);
@@ -60,6 +78,10 @@ export function Explorer({ root }: { root: string }) {
           { label: 'Rename…', run: () => void renameEntry(path) },
           { label: 'Move to Trash', danger: true, run: () => void trashEntry(path) },
           'separator',
+          ...(row.entry.kind === 'file' && repoOf(useGitStore.getState().repos, path)
+            ? [{ label: 'File History', run: () => openFileHistory(path) }]
+            : []),
+          ...(row.entry.kind === 'file' ? [{ label: 'Saved Versions', run: () => openLocalHistory(path) }] : []),
           { label: 'Copy Path', run: () => void copy(path) },
           { label: 'Copy Relative Path', run: () => void copy(relativeTo(path, root)) },
         );
@@ -147,14 +169,18 @@ export function Explorer({ root }: { root: string }) {
         className="explorer__list"
         onKeyDown={onKeyDown}
         onContextMenu={onBackgroundMenu}
-        renderRow={(row, index) => (
+        renderRow={(row, index) => {
+          const folder = row.entry.kind === 'dir';
+          const mark = markFor(git, row.entry.path, folder);
+          return (
           <div
             className={`tree-row ${row.entry.path === selected ? 'is-selected' : ''}`}
             style={{ paddingLeft: 6 + row.depth * 14, '--depth': row.depth } as CSSProperties}
             role="treeitem"
             aria-expanded={row.entry.kind === 'dir' ? row.expanded : undefined}
             aria-selected={row.entry.path === selected}
-            title={row.entry.path}
+            title={mark ? `${row.entry.path}\n${folder ? 'Has changes' : `Git: ${MARK_NAME[mark]}`}` : row.entry.path}
+            data-git={mark}
             onClick={() => activate(row)}
             onContextMenu={(e) => {
               e.preventDefault();
@@ -183,8 +209,10 @@ export function Explorer({ root }: { root: string }) {
               aria-hidden="true"
             />
             <span className={`tree-row__name ${row.entry.isSymlink ? 'is-link' : ''}`}>{row.entry.name}</span>
+            {mark ? <span className={`tree-row__git ${folder ? 'is-dot' : ''}`}>{folder ? null : LETTER[mark]}</span> : null}
           </div>
-        )}
+          );
+        }}
       />
     </div>
   );

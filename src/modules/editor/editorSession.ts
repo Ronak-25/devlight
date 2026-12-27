@@ -8,6 +8,7 @@
  */
 import { kv } from '../../services/kv';
 import { useWorkspaceStore } from '../../stores/workspace';
+import { restoreDrafts, startDrafts } from './drafts';
 import { openFile } from './editorApi';
 import { useEditorStore } from './editorStore';
 import type { Workspace } from '../../types/ipc';
@@ -67,6 +68,13 @@ function parse(raw: unknown): EditorSession | null {
   };
 }
 
+async function reopen(project: Workspace): Promise<void> {
+  await restore(project);
+  // What was typed and not saved when DevLite ended without asking.
+  const current = (): boolean => useWorkspaceStore.getState().current?.root === project.root;
+  if (current()) await restoreDrafts(current);
+}
+
 async function restore(project: Workspace): Promise<void> {
   const { id, root } = project;
   restoring = true;
@@ -114,16 +122,18 @@ export function startEditorSession(): () => void {
   });
   const open = useWorkspaceStore.getState().current;
   let lastRoot = open?.root;
-  if (open) void restore(open);
+  if (open) void reopen(open);
   const unWs = useWorkspaceStore.subscribe((s) => {
     const root = s.current?.root;
     if (root === lastRoot) return;
     lastRoot = root;
     held = false;
     clearTimeout(timer); // a late write would mix two projects' files
-    if (s.current) void restore(s.current);
+    if (s.current) void reopen(s.current);
   });
+  const unDrafts = startDrafts();
   return () => {
+    unDrafts();
     started = false;
     clearTimeout(timer);
     unEditor();

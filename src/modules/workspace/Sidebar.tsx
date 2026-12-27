@@ -3,6 +3,7 @@ import { SearchView } from '../search/SearchView';
 import { lazy, Suspense } from 'react';
 import { setApiOpen, setSidebar, useUiStore, type SidebarView } from '../../stores/ui';
 import { changeCount, useGitStore } from '../git/gitStore';
+import { openSettings } from '../settings/openSettings';
 import { useLayoutStore } from '../../stores/layout';
 
 const SourceControlView = lazy(() => import('../git/SourceControlView').then((m) => ({ default: m.SourceControlView })));
@@ -61,13 +62,16 @@ export function Sidebar({ root, open = true }: { root: string | null; open?: boo
             POSTMAN
           </button>
         ) : null}
+        <button type="button" className="sidebar__tab sidebar__tab--settings" data-view="settings" title="Settings (⌘,)" onClick={openSettings}>
+          Settings
+        </button>
       </header>
       {open ? (
         <div className="sidebar__card">
           <h2 className="sidebar__title">{VIEWS.find(([id]) => id === view)?.[1]}</h2>
           <div className="panel__body">
             {!root ? (
-              <p className="muted pad">No folder open.</p>
+              <p className="muted pad">Open a folder to see its files here.</p>
             ) : view === 'explorer' ? (
               <Explorer root={root} />
             ) : view === 'search' ? (

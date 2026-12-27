@@ -17,9 +17,16 @@ import {
 } from '@codemirror/view';
 import type { IndentInfo } from './indent';
 import { devliteTheme } from './theme';
+import { gitMarks } from './gitMarks';
+import { lineNumberEvents, runMarks } from './runMarks';
 import { findWidget } from './findWidget';
 import { devliteHighlighting } from '../languages/highlight';
 import { claudeEditor } from '../ai/editorAi';
+import { bookmarkMarks } from './bookmarkMarks';
+import { colorSquares } from './colors';
+import { linkedTags } from './linkedTags';
+import { snippets } from './snippets';
+import { stickyScroll } from './sticky';
 
 /** Files above this size skip the most expensive per-keystroke extensions. */
 export const LARGE_FILE_BYTES = 2 * 1024 * 1024;
@@ -30,6 +37,8 @@ export const wrapCompartment = new Compartment();
 export const languageCompartment = new Compartment();
 /** Holds language-server features for the document; empty until a server is attached. */
 export const lspCompartment = new Compartment();
+/** Reconfigured live when the setting changes. */
+export const stickyCompartment = new Compartment();
 
 export interface DocConfig {
   languageId: string;
@@ -37,14 +46,19 @@ export interface DocConfig {
   large: boolean;
   indent: IndentInfo;
   wordWrap: boolean;
+  sticky: boolean;
 }
 
 export function buildExtensions(cfg: DocConfig, language: Extension, lsp: Extension = []): Extension[] {
   const ext: Extension[] = [
-    lineNumbers(),
+    runMarks(),
+    bookmarkMarks(),
+    lineNumbers({ domEventHandlers: lineNumberEvents }),
     highlightActiveLineGutter(),
     highlightSpecialChars(),
     history(),
+    // After the numbers: the marks touch the text's side, as in VS Code.
+    gitMarks(),
     foldGutter(),
     languageCompartment.of(language),
     lspCompartment.of(lsp),
@@ -75,9 +89,9 @@ export function buildExtensions(cfg: DocConfig, language: Extension, lsp: Extens
     wrapCompartment.of(cfg.wordWrap ? EditorView.lineWrapping : []),
     devliteTheme,
   ];
-  if (!cfg.large) ext.push(highlightSelectionMatches());
+  if (!cfg.large) ext.push(highlightSelectionMatches(), colorSquares(), stickyCompartment.of(cfg.sticky ? stickyScroll() : []));
   if (cfg.readonly) ext.push(EditorState.readOnly.of(true));
   // Claude: ⌘K inline edit and suggestions while typing (both do nothing in read-only files).
-  else ext.push(claudeEditor());
+  else ext.push(claudeEditor(), snippets(), linkedTags());
   return ext;
 }

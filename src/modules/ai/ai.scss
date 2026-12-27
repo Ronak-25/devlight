@@ -57,9 +57,8 @@ $i-tool: "#{$svg}<path d='M9.75 2.5a3.25 3.25 0 00-3.1 4.25L2.5 10.9a1.4 1.4 0 0
     font-size: 12px;
     cursor: pointer;
     &.is-on {
-      background: var(--bg-elev);
-      color: var(--fg);
-      box-shadow: var(--shadow-sm);
+      background: var(--bg-active);
+      color: var(--fg-strong);
     }
     &:disabled:not(.is-on) {
       opacity: 0.5;
@@ -690,7 +689,6 @@ $i-tool: "#{$svg}<path d='M9.75 2.5a3.25 3.25 0 00-3.1 4.25L2.5 10.9a1.4 1.4 0 0
       font-size: 12px;
       font-weight: 600;
       color: var(--fg-muted);
-      text-transform: uppercase;
       letter-spacing: 0.05em;
     }
     p {

@@ -5,12 +5,15 @@ import { useLayoutStore, type RightView } from '../stores/layout';
 const MarkdownPreview = lazy(() => import('../modules/markdown/MarkdownPreview'));
 const ClaudePanel = lazy(() => import('../modules/ai/ClaudePanel'));
 
+const ClaudeCode = lazy(() => import('../modules/claudeCode/ClaudeCode'));
+
 const VIEWS: ReadonlyArray<readonly [RightView, string]> = [
   ['preview', 'Preview'],
   ['claude', 'Claude'],
+  ['code', 'Claude Code'],
 ];
 
-/** The right-hand panel: the Markdown preview or the Claude chat, as tabs. */
+/** The right-hand panel: the Markdown preview, the Claude chat or Claude Code, as tabs. */
 export function RightPanel() {
   const view = useLayoutStore((s) => s.rightView);
   const show = useLayoutStore((s) => s.showRight);
@@ -36,7 +39,7 @@ export function RightPanel() {
         </div>
       </header>
       <div className="panel__body" id="right-panel-body" role="tabpanel" aria-labelledby={`right-tab-${view}`}>
-        <Suspense fallback={null}>{view === 'claude' ? <ClaudePanel /> : <MarkdownPreview />}</Suspense>
+        <Suspense fallback={null}>{view === 'code' ? <ClaudeCode /> : view === 'claude' ? <ClaudePanel /> : <MarkdownPreview />}</Suspense>
       </div>
     </section>
   );

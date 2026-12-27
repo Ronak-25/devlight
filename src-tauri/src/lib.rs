@@ -2,23 +2,31 @@
 
 #[cfg(feature = "ai")]
 pub mod ai;
+pub mod claude_changes;
+pub mod claude_code;
 pub mod commands;
 #[cfg(feature = "db")]
 pub mod database;
+pub mod debug;
+pub mod editorconfig;
 pub mod error;
 pub mod filesystem;
 pub mod git;
+pub mod github;
 pub mod http;
 pub mod lsp;
 pub mod markdown;
 pub mod menu;
+pub mod notify;
 pub mod perf;
+pub mod proc;
 pub mod resources;
 pub mod runtimes;
 pub mod shell_env;
 pub mod state;
 pub mod tasks;
 pub mod terminal;
+pub mod testing;
 pub mod workspace;
 
 use tauri::Manager;
@@ -31,6 +39,7 @@ macro_rules! app_handlers {
     ($($extra:path),* $(,)?) => {
         tauri::generate_handler![
             commands::app::app_info,
+            commands::update::update_check,
             commands::app::mark_ready,
             commands::app::quit_app,
             commands::app::bench_log,
@@ -73,6 +82,8 @@ macro_rules! app_handlers {
             commands::http::http_send,
             commands::http::http_cancel,
             commands::http::http_pick_file,
+            commands::git::git_repos,
+            commands::git::git_operation,
             commands::git::git_status,
             commands::git::git_stage,
             commands::git::git_unstage,
@@ -92,6 +103,11 @@ macro_rules! app_handlers {
             commands::git::git_diff,
             commands::git::git_log,
             commands::git::git_commit_details,
+            commands::git::git_apply_block,
+            commands::git::git_base,
+            commands::git::git_file_log,
+            commands::git::git_commit_diff,
+            commands::git::git_blame_line,
             commands::lsp::lsp_resolve,
             commands::lsp::lsp_start,
             commands::lsp::lsp_send,
@@ -107,11 +123,33 @@ macro_rules! app_handlers {
             commands::terminal::terminal_write,
             commands::terminal::terminal_resize,
             commands::terminal::terminal_busy,
+            commands::terminal::terminal_find_file,
             commands::terminal::terminal_close,
             commands::terminal::runtime_list,
             commands::terminal::task_list,
             commands::terminal::task_run,
             commands::resources::resources_snapshot,
+            commands::dev::history_list,
+            commands::dev::history_read,
+            commands::dev::draft_set,
+            commands::dev::draft_list,
+            commands::dev::editor_rules,
+            commands::dev::test_run,
+            commands::dev::test_stop,
+            commands::dev::debug_start,
+            commands::dev::debug_send,
+            commands::dev::debug_stop,
+            commands::dev::debug_build,
+            commands::dev::github_list,
+            commands::dev::github_create,
+            commands::dev::github_checkout,
+            commands::dev::claude_code_info,
+            commands::dev::claude_code_start,
+            commands::dev::claude_changes_list,
+            commands::dev::claude_changes_before,
+            commands::dev::claude_changes_settle,
+            commands::dev::notify_user,
+            commands::terminal::terminal_watch,
             $($extra,)*
         ]
     };
@@ -136,6 +174,7 @@ fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         commands::ai::ai_chat,
         commands::ai::ai_edit,
         commands::ai::ai_complete,
+        commands::ai::ai_commit_message,
         commands::ai::ai_cancel,
         commands::ai::ai_decide,
     ]
@@ -229,6 +268,8 @@ pub fn run() {
                         for (_, ws) in &all {
                             s.spawn(|| ws.terminals.close_all());
                             s.spawn(|| ws.lsp.stop_all());
+                            ws.debug.stop();
+                            ws.stop_run();
                         }
                         #[cfg(feature = "db")]
                         s.spawn(|| tauri::async_runtime::block_on(state.databases.close_all()));

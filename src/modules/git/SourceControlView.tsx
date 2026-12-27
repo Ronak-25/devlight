@@ -7,23 +7,31 @@ import { openFile } from '../editor/editorApi';
 import { fileIconKey } from '../explorer/fileIcon';
 import { expandDir, selectPath } from '../explorer/explorerStore';
 import {
+  abortOperation,
   commit,
+  continueOperation,
   discardChanges,
   fetchRemote,
+  openConflict,
   openCreateBranchFrom,
   openDiff,
+  openFileHistory,
   openGraph,
+  openPullRequests,
   popStash,
   promptCreateBranch,
   pull,
   push,
+  refreshAll,
   refreshStatus,
+  selectRepo,
   stage,
   stashChanges,
   sync,
   undoLastCommit,
   unstage,
 } from './gitActions';
+import { useWriting, writeMessage } from './commitMessage';
 import { groupEntries, statusLetter, useGitStore } from './gitStore';
 
 const MAX_ROWS_PER_GROUP = 1000;
@@ -39,8 +47,59 @@ const LETTER_TITLE: Record<string, string> = {
   '!': 'Conflict',
 };
 
-/** Source Control sidebar view, laid out like VS Code's. Every git operation runs only on a click. */
+/** Asks Claude for the commit message, only when clicked. */
+function WriteMessage() {
+  const writing = useWriting((s) => s.id !== null);
+  return (
+    <button
+      type="button"
+      className={`icon-btn scm__write ${writing ? 'is-busy' : ''}`}
+      title={writing ? 'Claude is writing: click to stop' : 'Write the message with Claude'}
+      aria-label={writing ? 'Stop writing the message' : 'Write the message with Claude'}
+      onClick={() => void writeMessage()}
+    />
+  );
+}
+
+/** The project's repositories, when there are several: the one picked is shown below. */
+function Repositories() {
+  const repos = useGitStore((s) => s.repos);
+  const repo = useGitStore((s) => s.repo);
+  const busy = useGitStore((s) => s.busy !== null);
+  if (repos.length < 2) return null;
+  return (
+    <div className="scm__repos" role="listbox" aria-label="Repositories">
+      {repos.map((r) => (
+        <button
+          key={r.root}
+          type="button"
+          role="option"
+          aria-selected={r.root === repo}
+          className="scm__repo"
+          title={`${r.root}\nBranch: ${r.branch ?? 'detached HEAD'}`}
+          disabled={busy && r.root !== repo}
+          onClick={() => selectRepo(r.root)}
+        >
+          <span className="scm__repo-name">{r.name}</span>
+          <span className="scm__repo-branch">{r.branch ?? 'detached'}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Source Control sidebar view: the repositories, then the one picked. */
 export function SourceControlView() {
+  return (
+    <>
+      <Repositories />
+      <RepositoryView />
+    </>
+  );
+}
+
+/** One repository, laid out like VS Code's. Every git operation runs only on a click. */
+function RepositoryView() {
   const view = useGitStore((s) => s.view);
   const status = useGitStore((s) => s.status);
   const busy = useGitStore((s) => s.busy);
@@ -79,7 +138,7 @@ export function SourceControlView() {
           className="btn btn--small"
           onClick={() => {
             useGitStore.setState({ statusError: null });
-            void refreshStatus();
+            void refreshAll();
           }}
         >
           Try Again
@@ -90,7 +149,7 @@ export function SourceControlView() {
   if (view === 'noGit')
     return <Empty title="Git is not installed" text="Install Git (for example with the Xcode Command Line Tools) to use Source Control." />;
   if (view === 'noRepo' || !status)
-    return <Empty title="No Git repository" text="This folder is not in a Git repository. Run git init in the terminal to create one." />;
+    return <Empty title="No Git repository" text="Neither this folder nor the folders in it are a Git repository. Run git init in the terminal to create one." />;
 
   const { branch } = status;
   const disabled = busy !== null;
@@ -154,8 +213,9 @@ export function SourceControlView() {
       { label: 'Create Branch…', run: () => void promptCreateBranch(), disabled: disabled || !branch.oid },
       { label: 'Create Branch From…', run: openCreateBranchFrom, disabled: disabled || !branch.oid },
       'separator',
+      { label: 'Pull Requests…', run: openPullRequests },
       { label: 'Open Git Graph', run: openGraph },
-      { label: 'Refresh', run: () => void refreshStatus() },
+      { label: 'Refresh', run: () => void refreshAll() },
     ]);
   };
 
@@ -165,8 +225,9 @@ export function SourceControlView() {
     <div className="scm">
       <div className="scm__toolbar" role="toolbar" aria-label="Source Control actions">
         <button type="button" className="icon-btn scm__tool scm__tool--commit" title="Commit (⌘↵)" aria-label="Commit" disabled={disabled} onClick={() => void commit()} />
-        <button type="button" className="icon-btn scm__tool scm__tool--refresh" title="Refresh" aria-label="Refresh" onClick={() => void refreshStatus()} />
+        <button type="button" className="icon-btn scm__tool scm__tool--refresh" title="Refresh" aria-label="Refresh" onClick={() => void refreshAll()} />
         <button type="button" className="icon-btn scm__tool scm__graph-btn" title="Git Graph" aria-label="Git Graph" onClick={openGraph} />
+        <button type="button" className="icon-btn scm__tool scm__tool--pulls" title="Pull Requests" aria-label="Pull Requests" onClick={openPullRequests} />
         <button type="button" className="icon-btn scm__tool scm__tool--more" title="More Actions…" aria-label="More Actions" onClick={moreMenu} />
       </div>
       <div className={`scm__progress ${busy ? 'is-on' : ''}`} aria-hidden="true" />
@@ -201,16 +262,28 @@ export function SourceControlView() {
       </div>
 
       {status.operation ? (
-        <p className="scm__banner scm__banner--warn">
-          A {status.operation} is in progress. Resolve the conflicts, stage the files, then commit (or abort it in the terminal).
-        </p>
+        <div className="scm__banner scm__banner--warn scm__operation">
+          <span>
+            A {status.operation} is in progress.{' '}
+            {groups.conflicts.length > 0 ? 'Resolve the conflicts and stage the files, then continue.' : 'No conflicts are left: continue to finish it.'}
+          </span>
+          <span className="scm__operation-actions">
+            <button type="button" className="btn btn--small" disabled={disabled || groups.conflicts.length > 0} onClick={() => void continueOperation()}>
+              Continue
+            </button>
+            <button type="button" className="btn btn--small" disabled={disabled} onClick={() => void abortOperation()}>
+              Abort
+            </button>
+          </span>
+        </div>
       ) : null}
 
       <div className="scm__commit">
         <textarea
           ref={box}
           className="input scm__message"
-          placeholder={`Message (⌘↵ to commit on “${branch.head ?? 'HEAD'}”)`}
+          placeholder="Message (⌘↵ to commit)"
+          title={`Commit on ${branch.head ?? 'a detached HEAD'}`}
           value={message}
           rows={1}
           spellCheck
@@ -218,6 +291,7 @@ export function SourceControlView() {
           onKeyDown={onKey}
           aria-label="Commit message"
         />
+        {total > 0 ? <WriteMessage /> : null}
         {amend ? (
           <div className="scm__amend-chip">
             Amending the last commit
@@ -298,13 +372,13 @@ function Group(props: {
   discard?: boolean;
 }) {
   const { id, title, entries, side, action, disabled, collapsed, onToggle, discard = false } = props;
-  const diff = useGitStore((s) => s.diff);
+  const diff = useGitStore((s) => (s.diff?.repo === s.repo ? s.diff : null));
   if (entries.length === 0) return null;
   const isCollapsed = collapsed[id] === true;
   const apply = (list: GitStatusEntry[]): void => void (action === 'stage' ? stage(list) : unstage(list));
   const root = (): string | undefined => useGitStore.getState().status?.repoRoot;
   const show = (e: GitStatusEntry): void =>
-    openDiff({ path: e.path, origPath: e.origPath, staged: side === 'index', conflicted: e.kind === 'unmerged' });
+    openDiff({ repo: useGitStore.getState().repo, path: e.path, origPath: e.origPath, staged: side === 'index', conflicted: e.kind === 'unmerged' });
 
   const rowMenu = (ev: MouseEvent, e: GitStatusEntry, letter: string): void => {
     ev.preventDefault();
@@ -312,6 +386,7 @@ function Group(props: {
     const items: MenuItem[] = [
       { label: 'Open Changes', run: () => show(e) },
       { label: 'Open File', run: () => void (r && openFile(`${r}/${e.path}`)), disabled: letter === 'D' },
+      { label: 'File History', run: () => r && openFileHistory(`${r}/${e.path}`), disabled: e.kind === 'untracked' },
       'separator',
       action === 'stage'
         ? { label: 'Stage Changes', run: () => apply([e]), disabled }
@@ -384,7 +459,11 @@ function Group(props: {
                 key={`${side}:${e.path}`}
                 className={`search-row scm__row ${open ? 'is-open' : ''}`}
                 title={`${e.origPath ? `${e.origPath} → ${e.path}` : e.path} • ${LETTER_TITLE[letter] ?? 'Changed'}`}
-                onClick={() => show(e)}
+                onClick={() => {
+                  const r = root();
+                  if (e.kind === 'unmerged' && r) void openConflict(r, e.path);
+                  else show(e);
+                }}
                 onContextMenu={(ev) => rowMenu(ev, e, letter)}
               >
                 <span className="tree-row__icon" data-icon={fileIconKey(name, 'file', false)} aria-hidden="true" />

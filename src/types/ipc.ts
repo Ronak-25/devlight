@@ -391,25 +391,30 @@ export interface CommandMap {
   cancel_search: { args: NoArgs; result: null };
   kv_get: { args: { key: string }; result: string | null };
   kv_set: { args: { key: string; value: string }; result: null };
-  git_status: { args: Record<string, never>; result: GitState };
-  git_stage: { args: { paths: string[] }; result: null };
+  /** Null: Git is not installed. `repo` in the calls below: a `root` of these. */
+  git_repos: { args: Record<string, never>; result: GitRepo[] | null };
+  /** Continues or aborts the merge, rebase, cherry-pick or revert in progress. */
+  git_operation: { args: { repo: string | null; abort: boolean }; result: null };
+  git_status: { args: { repo: string | null }; result: GitState };
+  git_stage: { args: { repo: string | null; paths: string[] }; result: null };
   read_image_file: { args: { path: string }; result: ArrayBuffer };
-  git_discard: { args: { paths: string[] }; result: null };
-  git_stash: { args: { message: string | null }; result: null };
-  git_stash_pop: { args: Record<string, never>; result: null };
-  git_stash_count: { args: Record<string, never>; result: number };
-  git_undo_last_commit: { args: Record<string, never>; result: null };
-  git_unstage: { args: { paths: string[] }; result: null };
-  git_commit: { args: { message: string; amend: boolean }; result: GitCommitResult };
-  git_push: { args: Record<string, never>; result: GitRemoteResult };
-  git_pull: { args: Record<string, never>; result: GitRemoteResult };
-  git_fetch: { args: Record<string, never>; result: GitRemoteResult };
-  git_branches: { args: Record<string, never>; result: GitBranch[] };
+  git_discard: { args: { repo: string | null; paths: string[] }; result: null };
+  git_stash: { args: { repo: string | null; message: string | null }; result: null };
+  git_stash_pop: { args: { repo: string | null }; result: null };
+  git_stash_count: { args: { repo: string | null }; result: number };
+  git_undo_last_commit: { args: { repo: string | null }; result: null };
+  git_unstage: { args: { repo: string | null; paths: string[] }; result: null };
+  git_commit: { args: { repo: string | null; message: string; amend: boolean }; result: GitCommitResult };
+  git_push: { args: { repo: string | null }; result: GitRemoteResult };
+  /** `mode`: how to join a branch and its remote when both have new commits. */
+  git_pull: { args: { repo: string | null; mode?: GitPullMode }; result: GitRemoteResult };
+  git_fetch: { args: { repo: string | null }; result: GitRemoteResult };
+  git_branches: { args: { repo: string | null }; result: GitBranch[] };
   /** `mode`: what to do with local changes that block the switch. */
-  git_checkout: { args: { name: string; remote: boolean; mode?: GitCheckoutMode }; result: null };
+  git_checkout: { args: { repo: string | null; name: string; remote: boolean; mode?: GitCheckoutMode }; result: null };
   /** `from`: a branch or tag to start from (default: the current commit). */
-  git_create_branch: { args: { name: string; from?: string }; result: null };
-  git_tags: { args: Record<string, never>; result: string[] };
+  git_create_branch: { args: { repo: string | null; name: string; from?: string }; result: null };
+  git_tags: { args: { repo: string | null }; result: string[] };
   http_send: { args: { request: HttpSendRequest }; result: HttpSendResponse };
   http_cancel: { args: { id: number }; result: null };
   http_pick_file: { args: Record<string, never>; result: string | null };
@@ -424,12 +429,21 @@ export interface CommandMap {
   db_query: { args: { id: number; script: string; maxRows: number | null; timeoutSecs: number | null }; result: DbQueryOutput };
   db_cancel: { args: { id: number }; result: boolean };
   db_tools: { args: Record<string, never>; result: DbTools };
-  git_log: { args: { skip: number; limit: number }; result: GitLog };
-  git_commit_details: { args: { hash: string }; result: GitCommitDetails };
+  git_log: { args: { repo: string | null; skip: number; limit: number }; result: GitLog };
+  git_commit_details: { args: { repo: string | null; hash: string }; result: GitCommitDetails };
   git_diff: {
-    args: { path: string; origPath: string | null; staged: boolean; conflicted: boolean };
+    args: { repo: string | null; path: string; origPath: string | null; staged: boolean; conflicted: boolean };
     result: GitDiffContents;
   };
+  update_check: { args: NoArgs; result: UpdateInfo };
+  git_apply_block: {
+    args: { repo: string | null; path: string; origPath: string | null; staged: boolean; block: GitBlock };
+    result: null;
+  };
+  git_base: { args: { repo: string | null; path: string; known: string | null }; result: GitBase };
+  git_file_log: { args: { repo: string | null; path: string; skip: number; limit: number }; result: GitFileLog };
+  git_commit_diff: { args: { repo: string | null; hash: string; path: string; origPath: string | null }; result: GitDiffContents };
+  git_blame_line: { args: { repo: string | null; path: string; line: number; text: string | null }; result: GitLineAuthor | null };
   lsp_resolve: { args: { languageId: string; path: string }; result: LspResolution };
   lsp_start: { args: { serverId: string; root: string; onMessage: Channel<string> }; result: LspStarted };
   lsp_send: { args: { instanceId: number; message: string }; result: null };
@@ -437,6 +451,36 @@ export interface CommandMap {
   lsp_doc_closed: { args: { instanceId: number }; result: null };
   lsp_status: { args: Record<string, never>; result: LspInstanceStatus[] };
   lsp_stop: { args: { instanceId: number }; result: null };
+  history_list: { args: { path: string }; result: FileVersion[] };
+  history_read: { args: { path: string; id: number }; result: string };
+  draft_set: { args: { path: string; content: string | null; mtimeMs: number }; result: null };
+  draft_list: { args: Record<string, never>; result: Draft[] };
+  editor_rules: { args: { path: string }; result: EditorRules | null };
+  test_run: { args: { path: string; name: string | null; group: boolean }; result: TestReport };
+  test_stop: { args: Record<string, never>; result: null };
+  debug_start: { args: { kind: DebugKind; onMessage: Channel<string> }; result: number };
+  debug_send: { args: { id: number; message: string }; result: null };
+  debug_stop: { args: Record<string, never>; result: null };
+  debug_build: { args: { path: string }; result: BuiltProgram[] };
+  github_list: { args: { repo: string | null }; result: PullRequests };
+  github_create: {
+    args: { repo: string | null; title: string; body: string; head: string; base: string; draft: boolean };
+    result: string;
+  };
+  github_checkout: { args: { repo: string | null; number: number }; result: null };
+  claude_code_info: { args: Record<string, never>; result: ClaudeCodeInfo };
+  claude_code_start: {
+    args: { resume: string | null; chat: string | null; remote: boolean; prompt: string | null; cols: number; rows: number; onData: Channel<ArrayBuffer> };
+    result: number;
+  };
+  claude_changes_list: { args: Record<string, never>; result: ClaudeChange[] };
+  claude_changes_before: { args: { path: string }; result: ClaudeBefore };
+  /** `before` null: the file as it is now. `live`: a chat is open and may be about to edit it. */
+  claude_changes_settle: { args: { path: string; before: string | null; live: boolean }; result: null };
+  /** False: the project is in view, so nothing was sent. */
+  notify_user: { args: { title: string; body: string }; result: boolean };
+  terminal_watch: { args: { on: boolean }; result: null };
+  ai_commit_message: { args: { id: string; model: string; repo: string | null }; result: string | null };
   check_run: { args: { tool: CheckTool; path: string | null }; result: CheckResult };
   format_prettier: { args: { path: string; text: string }; result: string | null };
   markdown_render: { args: { text: string; path: string | null }; result: RenderedMarkdown };
@@ -450,11 +494,12 @@ export interface CommandMap {
   ai_decide: { args: { id: string; toolId: string; approved: boolean }; result: null };
   open_external: { args: { url: string }; result: null };
   terminal_create: {
-    args: { cwd: string | null; cols: number; rows: number; onData: Channel<ArrayBuffer> };
+    args: { cwd: string | null; beside: number | null; cols: number; rows: number; onData: Channel<ArrayBuffer> };
     result: number;
   };
   terminal_write: { args: { id: number; data: string }; result: null };
   terminal_resize: { args: { id: number; cols: number; rows: number }; result: null };
+  terminal_find_file: { args: { id: number; path: string }; result: string | null };
   terminal_busy: { args: { id: number }; result: boolean };
   terminal_close: { args: { id: number }; result: null };
   runtime_list: { args: { refresh: boolean }; result: RuntimeReport };
@@ -519,6 +564,14 @@ export interface CheckResult {
   exitCode: number | null;
   elapsedMs: number;
   output: string;
+}
+
+/** A repository of the project: its folder's own, or one in a folder below it. */
+export interface GitRepo {
+  root: string;
+  name: string;
+  /** Null: detached HEAD. */
+  branch: string | null;
 }
 
 export interface GitBranchInfo {
@@ -587,6 +640,7 @@ export interface HttpSendResponse {
   timeMs: number;
 }
 
+export type GitPullMode = 'merge' | 'rebase';
 export type GitCheckoutMode = 'stash' | 'migrate' | 'force';
 
 export interface GitBranch {
@@ -607,6 +661,48 @@ export interface GitDiffContents {
   modifiedLabel: string;
 }
 
+
+/** The newest published release; `latest` is null while there is none. */
+export interface UpdateInfo {
+  current: string;
+  latest: string | null;
+  newer: boolean;
+  url: string | null;
+}
+
+/** One changed block, as shown. Lines count from 0; ends are exclusive. */
+export interface GitBlock {
+  oldFrom: number;
+  oldTo: number;
+  newFrom: number;
+  newTo: number;
+  oldLines: string[];
+  newLines: string[];
+}
+
+/** The staged text of a file. `same`: still the version asked with. */
+export type GitBase = { kind: 'same' } | { kind: 'none' } | { kind: 'text'; oid: string; text: string };
+
+export interface GitFileCommit extends GitLogCommit {
+  /** The file in that commit: it may have had another name. */
+  file: GitCommitFile;
+}
+
+export interface GitFileLog {
+  commits: GitFileCommit[];
+  hasMore: boolean;
+}
+
+export interface GitLineAuthor {
+  hash: string;
+  author: string;
+  /** Unix seconds. */
+  time: number;
+  summary: string;
+  /** The file's name in that commit, and before it. */
+  path: string;
+  origPath: string | null;
+}
 
 export interface GitLogCommit {
   hash: string;
@@ -641,4 +737,95 @@ export interface GitCommitDetails {
   message: string;
   files: GitCommitFile[];
   truncated: boolean;
+}
+
+/** A file's text at one save. `id`: when, in milliseconds. */
+export interface FileVersion {
+  id: number;
+  size: number;
+}
+
+/** Text that was not saved when DevLite ended. `mtimeMs`: of the file it was typed over. */
+export interface Draft {
+  path: string;
+  content: string;
+  mtimeMs: number;
+}
+
+/** What a project's .editorconfig says about one file. */
+export interface EditorRules {
+  indent: string | null;
+  tabSize: number | null;
+  lineEnding: LineEnding | null;
+  trimTrailing: boolean | null;
+  finalNewline: boolean | null;
+}
+
+export type TestRunner = 'vitest' | 'jest' | 'node' | 'pytest' | 'cargo' | 'go';
+
+export interface TestReport {
+  runner: TestRunner;
+  command: string;
+  cwd: string;
+  code: number | null;
+  /** What the runner wrote for programs to read. */
+  report: string | null;
+  output: string;
+}
+
+export type DebugKind = 'node' | 'python' | 'lldb';
+
+export interface DebugEndPayload {
+  id: number;
+  code: number | null;
+  stderr: string;
+}
+
+export interface BuiltProgram {
+  name: string;
+  path: string;
+}
+
+export interface PullRequest {
+  number: number;
+  title: string;
+  author: string;
+  head: string;
+  base: string;
+  draft: boolean;
+  url: string;
+  updatedAt: string;
+  review: 'approved' | 'changes' | 'waiting' | null;
+  checks: 'passed' | 'failed' | 'running' | null;
+}
+
+export type PullRequests =
+  | { kind: 'noGh' }
+  | { kind: 'notSignedIn' }
+  | { kind: 'notGitHub' }
+  | { kind: 'list'; items: PullRequest[]; defaultBranch: string };
+
+export interface ClaudeCodeChat {
+  id: string;
+  title: string;
+  timeMs: number;
+}
+
+/** A file Claude Code changed; `before`: what is known of it from before. */
+export interface ClaudeChange {
+  path: string;
+  timeMs: number;
+  before: 'text' | 'new' | 'none';
+  deleted: boolean;
+}
+export type ClaudeBefore = { kind: 'text'; text: string } | { kind: 'new' } | { kind: 'none' };
+/** `terminal-idle`: a command ended while the user was elsewhere. */
+export interface TerminalIdlePayload {
+  id: number;
+  name: string;
+}
+
+export interface ClaudeCodeInfo {
+  installed: boolean;
+  chats: ClaudeCodeChat[];
 }

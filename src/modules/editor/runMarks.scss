@@ -1,0 +1,228 @@
+// What the editor shows for tests, the debugger, function hints and the function being read.
+$svg: "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'>";
+$i-play: "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M5 3.4v9.2c0 .5.55.8.97.53l7.1-4.6a.63.63 0 000-1.06l-7.1-4.6A.63.63 0 005 3.4z' fill='black'/></svg>";
+$i-check: "#{$svg}<path d='M3.5 8.5l3 3 6-6.75'/></svg>";
+$i-x: "#{$svg}<path d='M4.5 4.5l7 7M11.5 4.5l-7 7'/></svg>";
+
+.cm-testGutter .cm-gutterElement {
+  display: flex;
+  align-items: center;
+  padding: 0 0 0 4px;
+}
+.cm-testMark {
+  width: 15px;
+  height: 15px;
+  border-radius: 3px;
+  cursor: pointer;
+  color: var(--success);
+  &:hover {
+    background: var(--bg-active);
+  }
+  &::before {
+    content: '';
+    display: block;
+    width: 15px;
+    height: 15px;
+    background: currentColor;
+    -webkit-mask: url('data:image/svg+xml;utf8,#{$i-play}') center / 13px no-repeat;
+    mask: url('data:image/svg+xml;utf8,#{$i-play}') center / 13px no-repeat;
+  }
+  &.is-none {
+    color: var(--fg-subtle);
+  }
+  &.is-failed {
+    color: var(--danger);
+  }
+  &.is-skipped {
+    color: var(--warning);
+  }
+  &.is-running::before {
+    -webkit-mask: none;
+    mask: none;
+    box-sizing: border-box;
+    width: 11px;
+    height: 11px;
+    margin: 2px;
+    border-radius: 50%;
+    background: none;
+    border: 2px solid var(--accent-text);
+    border-right-color: transparent;
+    animation: dl-spin 0.9s linear infinite;
+  }
+}
+// The result; under the mouse the ▶ again.
+@each $look, $icon in (passed: $i-check, failed: $i-x) {
+  .cm-testMark.is-#{$look}:not(:hover)::before {
+    -webkit-mask-image: url('data:image/svg+xml;utf8,#{$icon}');
+    mask-image: url('data:image/svg+xml;utf8,#{$icon}');
+  }
+}
+
+// A breakpoint takes the place of the line's number, so it needs no room of its own.
+.cm-canDebug .cm-lineNumbers .cm-gutterElement {
+  position: relative;
+  cursor: pointer;
+  &:hover:not(.cm-breakpoint)::before {
+    background: var(--danger);
+    opacity: 0.35;
+  }
+  &::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 2px;
+    width: 7px;
+    height: 7px;
+    margin-top: -3.5px;
+    border-radius: 50%;
+  }
+  &.cm-breakpoint {
+    color: transparent;
+    &::before {
+      left: auto;
+      right: 3px;
+      width: 11px;
+      height: 11px;
+      margin-top: -5.5px;
+      background: var(--danger);
+    }
+    &.is-limited::before {
+      border-radius: 3px;
+    }
+    &.is-log::before {
+      border-radius: 2px;
+      background: var(--accent-text);
+      transform: rotate(45deg) scale(0.85);
+    }
+  }
+}
+.cm-editor .cm-line.cm-stoppedLine {
+  background: color-mix(in srgb, var(--warning) 22%, transparent);
+  box-shadow: inset 2px 0 0 var(--warning);
+}
+
+.cm-sticky {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 5;
+  overflow: hidden;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+  font-family: var(--font-mono);
+  font-size: var(--editor-font-size);
+  &[hidden] {
+    display: none;
+  }
+  &__line {
+    display: flex;
+    line-height: 1.55;
+    white-space: pre;
+    cursor: pointer;
+    &:hover {
+      background: var(--bg-hover);
+    }
+  }
+  &__number {
+    position: relative;
+    z-index: 1;
+    flex: none;
+    box-sizing: border-box;
+    text-align: right;
+    color: var(--fg-subtle);
+    background: var(--bg);
+  }
+  &__code {
+    padding-left: 6px;
+    transform: translateX(var(--sticky-x, 0));
+  }
+}
+
+.cm-tooltip.cm-signature {
+  max-width: min(560px, 80vw);
+  padding: 6px 10px;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-md);
+}
+.cm-signature {
+  &__label {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    color: var(--fg-muted);
+    strong {
+      color: var(--accent-text);
+      font-weight: 700;
+    }
+    span {
+      color: var(--fg-subtle);
+    }
+  }
+  &__doc {
+    margin-top: 4px;
+    font-size: 12px;
+    line-height: 1.45;
+    white-space: pre-wrap;
+    color: var(--fg);
+  }
+}
+.cm-debugValue {
+  max-width: 480px;
+  max-height: 220px;
+  overflow: auto;
+  padding: 5px 9px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+// A bookmarked line: its number in blue, with a flag's edge beside it.
+.cm-editor .cm-lineNumbers .cm-gutterElement.cm-bookmark {
+  position: relative;
+  color: var(--accent-text);
+  font-weight: 700;
+  &::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    bottom: 2px;
+    left: 0;
+    width: 3px;
+    border-radius: 0 2px 2px 0;
+    background: var(--accent-text);
+  }
+  &.cm-breakpoint {
+    color: transparent;
+  }
+}
+.cm-swatch {
+  position: relative;
+  display: inline-block;
+  box-sizing: border-box;
+  width: 0.85em;
+  height: 0.85em;
+  margin: 0 0.3em 0 0.1em;
+  border: 1px solid color-mix(in srgb, var(--fg) 45%, transparent);
+  border-radius: 3px;
+  vertical-align: -0.08em;
+  // Squares behind a see-through colour.
+  background: linear-gradient(var(--swatch), var(--swatch)), conic-gradient(#bbb 25%, #fff 0 50%, #bbb 0 75%, #fff 0) 0 0 / 6px 6px;
+  &:hover {
+    border-color: var(--fg);
+  }
+  input {
+    position: absolute;
+    inset: -2px;
+    width: calc(100% + 4px);
+    height: calc(100% + 4px);
+    padding: 0;
+    border: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+}

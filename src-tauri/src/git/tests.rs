@@ -247,7 +247,7 @@ fn push_pull_and_ahead_behind_with_a_local_remote() {
     fetch(&g, &a).unwrap();
     let st = status(&g, &a, &a).unwrap();
     assert_eq!((st.branch.ahead, st.branch.behind), (0, 1));
-    pull(&g, &a).unwrap();
+    pull(&g, &a, None).unwrap();
     assert!(a.join("g.txt").exists());
     write(&a, "h.txt", "3\n");
     stage(&g, &a, &["h.txt".into()]).unwrap();
@@ -691,4 +691,267 @@ fn switching_branch_with_blocking_changes_stashes_migrates_or_forces() {
     assert!(err.contains("conflict"), "{err}");
     assert_eq!(current(&repo), "other");
     assert_eq!(stashes(&repo), 1);
+}
+
+fn commit_file(repo: &Path, rel: &str, text: &str, message: &str) {
+    write(repo, rel, text);
+    sh(repo, &["add", rel]);
+    sh(repo, &["commit", "-qm", message]);
+}
+
+#[test]
+fn finds_the_repositories_in_a_folder_and_works_on_each_alone() {
+    let g = git();
+    let tmp = tempfile::tempdir().unwrap();
+    let ws = dunce::canonicalize(tmp.path()).unwrap().join("ws");
+    let backend = new_repo(&ws.join("backend"));
+    let web = new_repo(&ws.join("apps/web"));
+    new_repo(&ws.join("node_modules/dep"));
+    new_repo(&ws.join("backend/inside")); // below a repository: that one's business
+    fs::create_dir_all(ws.join("broken/.git")).unwrap();
+    fs::create_dir_all(ws.join("docs")).unwrap();
+    commit_file(&backend, "a.txt", "1\n", "one");
+    sh(&backend, &["switch", "-qc", "feature/x"]);
+    commit_file(&web, "w.txt", "1\n", "web");
+    // A worktree has a `.git` file, not a folder.
+    sh(&web, &["worktree", "add", "-q", "-b", "wt", ws.join("wt").to_str().unwrap()]);
+    sh(&web, &["switch", "-q", "--detach"]);
+
+    let found = repos::list(&g, &ws).unwrap();
+    let seen: Vec<_> = found.iter().map(|r| (r.name.as_str(), r.branch.as_deref())).collect();
+    assert_eq!(seen, [("apps/web", None), ("backend", Some("feature/x")), ("wt", Some("wt"))]);
+
+    // Each is worked on alone.
+    let at = |p: &Path| repos::resolve(&g, &ws, Some(p.to_str().unwrap()));
+    assert_eq!(at(&backend).unwrap(), Some(backend.clone()));
+    write(&backend, "a.txt", "2\n");
+    assert_eq!(status(&g, &backend, &ws).unwrap().entries.len(), 1);
+    assert!(status(&g, &web, &ws).unwrap().entries.is_empty());
+
+    // The folder is in none; gone, broken and outside ones are not taken for another.
+    assert_eq!(repos::resolve(&g, &ws, None).unwrap(), None);
+    assert_eq!(at(&ws.join("gone")).unwrap(), None);
+    assert_eq!(at(&ws.join("broken")).unwrap(), None);
+    assert_eq!(at(&backend.join("inside/..")).unwrap(), Some(backend.clone()));
+    let outside = new_repo(&tmp.path().join("outside"));
+    assert!(at(&outside).is_err());
+    assert!(at(&backend.join("../../outside")).is_err());
+}
+
+#[test]
+fn a_repository_inside_the_projects_own_is_listed_but_not_a_change() {
+    let g = git();
+    let tmp = tempfile::tempdir().unwrap();
+    let ws = new_repo(&tmp.path().join("ws"));
+    commit_file(&ws, "a.txt", "1\n", "one");
+    let inner = new_repo(&ws.join("inner"));
+    commit_file(&inner, "b.txt", "1\n", "one");
+    write(&ws, "new.txt", "x\n");
+    let names: Vec<_> = repos::list(&g, &ws).unwrap().into_iter().map(|r| r.name).collect();
+    assert_eq!(names, ["ws", "inner"]);
+    let paths: Vec<_> = status(&g, &ws, &ws).unwrap().entries.into_iter().map(|e| e.path).collect();
+    assert_eq!(paths, ["new.txt"]);
+    // Opened on a sub-folder: the repository above it is the one.
+    fs::create_dir_all(ws.join("docs")).unwrap();
+    assert_eq!(repos::resolve(&g, &ws.join("docs"), Some(ws.to_str().unwrap())).unwrap(), Some(ws));
+}
+
+/// `a` and its remote both have a new commit, each changing `file`.
+fn diverged(tmp: &Path, file_a: &str, file_b: &str) -> PathBuf {
+    let bare = tmp.join("remote.git");
+    fs::create_dir_all(&bare).unwrap();
+    sh(&bare, &["init", "-q", "--bare", "-b", "main"]);
+    let a = new_repo(&tmp.join("a"));
+    commit_file(&a, "f.txt", "base\n", "base");
+    sh(&a, &["remote", "add", "origin", bare.to_str().unwrap()]);
+    sh(&a, &["push", "-qu", "origin", "main"]);
+    let b = new_repo(&tmp.join("b"));
+    sh(&b, &["remote", "add", "origin", bare.to_str().unwrap()]);
+    sh(&b, &["pull", "-q", "origin", "main"]);
+    commit_file(&b, file_b, "theirs\n", "theirs");
+    sh(&b, &["push", "-q", "origin", "main"]);
+    commit_file(&a, file_a, "ours\n", "ours");
+    a
+}
+
+#[test]
+fn pull_merges_or_rebases_when_both_sides_have_commits() {
+    let g = git();
+    for (mode, parents) in [(PullMode::Merge, 2), (PullMode::Rebase, 1)] {
+        let tmp = tempfile::tempdir().unwrap();
+        let a = diverged(tmp.path(), "a.txt", "b.txt");
+        pull(&g, &a, Some(mode)).unwrap();
+        assert!(a.join("a.txt").exists() && a.join("b.txt").exists());
+        assert_eq!(sh(&a, &["log", "-1", "--format=%P"]).split_whitespace().count(), parents, "{mode:?}");
+        assert_eq!(status(&g, &a, &a).unwrap().branch.behind, 0);
+    }
+}
+
+#[test]
+fn a_conflict_can_be_aborted_or_resolved_and_continued() {
+    let g = git();
+    for (mode, name) in [(PullMode::Merge, "merge"), (PullMode::Rebase, "rebase")] {
+        let tmp = tempfile::tempdir().unwrap();
+        let a = diverged(tmp.path(), "f.txt", "f.txt");
+        assert!(operation_step(&g, &a, true).is_err(), "nothing to abort");
+        let before = sh(&a, &["rev-parse", "HEAD"]);
+        assert!(pull(&g, &a, Some(mode)).is_err());
+        assert_eq!(status(&g, &a, &a).unwrap().operation, Some(name));
+        operation_step(&g, &a, true).unwrap();
+        assert_eq!(status(&g, &a, &a).unwrap().operation, None);
+        assert_eq!(sh(&a, &["rev-parse", "HEAD"]), before);
+
+        assert!(pull(&g, &a, Some(mode)).is_err());
+        assert!(operation_step(&g, &a, false).is_err(), "conflict still there");
+        write(&a, "f.txt", "both\n");
+        stage(&g, &a, &["f.txt".into()]).unwrap();
+        operation_step(&g, &a, false).unwrap();
+        let st = status(&g, &a, &a).unwrap();
+        assert_eq!((st.operation, st.entries.len(), st.branch.behind), (None, 0, 0));
+        assert_eq!(st.branch.head.as_deref(), Some("main"));
+    }
+}
+
+// ---- lines.rs -----------------------------------------------------------------------------------
+
+use super::lines::{apply_block, base, blame_line, commit_diff, file_log, Base, Block};
+
+fn block(old: (usize, usize), new: (usize, usize), old_lines: &[&str], new_lines: &[&str]) -> Block {
+    let own = |l: &[&str]| l.iter().map(ToString::to_string).collect();
+    Block { old_from: old.0, old_to: old.1, new_from: new.0, new_to: new.1, old_lines: own(old_lines), new_lines: own(new_lines) }
+}
+
+#[test]
+fn one_block_is_staged_and_taken_back_out() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = new_repo(tmp.path());
+    let g = git();
+    write(&repo, "sub dir/a.txt", "one\ntwo\nthree\nfour\nfive\n");
+    sh(&repo, &["add", "."]);
+    sh(&repo, &["commit", "-qm", "first"]);
+    let edited = "ONE\ntwo\nthree\nfour\nfive\nsix\n";
+    write(&repo, "sub dir/a.txt", edited);
+    let rel = "sub dir/a.txt";
+
+    apply_block(&g, &repo, rel, None, false, &block((0, 1), (0, 1), &["one"], &["ONE"])).unwrap();
+    assert_eq!(sh(&repo, &["show", ":sub dir/a.txt"]), "ONE\ntwo\nthree\nfour\nfive\n");
+    assert_eq!(fs::read_to_string(repo.join(rel)).unwrap(), edited, "the file is never written");
+    // The rest is still there to stage: an insertion before the (empty) last line.
+    apply_block(&g, &repo, rel, None, false, &block((5, 5), (5, 6), &[], &["six"])).unwrap();
+    assert_eq!(sh(&repo, &["diff", "--name-only"]), "");
+    // Taken back out of the index: HEAD's line again, the other block stays staged.
+    apply_block(&g, &repo, rel, None, true, &block((0, 1), (0, 1), &["one"], &["ONE"])).unwrap();
+    assert_eq!(sh(&repo, &["show", ":sub dir/a.txt"]), "one\ntwo\nthree\nfour\nfive\nsix\n");
+    // Not what the reader saw: refused, nothing changes.
+    assert!(apply_block(&g, &repo, rel, None, false, &block((1, 2), (1, 2), &["two"], &["TWO"])).is_err());
+    assert!(apply_block(&g, &repo, rel, None, false, &block((90, 91), (0, 1), &["x"], &["ONE"])).is_err());
+    assert_eq!(sh(&repo, &["show", ":sub dir/a.txt"]), "one\ntwo\nthree\nfour\nfive\nsix\n");
+}
+
+#[test]
+fn a_block_keeps_line_endings_mode_and_a_missing_last_newline() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = new_repo(tmp.path());
+    let g = git();
+    write(&repo, "w.txt", "a\r\nb\r\nc");
+    write(&repo, "run.sh", "x\ny\n");
+    sh(&repo, &["config", "core.autocrlf", "false"]);
+    sh(&repo, &["add", "."]);
+    sh(&repo, &["update-index", "--chmod=+x", "run.sh"]);
+    sh(&repo, &["commit", "-qm", "first"]);
+    write(&repo, "w.txt", "a\r\nB\r\nc\r\nd");
+    apply_block(&g, &repo, "w.txt", None, false, &block((1, 2), (1, 2), &["b"], &["B"])).unwrap();
+    assert_eq!(sh(&repo, &["show", ":w.txt"]), "a\r\nB\r\nc");
+    apply_block(&g, &repo, "w.txt", None, false, &block((2, 3), (2, 4), &["c"], &["c", "d"])).unwrap();
+    assert_eq!(sh(&repo, &["show", ":w.txt"]), "a\r\nB\r\nc\r\nd");
+    write(&repo, "run.sh", "x\nz\n");
+    apply_block(&g, &repo, "run.sh", None, false, &block((1, 2), (1, 2), &["y"], &["z"])).unwrap();
+    assert!(sh(&repo, &["ls-files", "-s", "run.sh"]).starts_with("100755 "));
+}
+
+#[test]
+fn a_block_of_a_new_or_conflicted_file_is_refused() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = new_repo(tmp.path());
+    let g = git();
+    write(&repo, "a.txt", "base\n");
+    sh(&repo, &["add", "."]);
+    sh(&repo, &["commit", "-qm", "first"]);
+    write(&repo, "new.txt", "n\n");
+    assert!(apply_block(&g, &repo, "new.txt", None, false, &block((0, 0), (0, 1), &[], &["n"])).is_err());
+    sh(&repo, &["checkout", "-qb", "other"]);
+    write(&repo, "a.txt", "other\n");
+    sh(&repo, &["commit", "-qam", "other"]);
+    sh(&repo, &["checkout", "-q", "main"]);
+    write(&repo, "a.txt", "main\n");
+    sh(&repo, &["commit", "-qam", "main"]);
+    let _ = Command::new("git").args(["merge", "-q", "other"]).current_dir(&repo).output();
+    assert!(apply_block(&g, &repo, "a.txt", None, false, &block((0, 1), (0, 1), &["main"], &["x"])).is_err());
+    assert_eq!(base(&g, &repo, "a.txt", None).unwrap(), Base::None);
+}
+
+#[test]
+fn the_staged_text_is_sent_once() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = new_repo(tmp.path());
+    let g = git();
+    write(&repo, "a.txt", "one\n");
+    sh(&repo, &["add", "."]);
+    let Base::Text { oid, text } = base(&g, &repo, "a.txt", None).unwrap() else { panic!("no text") };
+    assert_eq!(text, "one\n");
+    assert_eq!(base(&g, &repo, "a.txt", Some(&oid)).unwrap(), Base::Same);
+    assert_eq!(base(&g, &repo, "nope.txt", None).unwrap(), Base::None);
+}
+
+#[test]
+fn file_history_follows_a_rename_and_shows_each_change() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = new_repo(tmp.path());
+    let g = git();
+    assert!(file_log(&g, &repo, "a.txt", 0, 10).unwrap().commits.is_empty());
+    write(&repo, "old name.txt", "one\ntwo\nthree\n");
+    sh(&repo, &["add", "."]);
+    sh(&repo, &["commit", "-qm", "add"]);
+    write(&repo, "other.txt", "x\n");
+    sh(&repo, &["add", "."]);
+    sh(&repo, &["commit", "-qm", "unrelated"]);
+    sh(&repo, &["mv", "old name.txt", "new.txt"]);
+    sh(&repo, &["commit", "-qm", "rename"]);
+    write(&repo, "new.txt", "one\nTWO\nthree\n");
+    sh(&repo, &["commit", "-qam", "edit"]);
+    let log = file_log(&g, &repo, "new.txt", 0, 10).unwrap();
+    let rows: Vec<(&str, &str, &str, Option<&str>)> =
+        log.commits.iter().map(|c| (c.commit.subject.as_str(), c.file.status.as_str(), c.file.path.as_str(), c.file.orig_path.as_deref())).collect();
+    assert_eq!(
+        rows,
+        [("edit", "M", "new.txt", None), ("rename", "R", "new.txt", Some("old name.txt")), ("add", "A", "old name.txt", None)]
+    );
+    assert!(!log.has_more);
+    let page = file_log(&g, &repo, "new.txt", 1, 1).unwrap();
+    assert_eq!((page.commits.len(), page.commits[0].commit.subject.as_str(), page.has_more), (1, "rename", true));
+    let d = commit_diff(&g, &repo, &log.commits[0].commit.hash, "new.txt", None).unwrap();
+    assert_eq!(d.original, DiffSide::Text("one\ntwo\nthree\n".into()));
+    assert_eq!(d.modified, DiffSide::Text("one\nTWO\nthree\n".into()));
+    let first = commit_diff(&g, &repo, &log.commits[2].commit.hash, "old name.txt", None).unwrap();
+    assert_eq!(first.original, DiffSide::Missing);
+    assert!(commit_diff(&g, &repo, "--output=x", "new.txt", None).is_err());
+}
+
+#[test]
+fn a_line_names_its_last_author() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = new_repo(tmp.path());
+    let g = git();
+    write(&repo, "a.txt", "one\ntwo\n");
+    assert_eq!(blame_line(&g, &repo, "a.txt", 1, None).unwrap(), None);
+    sh(&repo, &["add", "."]);
+    sh(&repo, &["commit", "-qm", "Add a file"]);
+    let a = blame_line(&g, &repo, "a.txt", 2, None).unwrap().unwrap();
+    assert_eq!((a.author.as_str(), a.summary.as_str()), ("DevLite Test", "Add a file"));
+    assert!(a.time > 0 && sh(&repo, &["rev-parse", "HEAD"]).trim() == a.hash);
+    // Text that is not saved yet: its lines, not the file's.
+    let unsaved = "zero\none\ntwo\n";
+    assert_eq!(blame_line(&g, &repo, "a.txt", 1, Some(unsaved)).unwrap(), None);
+    assert!(blame_line(&g, &repo, "a.txt", 3, Some(unsaved)).unwrap().is_some());
+    assert_eq!(blame_line(&g, &repo, "a.txt", 99, None).unwrap(), None);
 }
