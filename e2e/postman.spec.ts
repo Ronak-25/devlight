@@ -329,7 +329,7 @@ test('responses: JSON, raw, headers, HTML, image, binary, huge, status colours, 
     ['/missing', '404 Not Found', 's-client'],
     ['/boom', '500 Internal Server Error', 's-server'],
     ['/moved', '301 Moved Permanently', 's-redirect'],
-  ]) {
+  ] as const) {
     await sendTo(page, v, `https://api.test${path}`);
     await expect(res.locator('.api-status')).toHaveText(text);
     await expect(res.locator('.api-status')).toHaveClass(new RegExp(cls));
