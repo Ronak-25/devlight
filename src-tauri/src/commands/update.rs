@@ -1,7 +1,8 @@
-//! Check for Updates: reads the newest published release from GitHub when the user asks. Nothing is
-//! downloaded or installed here; that needs signed releases.
+//! Updates: reads the newest published release from GitHub, when the user asks and (unless turned
+//! off in Settings) by itself every few hours. Nothing is downloaded or installed here.
 
-use std::time::Duration;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
@@ -11,13 +12,42 @@ use crate::error::{AppError, AppResult};
 const LATEST: &str = "https://api.github.com/repos/Ronak-25/devlight/releases/latest";
 const PAGES: &str = "https://github.com/Ronak-25/devlight/releases/";
 
-#[derive(Debug, Serialize, PartialEq)]
+/// How long an answer serves the checks DevLite makes by itself, and how long a failed one waits.
+const FRESH: Duration = Duration::from_secs(6 * 60 * 60);
+const RETRY: Duration = Duration::from_secs(30 * 60);
+
+/// The last check, for every project tab and window. `None`: it failed.
+static LAST: Mutex<Option<(Instant, Option<UpdateInfo>)>> = Mutex::new(None);
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateInfo {
     current: String,
     latest: Option<String>,
     newer: bool,
     url: Option<String>,
+    /// The installer for this computer, when the release has one.
+    download: Option<String>,
+}
+
+impl UpdateInfo {
+    fn none(current: &str) -> Self {
+        Self { current: current.into(), latest: None, newer: false, url: None, download: None }
+    }
+}
+
+/// The release's `.dmg` for this kind of Mac. Elsewhere the release page has the files.
+fn installer(release: &serde_json::Value, os: &str, arch: &str) -> Option<String> {
+    if os != "macos" {
+        return None;
+    }
+    let arch = if arch == "x86_64" { "x64" } else { arch };
+    release["assets"].as_array()?.iter().find_map(|a| {
+        let name = a["name"].as_str()?;
+        let url = a["browser_download_url"].as_str()?;
+        let fits = name.ends_with(&format!("_{arch}.dmg")) || name.ends_with("_universal.dmg");
+        (fits && url.starts_with(PAGES)).then(|| url.to_owned())
+    })
 }
 
 /// "v1.2.3" as numbers; anything after a `-` or `+` is ignored.
@@ -36,7 +66,7 @@ fn numbers(v: &str) -> Option<[u64; 3]> {
 }
 
 fn read(status: u16, body: &str, current: &str) -> AppResult<UpdateInfo> {
-    let none = UpdateInfo { current: current.into(), latest: None, newer: false, url: None };
+    let none = UpdateInfo::none(current);
     match status {
         200 => {}
         404 => return Ok(none), // nothing published yet
@@ -53,31 +83,54 @@ fn read(status: u16, body: &str, current: &str) -> AppResult<UpdateInfo> {
         newer: new > now,
         // Only ever this project's own release page.
         url: Some(json["html_url"].as_str().filter(|u| u.starts_with(PAGES)).unwrap_or(PAGES).into()),
+        download: installer(&json, std::env::consts::OS, std::env::consts::ARCH),
         ..none
     })
 }
 
+/// `force`: the user asked, so GitHub is asked now. Otherwise a recent answer is enough.
 #[tauri::command]
-pub async fn update_check() -> AppResult<UpdateInfo> {
-    blocking(|| {
-        use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
-        let tls = TlsConfig::builder().provider(TlsProvider::NativeTls).root_certs(RootCerts::PlatformVerifier).build();
-        let agent: ureq::Agent = ureq::Agent::config_builder()
-            .http_status_as_error(false)
-            .timeout_global(Some(Duration::from_secs(12)))
-            .user_agent("DevLite")
-            .tls_config(tls)
-            .build()
-            .into();
-        let mut res = agent.get(LATEST).call().map_err(|e| {
-            log::info!("update check: {e}");
-            AppError::Http("GitHub could not be reached. Check your internet connection.".into())
-        })?;
-        let status = res.status().as_u16();
-        let body = res.body_mut().with_config().limit(1024 * 1024).read_to_string().unwrap_or_default();
-        read(status, &body, env!("CARGO_PKG_VERSION"))
+pub async fn update_check(force: bool) -> AppResult<UpdateInfo> {
+    blocking(move || {
+        // Held during the request: project tabs that ask at the same moment share one answer.
+        let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+        if !force {
+            if let Some(known) = recent(last.as_ref(), Instant::now()) {
+                return Ok(known);
+            }
+        }
+        let found = ask_github();
+        *last = Some((Instant::now(), found.as_ref().ok().cloned()));
+        found
     })
     .await
+}
+
+/// The last answer while it is fresh; after a failed check, "nothing new" until it is time to retry.
+fn recent(last: Option<&(Instant, Option<UpdateInfo>)>, now: Instant) -> Option<UpdateInfo> {
+    let (at, found) = last?;
+    let keep = if found.is_some() { FRESH } else { RETRY };
+    (now.saturating_duration_since(*at) < keep)
+        .then(|| found.clone().unwrap_or_else(|| UpdateInfo::none(env!("CARGO_PKG_VERSION"))))
+}
+
+fn ask_github() -> AppResult<UpdateInfo> {
+    use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
+    let tls = TlsConfig::builder().provider(TlsProvider::NativeTls).root_certs(RootCerts::PlatformVerifier).build();
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .http_status_as_error(false)
+        .timeout_global(Some(Duration::from_secs(12)))
+        .user_agent("DevLite")
+        .tls_config(tls)
+        .build()
+        .into();
+    let mut res = agent.get(LATEST).call().map_err(|e| {
+        log::info!("update check: {e}");
+        AppError::Http("GitHub could not be reached. Check your internet connection.".into())
+    })?;
+    let status = res.status().as_u16();
+    let body = res.body_mut().with_config().limit(1024 * 1024).read_to_string().unwrap_or_default();
+    read(status, &body, env!("CARGO_PKG_VERSION"))
 }
 
 #[cfg(test)]
@@ -99,5 +152,29 @@ mod tests {
         assert!(read(403, "", "0.1.0").is_err() && read(200, "<html>", "0.1.0").is_err());
         let odd = read(200, r#"{"tag_name":"v2","html_url":"https://example.com/x"}"#, "0.1.0").unwrap();
         assert_eq!(odd.url.as_deref(), Some(PAGES));
+    }
+
+    #[test]
+    fn finds_the_installer_for_this_mac() {
+        let asset = |name: &str| serde_json::json!({ "name": name, "browser_download_url": format!("{PAGES}download/v1.0.0/{name}") });
+        let release = serde_json::json!({ "assets": [asset("notes.txt"), asset("DevLite_1.0.0_aarch64.dmg")] });
+        let url = installer(&release, "macos", "aarch64").unwrap();
+        assert_eq!(url, format!("{PAGES}download/v1.0.0/DevLite_1.0.0_aarch64.dmg"));
+        assert_eq!(installer(&release, "macos", "x86_64"), None);
+        assert_eq!(installer(&release, "linux", "aarch64"), None);
+        let foreign = serde_json::json!({ "assets": [{ "name": "DevLite_1.0.0_aarch64.dmg", "browser_download_url": "https://example.com/a.dmg" }] });
+        assert_eq!(installer(&foreign, "macos", "aarch64"), None);
+    }
+
+    #[test]
+    fn asks_again_only_after_a_while() {
+        let start = Instant::now();
+        let after = |found: Option<UpdateInfo>, wait: Duration| recent(Some(&(start, found)), start + wait);
+        let known = UpdateInfo { latest: Some("9.0.0".into()), newer: true, ..UpdateInfo::none("0.1.0") };
+        assert_eq!(recent(None, start), None);
+        assert_eq!(after(Some(known.clone()), RETRY), Some(known.clone()));
+        assert_eq!(after(Some(known), FRESH), None);
+        assert!(!after(None, Duration::from_secs(60)).unwrap().newer);
+        assert_eq!(after(None, RETRY), None);
     }
 }
