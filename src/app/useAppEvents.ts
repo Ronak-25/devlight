@@ -28,13 +28,18 @@ import { useWorkspaceStore } from '../stores/workspace';
 import { startRecentFiles } from '../modules/editor/recentFiles';
 import { openSettings } from '../modules/settings/openSettings';
 import { loadApiToggle } from '../stores/ui';
+import { lookForUpdate } from '../stores/update';
 import { onTerminalIdle, watchTerminals } from '../stores/away';
 import { changesMayDiffer } from '../modules/claudeCode/changes';
 
 /** Backend events, window lifecycle and settings side effects. Registered once. */
 export function useAppEvents(): void {
   useEffect(() => {
-    void loadSettings();
+    // After the settings are read: the check can be turned off there.
+    void loadSettings().then(lookForUpdate);
+    // Back in DevLite: the backend asks GitHub again only when its last answer is hours old.
+    const onFocus = (): void => void lookForUpdate();
+    window.addEventListener('focus', onFocus);
     const stopSettings = watchSettings();
     const stopWatching = watchTerminals();
     const stopRecent = startRecentFiles();
@@ -101,6 +106,7 @@ export function useAppEvents(): void {
       stopWatching();
       unsubSettings();
       window.removeEventListener('blur', onBlur);
+      window.removeEventListener('focus', onFocus);
       for (const u of unlisteners) void u.then((fn) => fn());
     };
   }, []);

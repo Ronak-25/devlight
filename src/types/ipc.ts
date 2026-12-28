@@ -435,7 +435,7 @@ export interface CommandMap {
     args: { repo: string | null; path: string; origPath: string | null; staged: boolean; conflicted: boolean };
     result: GitDiffContents;
   };
-  update_check: { args: NoArgs; result: UpdateInfo };
+  update_check: { args: { force: boolean }; result: UpdateInfo };
   git_apply_block: {
     args: { repo: string | null; path: string; origPath: string | null; staged: boolean; block: GitBlock };
     result: null;
@@ -668,6 +668,8 @@ export interface UpdateInfo {
   latest: string | null;
   newer: boolean;
   url: string | null;
+  /** The installer for this computer, when the release has one. */
+  download: string | null;
 }
 
 /** One changed block, as shown. Lines count from 0; ends are exclusive. */

@@ -2,6 +2,13 @@
 
 A universal, lightweight desktop code editor (Tauri 2 + Rust + React + CodeMirror 6) designed for low RAM/CPU use.
 
+<a href="https://github.com/Ronak-25/devlight/releases/latest/download/DevLite.dmg"><img src="assets/download-mac.svg" alt="Download DevLite for Mac" width="260" height="56"></a>
+
+For Macs with Apple silicon (M1 or newer), macOS 12 or later.
+
+1. Open the downloaded `DevLite.dmg` and drag DevLite to Applications.
+2. Open DevLite. If macOS blocks it, go to System Settings → Privacy & Security, scroll down and click **Open Anyway**. This is needed as long as DevLite is not signed with an Apple Developer ID.
+
 - Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - Decisions: [docs/adr/](docs/adr/)
 - Performance: [docs/perf/](docs/perf/)
@@ -130,6 +137,21 @@ Open **Database** in the bottom panel and add a connection with **+**. Nothing c
 - One query runs at a time per connection. Connections close on Disconnect, when the connection is edited or deleted, and when DevLite quits.
 - Build without database support (smaller binary): `cd src-tauri && cargo build --release --no-default-features`.
 - Not in this phase: schema browser, editing rows in the grid, export to files, query history, SSH tunnels, client certificates.
+
+## Updates
+
+DevLite asks GitHub for the newest release when it starts and when you come back to it (at most every 6 hours). A newer version opens a card once, with **Download** and **What’s New**, and shows as **Update to x.y.z** in the status bar until it is installed. Download gets the `.dmg` in your browser; quit DevLite, open it and drag DevLite to Applications. Turn the check off in Settings → Updates; **Check for Updates** in the command palette (⌘⇧P) always works.
+
+To publish a version:
+
+```bash
+node scripts/set-version.mjs 0.2.0
+git commit -am "Version 0.2.0"
+git tag v0.2.0
+git push origin HEAD v0.2.0
+```
+
+The tag starts [release.yml](.github/workflows/release.yml), which builds the Apple silicon `.dmg` and publishes it on the releases page. Without the Apple Developer ID secrets the `.dmg` is only ad-hoc signed, so macOS blocks each download until it is allowed in System Settings → Privacy & Security.
 
 ## Run tasks (`.devlite/tasks.json`)
 

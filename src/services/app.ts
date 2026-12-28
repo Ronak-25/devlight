@@ -2,8 +2,8 @@ import type { UpdateInfo } from '../types/ipc';
 import { call, runningInTauri } from './ipc';
 
 export const appService = {
-  /** Reads the newest published release from GitHub. */
-  checkUpdate: (): Promise<UpdateInfo> => call('update_check'),
+  /** The newest published release on GitHub. Without `force`, an answer of the last hours is enough. */
+  checkUpdate: (force: boolean): Promise<UpdateInfo> => call('update_check', { force }),
 };
 
 /** Tells the backend the first frame has painted (used for startup benchmarking). */

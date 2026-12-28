@@ -425,8 +425,14 @@ function handle(cmd: string, a: Record<string, unknown>): unknown {
     case 'git_blame_line':
       opened.push({ cmd, ...a });
       return { hash: h(3), author: 'Asha Patel', time: Math.floor(Date.now() / 1000) - 86_400 * 3, summary: 'Load the list in pages', path: a.path, origPath: a.path };
+    case 'open_external':
+      opened.push({ cmd, ...a });
+      return null;
     case 'update_check':
-      return { current: '0.1.0', latest: null, newer: false, url: null };
+      // `?update`: a newer version is published.
+      return new URLSearchParams(location.search).has('update')
+        ? { current: '0.1.0', latest: '0.2.0', newer: true, url: 'https://github.com/Ronak-25/devlight/releases/tag/v0.2.0', download: 'https://github.com/Ronak-25/devlight/releases/download/v0.2.0/DevLite_0.2.0_aarch64.dmg' }
+        : { current: '0.1.0', latest: null, newer: false, url: null, download: null };
     case 'git_branches':
       return [
         { name: 'main', remote: false, oid: h(5), upstream: 'origin/main', current: true, committedUnix: 3 },

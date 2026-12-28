@@ -13,6 +13,7 @@ import { PanelPull } from '../components/PanelPull';
 import { ResizeHandle } from '../components/ResizeHandle';
 import { DialogHost } from '../components/DialogHost';
 import { Popups } from '../components/Popups';
+import { UpdateCard } from '../components/UpdateCard';
 import { ContextMenuHost } from '../components/ContextMenu';
 import { Welcome } from '../modules/workspace/Welcome';
 import { Sidebar } from '../modules/workspace/Sidebar';
@@ -293,7 +294,10 @@ export function App() {
         </Suspense>
       ) : null}
       <DialogHost />
-      <Popups />
+      <div className="corner">
+        <UpdateCard />
+        <Popups />
+      </div>
       <ContextMenuHost />
     </div>
   );

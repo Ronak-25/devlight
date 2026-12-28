@@ -15,7 +15,7 @@ export default function SettingsDialog() {
     };
   }, [from]);
 
-  const flag = (key: 'wordWrap' | 'formatOnSave' | 'lineAuthor' | 'pathBar' | 'stickyScroll' | 'notifications', label: string, hint: string) => (
+  const flag = (key: 'wordWrap' | 'formatOnSave' | 'lineAuthor' | 'pathBar' | 'stickyScroll' | 'notifications' | 'checkUpdates', label: string, hint: string) => (
     <Row label={label} hint={hint}>
       <button
         type="button"
@@ -98,6 +98,9 @@ export default function SettingsDialog() {
 
           <h3>Notifications</h3>
           {flag('notifications', 'Tell me when work ends', 'When Claude Code, tests or a command finish while you are somewhere else')}
+
+          <h3>Updates</h3>
+          {flag('checkUpdates', 'Tell me about new versions', 'Asks GitHub every few hours while you use DevLite')}
         </div>
       </div>
     </div>

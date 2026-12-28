@@ -25,6 +25,8 @@ export interface EditorSettings {
   stickyScroll: boolean;
   /** A Mac notification when work ends while the user is elsewhere. */
   notifications: boolean;
+  /** Look for a new version of DevLite by itself. */
+  checkUpdates: boolean;
 }
 
 export const DEFAULT_SETTINGS: EditorSettings = {
@@ -40,6 +42,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   pathBar: true,
   stickyScroll: true,
   notifications: true,
+  checkUpdates: true,
 };
 
 const KEY = 'settings.editor';
@@ -57,7 +60,7 @@ export function parseSettings(raw: unknown): EditorSettings {
   if (as === 'off' || as === 'afterDelay' || as === 'onFocusChange') s.autoSave = as;
   const d = r['autoSaveDelayMs'];
   if (typeof d === 'number' && Number.isFinite(d)) s.autoSaveDelayMs = Math.min(60_000, Math.max(200, Math.round(d)));
-  for (const k of ['wordWrap', 'formatOnSave', 'lineAuthor', 'followSystem', 'pathBar', 'stickyScroll', 'notifications'] as const) {
+  for (const k of ['wordWrap', 'formatOnSave', 'lineAuthor', 'followSystem', 'pathBar', 'stickyScroll', 'notifications', 'checkUpdates'] as const) {
     const v = r[k];
     if (typeof v === 'boolean') s[k] = v;
   }
