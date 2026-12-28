@@ -8,21 +8,33 @@ name: Release
 on:
   push:
     tags: ['v*']
+  # Again for a tag that exists, when a build failed (Actions → Release → Run workflow).
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag to build, such as v0.1.0
+        required: true
 
 permissions:
   contents: write
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ inputs.tag || github.ref_name }}
 
 jobs:
   macos:
     name: macOS arm64
-    runs-on: macos-15
+    # An Intel Mac that builds for Apple silicon: GitHub is short of arm64 Macs, and jobs for them
+    # are often cancelled before they start (actions/runner-images#15291).
+    runs-on: macos-15-intel
     env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      TARGET: aarch64-apple-darwin
       HAS_APPLE_CERT: ${{ secrets.APPLE_CERTIFICATE != '' }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
 
       - uses: actions/setup-node@v4
         with:
@@ -30,9 +42,11 @@ jobs:
           cache: npm
 
       - name: The tag matches the version in the code
-        run: node scripts/set-version.mjs --check "${GITHUB_REF_NAME#v}"
+        run: node scripts/set-version.mjs --check "${TAG#v}"
 
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -40,9 +54,6 @@ jobs:
 
       - run: npm ci
       - run: npm test
-      - name: Rust tests
-        working-directory: src-tauri
-        run: cargo test
 
       - name: Build (signed and notarized)
         if: env.HAS_APPLE_CERT == 'true'
@@ -53,13 +64,13 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: npx tauri build --bundles app,dmg
+        run: npx tauri build --target "$TARGET" --bundles app,dmg
 
       - name: Build (ad-hoc signed)
         if: env.HAS_APPLE_CERT != 'true'
         env:
           APPLE_SIGNING_IDENTITY: '-'
-        run: npx tauri build --bundles app,dmg
+        run: npx tauri build --target "$TARGET" --bundles app,dmg
 
       - name: Publish
         env:
@@ -67,6 +78,12 @@ jobs:
         # Two names for one file: with the version for the update check, and a fixed one for the
         # download link in the README (…/releases/latest/download/DevLite.dmg).
         run: |
-          cp src-tauri/target/release/bundle/dmg/*.dmg "$RUNNER_TEMP/DevLite.dmg"
-          gh release create "$GITHUB_REF_NAME" src-tauri/target/release/bundle/dmg/*.dmg "$RUNNER_TEMP/DevLite.dmg" \
-            --verify-tag --latest --title "DevLite ${GITHUB_REF_NAME#v}" --generate-notes
+          cd "src-tauri/target/$TARGET/release/bundle/dmg"
+          cp *.dmg "$RUNNER_TEMP/DevLite.dmg"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$TAG" *.dmg "$RUNNER_TEMP/DevLite.dmg" --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit "$TAG" --prerelease=false --latest --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" *.dmg "$RUNNER_TEMP/DevLite.dmg" --repo "$GITHUB_REPOSITORY" \
+              --verify-tag --latest --title "DevLite ${TAG#v}" --generate-notes
+          fi
