@@ -277,7 +277,7 @@ Mapped to your 20 requirements:
 | 14 | Efficient caching | Directory listings, runtime detection and git status are cached with explicit invalidation. Caches are bounded (LRU where unbounded growth is possible). |
 | 15 | Memory cleanup on tab close | Drop `EditorState`, notify the LSP (`didClose`), clear that file's diagnostics, release undo history. Closed tabs keep only the path for "reopen closed tab". |
 | 16 | No unnecessary workers | No Web Workers in the MVP. CodeMirror parses incrementally on the main thread within time slices. |
-| 17 | No telemetry | None. No network calls except user-initiated git push/pull and DB connections. Updater disabled until explicitly added. |
+| 17 | No telemetry | None. No network calls except user-initiated git push/pull and DB connections. The update check asks GitHub for the newest release (at most every 6 h, when DevLite starts or gets focus) and can be turned off in Settings; it never downloads or installs by itself. |
 | 18 | Don't load the whole project into memory | Files are read only on open. Search streams results from Rust (`ignore` + `grep-searcher`) without loading files into JS. |
 | 19 | Diagnostics only for relevant files | Only open documents are sent to the LSP. The diagnostics panel shows open files by default, with an optional "workspace" toggle when the server supports it. |
 | 20 | Profile Rust and frontend separately | Rust: RSS of the main process + `dhat`/Instruments allocations in dev builds. WebView: RSS of the WebKit processes + Safari Web Inspector heap snapshots. Reported as separate rows in the perf report. |
