@@ -1,5 +1,6 @@
 import { useWorkspaceStore } from '../stores/workspace';
 import { dismissNotice, useNotifyStore } from '../stores/notify';
+import { openUpdateCard, useUpdateStore } from '../stores/update';
 import { EditorStatus } from '../modules/editor/EditorStatus';
 import { useGitStore } from '../modules/git/gitStore';
 import { openBranchPicker } from '../modules/git/gitActions';
@@ -9,6 +10,7 @@ export function StatusBar() {
   const notice = useNotifyStore((s) => s.current);
   const branch = useGitStore((s) => s.status?.branch ?? null);
   const repo = useGitStore((s) => (s.repos.length > 1 ? s.repos.find((r) => r.root === s.repo) : undefined));
+  const update = useUpdateStore((s) => s.available);
   const gitBusy = useGitStore((s) => s.busy);
 
   return (
@@ -41,7 +43,19 @@ export function StatusBar() {
           <span title={workspace?.root}>{workspace?.name ?? 'Ready'}</span>
         )}
       </div>
-      <EditorStatus />
+      <div className="statusbar__end">
+        <EditorStatus />
+        {update ? (
+          <button
+            type="button"
+            className="statusbar__item statusbar__update"
+            title={`DevLite ${update.latest} is available. You have ${update.current}.`}
+            onClick={openUpdateCard}
+          >
+            Update to {update.latest}
+          </button>
+        ) : null}
+      </div>
     </footer>
   );
 }
