@@ -1,0 +1,72 @@
+# Publishes a version of DevLite: pushing a tag such as v0.2.0 builds the macOS .dmg and puts it
+# on the GitHub releases page. DevLite looks there for new versions (src-tauri/src/commands/update.rs).
+#
+# Signing and notarization use the same secrets as ci.yml. Without them the .dmg is only ad-hoc
+# signed, and macOS asks for a confirmation in System Settings → Privacy & Security.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  macos:
+    name: macOS arm64
+    runs-on: macos-15
+    env:
+      HAS_APPLE_CERT: ${{ secrets.APPLE_CERTIFICATE != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: The tag matches the version in the code
+        run: node scripts/set-version.mjs --check "${GITHUB_REF_NAME#v}"
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: npm ci
+      - run: npm test
+      - name: Rust tests
+        working-directory: src-tauri
+        run: cargo test
+
+      - name: Build (signed and notarized)
+        if: env.HAS_APPLE_CERT == 'true'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: npx tauri build --bundles app,dmg
+
+      - name: Build (ad-hoc signed)
+        if: env.HAS_APPLE_CERT != 'true'
+        env:
+          APPLE_SIGNING_IDENTITY: '-'
+        run: npx tauri build --bundles app,dmg
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # Two names for one file: with the version for the update check, and a fixed one for the
+        # download link in the README (…/releases/latest/download/DevLite.dmg).
+        run: |
+          cp src-tauri/target/release/bundle/dmg/*.dmg "$RUNNER_TEMP/DevLite.dmg"
+          gh release create "$GITHUB_REF_NAME" src-tauri/target/release/bundle/dmg/*.dmg "$RUNNER_TEMP/DevLite.dmg" \
+            --verify-tag --latest --title "DevLite ${GITHUB_REF_NAME#v}" --generate-notes
