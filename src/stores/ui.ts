@@ -13,6 +13,7 @@ interface UiState {
   picker: 'commands' | 'symbols' | null;
   /** The settings window is open. */
   settings: boolean;
+  settingsPage: 'general' | 'shortcuts';
   /** Bumped to ask the search input to take focus. */
   searchFocusToken: number;
   /** API testing tool turned on (saved); off means none of its code is loaded. */
@@ -30,6 +31,7 @@ export const useUiStore = create<UiState>()(() => ({
   languagePicker: false,
   picker: null,
   settings: false,
+  settingsPage: 'general',
   searchFocusToken: 0,
   apiEnabled: false,
   apiOpen: false,

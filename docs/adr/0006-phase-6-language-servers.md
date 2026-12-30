@@ -97,6 +97,6 @@
 - Diagnostics are mapped onto the current text. If the server publishes for an older version
   they can be briefly off by the edits made since.
 - jdtls from Homebrew respects an existing `JAVA_HOME`. If that points to Java < 21, jdtls
-  exits; the error is shown and the README has a workaround.
+  exits; the error is shown and docs/GUIDE.md has a workaround.
 - gopls and rust-analyzer are in the registry but were not tested, because they are not
   installed on the test machine.

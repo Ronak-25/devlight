@@ -20,6 +20,8 @@ const isFind = (e: KeyboardEvent): boolean => e.code === 'KeyF' && !e.altKey && 
 
 const loadXterm = (): Promise<typeof import('./xterm')> => (xtermModule ??= import('./xterm'));
 
+const loadSuggestions = (): Promise<typeof import('./suggestView')> => import('./suggestView');
+
 export function terminalInstance(id: number): XtermInstance | undefined {
   return instances.get(id);
 }
@@ -34,11 +36,18 @@ function showPanel(): void {
  * Creates the xterm view first so no early output is lost, then starts the backend session.
  * `start` receives the output sink and returns the backend id.
  */
-async function open(title: string, start: Start, beside: number | null = null): Promise<number | null> {
-  const made = await create(start);
+async function open(title: string, start: (onData: (bytes: Uint8Array) => void, said: string | null) => ReturnType<Start>, beside: number | null = null): Promise<number | null> {
+  // Goes with what the shell says is typed, so that nothing a program prints is taken for it.
+  const said = useSettingsStore.getState().suggestCommands ? crypto.randomUUID().replaceAll('-', '') : null;
+  const made = await create((onData) => start(onData, said));
   if (!made) return null;
   const { id, inst } = made;
+  const suggestions = said ? new (await loadSuggestions()).Suggestions(inst.term, inst.element, said, (text) => void terminalService.write(id, text).catch(() => undefined)) : null;
   inst.term.attachCustomKeyEventHandler((e) => {
+    if (suggestions?.key(e)) {
+      e.preventDefault();
+      return false;
+    }
     if (!isFind(e)) return true;
     if (e.type === 'keydown') setFinding(id);
     e.preventDefault();
@@ -123,19 +132,19 @@ export async function closeEmbedded(id: number): Promise<void> {
 
 export function newTerminal(): Promise<number | null> {
   counter += 1;
-  return open(`Terminal ${counter}`, async (onData) => ({ id: await terminalService.create(80, 24, onData) }));
+  return open(`Terminal ${counter}`, async (onData, said) => ({ id: await terminalService.create(80, 24, onData, said) }));
 }
 
 /** Opens a terminal right of `id` (the one in front if not given), in the same folder. */
 export function splitTerminal(id = useTerminalStore.getState().active): Promise<number | null> {
   if (id === null) return newTerminal();
   counter += 1;
-  return open(`Terminal ${counter}`, async (onData) => ({ id: await terminalService.create(80, 24, onData, id) }), id);
+  return open(`Terminal ${counter}`, async (onData, said) => ({ id: await terminalService.create(80, 24, onData, said, id) }), id);
 }
 
 export function runTask(task: RunTask, file: string | null): Promise<number | null> {
-  return open(task.label, async (onData) => {
-    const started = await terminalService.runTask(task.id, file, 80, 24, onData);
+  return open(task.label, async (onData, said) => {
+    const started = await terminalService.runTask(task.id, file, 80, 24, onData, said);
     return { id: started.terminalId, title: started.label };
   });
 }

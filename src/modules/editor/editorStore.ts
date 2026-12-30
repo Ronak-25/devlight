@@ -21,9 +21,9 @@ export interface DocMeta {
   languageId: string;
   languageName: string;
   highlighting: Highlighting;
-  /** An image shown in the image viewer (no text document behind the tab). */
+  /** An image or Excel workbook shown in its viewer (no text document behind the tab). */
   image?: boolean;
-  /** Bumped when an open image changes on disk, so the viewer reloads it. */
+  /** Bumped when such a file changes on disk, so the viewer reloads it. */
   revision?: number;
 }
 

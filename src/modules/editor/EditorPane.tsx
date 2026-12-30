@@ -10,10 +10,12 @@ import { PathBar } from './PathBar';
 import { useSettingsStore } from '../settings/settingsStore';
 import { ConflictBanner } from './ConflictBanner';
 import { ImageView } from './ImageView';
+import { isExcelPath } from './imageFiles';
 import { MarkdownSwitch } from '../markdown/MarkdownSwitch';
 import { isCsvPath, usePreviewStore } from '../markdown/previewActions';
 
 const CsvView = lazy(() => import('../csv/CsvView'));
+const ExcelView = lazy(() => import('../excel/ExcelView'));
 const MarkdownPreview = lazy(() => import('../markdown/MarkdownPreview'));
 
 const EMPTY_STATE = EditorState.create({
@@ -32,7 +34,8 @@ export function EditorPane({ pane }: { pane: number }) {
   const active = useEditorStore((s) => s.panes[pane]?.active ?? null);
   const focused = useEditorStore((s) => s.focused === pane);
   const conflict = useEditorStore((s) => (active ? s.meta[active]?.conflict : undefined));
-  const isImage = useEditorStore((s) => (active ? s.meta[active]?.image === true : false));
+  const inViewer = useEditorStore((s) => (active ? s.meta[active]?.image === true : false));
+  const isExcel = inViewer && active !== null && isExcelPath(active);
   const isMarkdown = useEditorStore((s) => (active ? s.meta[active]?.languageId === 'markdown' : false));
   const isCsv = active !== null && isCsvPath(active);
   const hasPage = isMarkdown || isCsv;
@@ -97,12 +100,12 @@ export function EditorPane({ pane }: { pane: number }) {
   return (
     <div className={`editor-pane ${focused ? 'is-focused' : ''}`} onMouseDown={() => focusPane(pane)}>
       <TabBar pane={pane} />
-      {active && hasPage ? (
+      {active && (hasPage || isExcel) ? (
         // One line: the path, the page's tools, and the switch at the end, where it never moves.
         <div className="pane-line">
-          {pathBar ? <PathBar pane={pane} path={active} page={inlinePreview} /> : null}
+          {pathBar ? <PathBar pane={pane} path={active} page={inlinePreview || isExcel} /> : null}
           <div className="pane-line__tools" ref={setTools} />
-          <MarkdownSwitch path={active} />
+          {hasPage ? <MarkdownSwitch path={active} /> : null}
         </div>
       ) : active && pathBar ? (
         <PathBar pane={pane} path={active} page={false} />
@@ -110,7 +113,12 @@ export function EditorPane({ pane }: { pane: number }) {
       {active && conflict && conflict !== 'none' ? <ConflictBanner path={active} conflict={conflict} /> : null}
       <div className="editor-pane__body">
         <div className="editor-pane__host" ref={host} />
-        {active && isImage ? <ImageView key={active} path={active} /> : null}
+        {active && inViewer && !isExcel ? <ImageView key={active} path={active} /> : null}
+        {active && isExcel ? (
+          <Suspense fallback={null}>
+            <ExcelView key={active} path={active} tools={tools} />
+          </Suspense>
+        ) : null}
         {active && isCsv && inlinePreview ? (
           <Suspense fallback={null}>
             <CsvView key={active} path={active} tools={tools} />

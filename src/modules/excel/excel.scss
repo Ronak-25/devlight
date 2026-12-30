@@ -1,0 +1,533 @@
+.sheet {
+  // Lines of the grid, and borders that a file leaves at "automatic" (black on paper).
+  --sheet-lines: color-mix(in srgb, var(--fg) 13%, var(--bg));
+  --sheet-edge: color-mix(in srgb, var(--fg) 72%, var(--bg));
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+
+  &__tools {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 10px;
+    font-size: 12px;
+    white-space: nowrap;
+    > .muted {
+      @container pane-line (max-width: 620px) {
+        display: none;
+      }
+    }
+  }
+  &__find {
+    position: relative;
+    .input {
+      width: 210px;
+      height: 26px;
+      padding-right: 84px;
+      @container pane-line (max-width: 640px) {
+        width: 150px;
+      }
+      // Escape clears it; the number of matches is here.
+      &::-webkit-search-cancel-button {
+        display: none;
+      }
+    }
+    small {
+      position: absolute;
+      top: 50%;
+      right: 9px;
+      color: var(--fg-subtle);
+      font-size: 11px;
+      transform: translateY(-50%);
+      pointer-events: none;
+    }
+  }
+
+  &__steps {
+    display: flex;
+    margin-left: -6px;
+    button {
+      position: relative;
+      width: 22px;
+      height: 26px;
+      padding: 0;
+      border: 0;
+      border-radius: var(--radius);
+      background: none;
+      cursor: pointer;
+      &::before {
+        content: '';
+        position: absolute;
+        top: 9px;
+        left: 8px;
+        width: 6px;
+        height: 6px;
+        border-right: 1.5px solid var(--fg-muted);
+        border-bottom: 1.5px solid var(--fg-muted);
+        transform: rotate(45deg);
+      }
+      &:first-child::before {
+        top: 12px;
+        transform: rotate(225deg);
+      }
+      &:hover:not(:disabled) {
+        background: var(--bg-hover);
+      }
+      &:disabled {
+        opacity: 0.45;
+        cursor: default;
+      }
+      &:focus-visible {
+        outline: 2px solid var(--accent-text);
+        outline-offset: -2px;
+      }
+    }
+  }
+
+  // The selected cell's name, and its whole text or formula.
+  &__bar {
+    display: flex;
+    flex: none;
+    align-items: flex-start;
+    gap: 8px;
+    min-height: 32px;
+    padding: 3px 8px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-side);
+    font-size: 12.5px;
+  }
+  &__name {
+    flex: none;
+    width: 86px;
+    height: 25px;
+    padding: 0 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg);
+    color: var(--fg);
+    font: inherit;
+    text-align: center;
+    &:focus {
+      border-color: var(--accent-text);
+      outline: none;
+    }
+  }
+  &__text {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    padding: 4px 2px;
+    line-height: 18px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  &__bar.is-open &__text {
+    max-height: 116px;
+    overflow: auto;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+  &__open {
+    position: relative;
+    flex: none;
+    width: 25px;
+    height: 25px;
+    border: 0;
+    border-radius: var(--radius);
+    background: none;
+    cursor: pointer;
+    &::before {
+      content: '';
+      position: absolute;
+      top: 8px;
+      left: 9px;
+      width: 6px;
+      height: 6px;
+      border-right: 1.5px solid var(--fg-muted);
+      border-bottom: 1.5px solid var(--fg-muted);
+      transform: rotate(45deg);
+    }
+    &:hover {
+      background: var(--bg-hover);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--accent-text);
+      outline-offset: -2px;
+    }
+  }
+  &__bar.is-open &__open::before {
+    top: 11px;
+    transform: rotate(225deg);
+  }
+
+  &__area {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+  }
+  &__grid {
+    position: absolute;
+    inset: 0;
+    overflow: auto;
+    outline: none;
+    cursor: cell;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  // Four parts: the corner, the columns' letters, the rows' numbers, and the cells. The first
+  // three hold what is frozen, too, and stay in place by themselves while the rest scrolls.
+  &__all {
+    display: grid;
+    width: max-content;
+  }
+  &__corner,
+  &__top,
+  &__side {
+    position: sticky;
+    background: var(--bg);
+  }
+  &__corner {
+    top: 0;
+    left: 0;
+    z-index: 3;
+  }
+  &__top {
+    top: 0;
+    z-index: 2;
+  }
+  &__side {
+    left: 0;
+    z-index: 1;
+  }
+  &__body {
+    position: relative !important;
+  }
+  &__cells {
+    position: absolute;
+    overflow: clip;
+  }
+  // A line where the frozen part ends.
+  &__corner.has-rows::after,
+  &__top.has-rows::after,
+  &__corner.has-columns::before,
+  &__side.has-columns::before {
+    content: '';
+    position: absolute;
+    z-index: 3;
+    background: var(--border-strong);
+    pointer-events: none;
+  }
+  &__corner.has-rows::after,
+  &__top.has-rows::after {
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: 1px;
+  }
+  &__corner.has-columns::before,
+  &__side.has-columns::before {
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 1px;
+  }
+
+  &__every,
+  &__letter,
+  &__line {
+    position: absolute;
+    box-sizing: border-box;
+    border: 0;
+    border-right: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-side);
+    color: var(--fg-muted);
+    font-size: 11.5px;
+    cursor: default;
+  }
+  &__every {
+    top: 0;
+    left: 0;
+    padding: 0;
+    &::after {
+      content: '';
+      position: absolute;
+      right: 3px;
+      bottom: 3px;
+      border: 5px solid transparent;
+      border-right-color: var(--fg-disabled);
+      border-bottom-color: var(--fg-disabled);
+    }
+    &:hover::after {
+      border-right-color: var(--fg-muted);
+      border-bottom-color: var(--fg-muted);
+    }
+  }
+  &__letter {
+    top: 0;
+    height: var(--row);
+    overflow: hidden;
+    line-height: 23px;
+    text-align: center;
+    &:hover {
+      background: var(--bg-hover);
+    }
+    > i {
+      position: absolute;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: 5px;
+      cursor: col-resize;
+      &:hover {
+        background: var(--accent-text);
+      }
+    }
+  }
+  &__line {
+    left: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-variant-numeric: tabular-nums;
+    &:hover {
+      background: var(--bg-hover);
+    }
+  }
+  &__letter.is-on,
+  &__line.is-on {
+    background: var(--bg-active);
+    color: var(--fg-strong);
+    font-weight: 600;
+  }
+  &__sort {
+    position: absolute;
+    top: 3px;
+    right: 6px;
+    width: 18px;
+    height: 17px;
+    border: 0;
+    border-radius: 4px;
+    background: var(--bg-raised);
+    opacity: 0;
+    cursor: pointer;
+    &::before {
+      content: '';
+      position: absolute;
+      top: 7px;
+      left: 5px;
+      border: 4px solid transparent;
+      border-top-color: var(--fg-muted);
+      border-bottom-width: 0;
+    }
+    &.is-up::before {
+      top: 6px;
+      border-top-width: 0;
+      border-bottom-width: 4px;
+      border-bottom-color: var(--accent-text);
+    }
+    &.is-down::before {
+      border-top-color: var(--accent-text);
+    }
+    &:hover {
+      background: var(--accent-soft);
+    }
+  }
+  &__letter.has-sort &__sort {
+    background: none;
+    opacity: 0.6;
+  }
+  &__letter:hover &__sort,
+  &__letter.is-active &__sort {
+    opacity: 1;
+  }
+  &__letter.is-active {
+    color: var(--accent-text);
+  }
+  &__letter.is-active &__sort::before {
+    border-top-color: var(--accent-text);
+  }
+
+  &__across,
+  &__down {
+    position: absolute;
+    background: var(--sheet-lines);
+    pointer-events: none;
+  }
+  &__across {
+    height: 1px;
+  }
+  &__down {
+    width: 1px;
+  }
+  &__cell {
+    position: absolute;
+    display: flex;
+    box-sizing: border-box;
+    align-items: safe flex-end;
+    overflow: hidden;
+    padding: 1px 5px 2px;
+    line-height: 1.3;
+    > span {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    &.is-wrapped > span {
+      overflow: visible;
+      overflow-wrap: anywhere;
+      white-space: pre-wrap;
+    }
+    // Hides the lines it runs over; those around it stay.
+    &.is-over {
+      z-index: 1;
+      background: var(--bg);
+      background-clip: padding-box;
+      border-right: 1px solid var(--sheet-lines);
+      border-bottom: 1px solid var(--sheet-lines);
+    }
+    &.is-link {
+      color: var(--link);
+      text-decoration: underline;
+    }
+    &.is-found {
+      isolation: isolate;
+    }
+    &.is-found::after {
+      content: '';
+      z-index: -1;
+      position: absolute;
+      inset: 0;
+      background: var(--editor-search);
+      pointer-events: none;
+    }
+  }
+  &__grid.has-no-lines &__cell.is-over {
+    border-color: transparent;
+  }
+  &__selected,
+  &__focus {
+    position: absolute;
+    z-index: 2;
+    box-sizing: border-box;
+    border: 2px solid var(--accent-text);
+    // Also seen on a cell as dark as the frame.
+    box-shadow: inset 0 0 0 1px var(--bg);
+    pointer-events: none;
+  }
+  &__focus,
+  &__selected.is-many {
+    box-shadow: none;
+  }
+  &__selected.is-many {
+    background: var(--accent-soft);
+  }
+  &__focus {
+    border-width: 1px;
+  }
+
+  // The sheets, what is selected, and the zoom.
+  &__foot {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 12px;
+    height: 32px;
+    padding: 0 6px;
+    border-top: 1px solid var(--border);
+    background: var(--bg-side);
+    font-size: 12px;
+  }
+  &__tabs {
+    display: flex;
+    flex: 1;
+    gap: 2px;
+    min-width: 90px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+  &__tab {
+    flex: none;
+    max-width: 200px;
+    height: 24px;
+    padding: 0 11px;
+    overflow: hidden;
+    border: 0;
+    border-radius: var(--radius);
+    background: none;
+    color: var(--fg-muted);
+    font: inherit;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+    &:hover {
+      background: var(--bg-hover);
+      color: var(--fg);
+    }
+    &.is-on {
+      background: var(--bg-active);
+      color: var(--fg-strong);
+      font-weight: 600;
+    }
+    &:focus-visible {
+      outline: 2px solid var(--accent-text);
+      outline-offset: -2px;
+    }
+  }
+  &__totals {
+    display: flex;
+    flex: 0 1 auto;
+    gap: 14px;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--fg-muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  &__more {
+    color: var(--warning);
+  }
+  &__zoom {
+    display: flex;
+    flex: none;
+    align-items: center;
+    button {
+      min-width: 24px;
+      height: 24px;
+      padding: 0 5px;
+      border: 0;
+      border-radius: var(--radius);
+      background: none;
+      color: var(--fg-muted);
+      font: inherit;
+      font-variant-numeric: tabular-nums;
+      cursor: pointer;
+      &:nth-child(2) {
+        width: 46px;
+      }
+      &:hover:not(:disabled) {
+        background: var(--bg-hover);
+        color: var(--fg);
+      }
+      &:disabled {
+        color: var(--fg-disabled);
+        cursor: default;
+      }
+      &:focus-visible {
+        outline: 2px solid var(--accent-text);
+        outline-offset: -2px;
+      }
+    }
+  }
+}

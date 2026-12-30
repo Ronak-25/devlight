@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useUiStore } from '../../stores/ui';
 import { closeSettings } from './openSettings';
 import { FONT_SIZE_RANGE, updateSettings, useSettingsStore, type AutoSave, type EditorSettings } from './settingsStore';
+import { ShortcutsPage } from './ShortcutsPage';
 
 /** ⌘, : every choice in one place. Each is kept the moment it is made. */
 export default function SettingsDialog() {
   const s = useSettingsStore();
+  const page = useUiStore((u) => u.settingsPage);
   const box = useRef<HTMLDivElement>(null);
   const [from] = useState(() => document.activeElement);
 
@@ -15,7 +18,7 @@ export default function SettingsDialog() {
     };
   }, [from]);
 
-  const flag = (key: 'wordWrap' | 'formatOnSave' | 'lineAuthor' | 'pathBar' | 'stickyScroll' | 'notifications' | 'checkUpdates', label: string, hint: string) => (
+  const flag = (key: 'wordWrap' | 'formatOnSave' | 'lineAuthor' | 'pathBar' | 'stickyScroll' | 'suggestCommands' | 'notifications' | 'checkUpdates', label: string, hint: string) => (
     <Row label={label} hint={hint}>
       <button
         type="button"
@@ -47,8 +50,16 @@ export default function SettingsDialog() {
       >
         <header className="settings__head">
           <h2 className="modal__title">Settings</h2>
+          <div className="segments settings__pages" role="tablist" aria-label="Settings pages">
+            {([['general', 'General'], ['shortcuts', 'Keyboard Shortcuts']] as const).map(([id, name]) => (
+              <button key={id} type="button" role="tab" aria-selected={page === id} className={page === id ? 'is-on' : ''} onClick={() => useUiStore.setState({ settingsPage: id })}>
+                {name}
+              </button>
+            ))}
+          </div>
           <button type="button" className="popup__close" aria-label="Close settings" title="Close (Esc)" onClick={closeSettings} />
         </header>
+        {page === 'shortcuts' ? <ShortcutsPage /> : (
         <div className="settings__body">
           <h3>Appearance</h3>
           <Row label="Theme" hint={s.followSystem ? `Now ${s.theme}, like your Mac` : undefined}>
@@ -96,12 +107,16 @@ export default function SettingsDialog() {
           </Row>
           {flag('formatOnSave', 'Format on save', 'When you press ⌘S, not when a file saves by itself')}
 
+          <h3>Terminal</h3>
+          {flag('suggestCommands', 'Suggest commands', 'From your history, this project and everyday use. For zsh, in new terminals')}
+
           <h3>Notifications</h3>
           {flag('notifications', 'Tell me when work ends', 'When Claude Code, tests or a command finish while you are somewhere else')}
 
           <h3>Updates</h3>
           {flag('checkUpdates', 'Tell me about new versions', 'Asks GitHub every few hours while you use DevLite')}
         </div>
+        )}
       </div>
     </div>
   );

@@ -6,10 +6,11 @@ import { openClaudeChat } from '../ai/aiActions';
 import { closeActiveTab, closeOtherTabs, goToPlace, reopenClosedTab, saveActive, saveAll, toggleSplit } from '../editor/editorApi';
 import { useEditorStore } from '../editor/editorStore';
 import * as git from '../git/gitActions';
+import { copyText, REVEAL_LABEL, revealInFinder } from '../../utils/system';
 import { repoOf, useGitStore } from '../git/gitStore';
 import { formatDocument, onSymbol } from '../lsp/lspEntry';
 import { runTestHere, startDebugging, stopDebugging, toggleBreakpointHere } from '../debug/debugKeys';
-import { openSettings } from '../settings/openSettings';
+import { openSettings, openShortcuts } from '../settings/openSettings';
 import { usePlaces } from '../editor/places';
 import { useCodeStore } from '../claudeCode/codeStore';
 import { goToNextBookmark, toggleBookmarkHere } from '../todos/bookmarks';
@@ -80,6 +81,7 @@ export function commands(): Command[] {
   }
   if (file && repoOf(g.repos, file)) add('Git: File History', () => git.openFileHistory(file));
   if (text && file) add('File: Saved Versions', () => git.openLocalHistory(file));
+  if (project && file) add(`File: ${REVEAL_LABEL}`, () => revealInFinder(file));
   if (project) add('Git: Show Source Control', () => git.showSourceControl(), '⌃⇧G');
   if (repo) {
     add('Git: Show Graph', () => git.openGraph());
@@ -89,6 +91,8 @@ export function commands(): Command[] {
       void import('../git/commitMessage').then((m) => m.writeMessage());
     });
     add('Git: Switch Branch', () => git.openBranchPicker());
+    const { head } = g.status?.branch ?? { head: null };
+    if (head) add('Git: Copy Branch Name', () => copyText(head, 'the branch name'));
     add('Git: Create Branch', () => void git.promptCreateBranch());
     add('Git: Create Branch From', () => git.openCreateBranchFrom());
     add('Git: Pull', () => void git.pull());
@@ -124,6 +128,7 @@ export function commands(): Command[] {
     add('Show Resources (CPU and Memory)', () => showBottom('resources'));
   }
   add('Settings', openSettings, '⌘,');
+  add('Keyboard Shortcuts', openShortcuts);
   add('Claude: Open Chat', openClaudeChat, '⌘L');
   add('Claude Code: Open', () => layout.showRight('code'));
   if (project) {

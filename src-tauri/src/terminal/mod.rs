@@ -8,6 +8,8 @@
 //! Background jobs, `nohup` and `disown`ed jobs included; only a program that started its own
 //! session (`setsid`) is left alone.
 
+pub mod suggest;
+
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -75,7 +77,7 @@ fn pty_err(e: impl std::fmt::Display) -> AppError {
 }
 
 impl TerminalManager {
-    /// Starts the login shell in `cwd`. `initial_input` (a run-task command line) is typed into
+    /// Starts the login shell in `cwd`, with `env` added (see `suggest::env`). `initial_input` (a run-task command line) is typed into
     /// the shell once it has printed its prompt, so the user sees exactly what runs.
     pub fn create(
         &self,
@@ -83,10 +85,14 @@ impl TerminalManager {
         cols: u16,
         rows: u16,
         initial_input: Option<String>,
+        env: &[(&str, std::ffi::OsString)],
         make_sink: impl FnOnce(u32) -> Sink,
     ) -> AppResult<u32> {
         let shell = user_shell();
         let mut cmd = CommandBuilder::new(&shell);
+        for (name, value) in env {
+            cmd.env(name, value);
+        }
         if !cfg!(windows) {
             cmd.arg("-l");
         }
@@ -597,7 +603,7 @@ mod tests {
         let (sink, cap) = sink();
         let dir = tempfile::tempdir().expect("tempdir");
         let id = mgr
-            .create(dir.path(), 80, 24, None, |_| sink)
+            .create(dir.path(), 80, 24, None, &[], |_| sink)
             .expect("create");
         mgr.write(id, b"echo DEVLITE_$((40+2))_OK; exit 7\r")
             .expect("write");
@@ -622,10 +628,44 @@ mod tests {
                 80,
                 24,
                 Some("echo TASK_$((6*7))\r".into()),
+                &[],
                 |_| sink,
             )
             .expect("create");
         wait_for(&cap, "TASK_42", Duration::from_secs(15));
+        mgr.close(id).expect("close");
+    }
+
+    /// A real zsh with files of the user's: they are read from their own place, and what is typed
+    /// is said.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn zsh_says_what_is_typed() {
+        if user_shell().file_name().is_none_or(|n| n != "zsh") {
+            return;
+        }
+        let home = tempfile::tempdir().expect("home");
+        let data = tempfile::tempdir().expect("data");
+        std::fs::write(home.path().join(".zshenv"), "ENV_READ=1\n").unwrap();
+        std::fs::write(home.path().join(".zprofile"), "PROFILE_READ=1\n").unwrap();
+        std::fs::write(home.path().join(".zshrc"), "RC_READ=1\nPS1='> '\n").unwrap();
+        let mut env = suggest::env(&user_shell(), data.path(), "abcdef0123456789").unwrap();
+        env.retain(|(k, _)| *k != "DEVLITE_ZDOTDIR");
+        env.push(("HOME", home.path().into()));
+        let mgr = TerminalManager::default();
+        let (sink, cap) = sink();
+        let id = mgr.create(home.path(), 80, 24, None, &env, |_| sink).expect("create");
+        wait_for(&cap, "> ", Duration::from_secs(15));
+        mgr.write(id, b"git st").unwrap();
+        wait_for(&cap, "\u{1b}]6973;abcdef0123456789;e;git st\u{7}", Duration::from_secs(10));
+        // Ctrl+U empties the line, which is said too.
+        mgr.write(id, b"\x15").unwrap();
+        wait_for(&cap, "\u{1b}]6973;abcdef0123456789;e;\u{7}", Duration::from_secs(10));
+        // What programs started here see is as it always was.
+        mgr.write(id, b"echo [$ENV_READ$PROFILE_READ$RC_READ][${ZDOTDIR-none}][${HISTFILE##*/}][$(env | grep -c DEVLITE_)]\r").unwrap();
+        let out = wait_for(&cap, "[111][none]", Duration::from_secs(10));
+        assert!(out.contains(";d;echo [$ENV_READ"), "{out}");
+        assert!(out.contains("[.zsh_history][0]"), "{out}");
         mgr.close(id).expect("close");
     }
 
@@ -635,7 +675,7 @@ mod tests {
         let (sink, cap) = sink();
         let dir = tempfile::tempdir().expect("tempdir");
         let id = mgr
-            .create(dir.path(), 80, 24, None, |_| sink)
+            .create(dir.path(), 80, 24, None, &[], |_| sink)
             .expect("create");
         // Distinct durations so `ps` can find exactly these processes.
         mgr.write(
@@ -678,7 +718,7 @@ mod tests {
             for _ in 0..3 {
                 let (sink, cap) = sink();
                 let id = mgr
-                    .create(dir.path(), 80, 24, None, |_| sink)
+                    .create(dir.path(), 80, 24, None, &[], |_| sink)
                     .expect("create");
                 mgr.write(id, b"sleep 7303 & echo U$((1+1))P\r")
                     .expect("write");
@@ -701,7 +741,7 @@ mod tests {
         let sub = root.join("back end");
         std::fs::create_dir(&sub).unwrap();
         let (s, _cap) = sink();
-        let id = m.create(&root, 80, 24, None, |_| s).unwrap();
+        let id = m.create(&root, 80, 24, None, &[], |_| s).unwrap();
         let reaches = |dir: &Path| {
             let deadline = Instant::now() + Duration::from_secs(10);
             while Instant::now() < deadline {
@@ -724,9 +764,9 @@ mod tests {
         let mgr = TerminalManager::default();
         let dir = tempfile::tempdir().expect("tempdir");
         for _ in 0..MAX_SESSIONS {
-            mgr.create(dir.path(), 80, 24, None, |_| sink().0)
+            mgr.create(dir.path(), 80, 24, None, &[], |_| sink().0)
                 .expect("create");
         }
-        assert!(mgr.create(dir.path(), 80, 24, None, |_| sink().0).is_err());
+        assert!(mgr.create(dir.path(), 80, 24, None, &[], |_| sink().0).is_err());
     }
 }

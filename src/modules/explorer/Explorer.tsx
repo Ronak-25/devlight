@@ -12,6 +12,7 @@ import { treeGuides, type RowGuides } from './treeGuides';
 import { openFileHistory, openLocalHistory } from '../git/gitActions';
 import { repoOf, useGitStore } from '../git/gitStore';
 import { LETTER, MARK_NAME, markFor, treeStatus } from '../git/treeStatus';
+import { REVEAL_LABEL, revealInFinder } from '../../utils/system';
 import { isMarkdownPath, showPreview } from '../markdown/previewActions';
 
 const ROW_HEIGHT = 22;
@@ -82,10 +83,12 @@ export function Explorer({ root }: { root: string }) {
             ? [{ label: 'File History', run: () => openFileHistory(path) }]
             : []),
           ...(row.entry.kind === 'file' ? [{ label: 'Saved Versions', run: () => openLocalHistory(path) }] : []),
+          { label: REVEAL_LABEL, run: () => revealInFinder(path) },
           { label: 'Copy Path', run: () => void copy(path) },
           { label: 'Copy Relative Path', run: () => void copy(relativeTo(path, root)) },
         );
       }
+      if (!row) items.push('separator', { label: REVEAL_LABEL, run: () => revealInFinder(root) });
       return items;
     },
     [root],

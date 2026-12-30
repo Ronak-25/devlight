@@ -16,7 +16,7 @@ use crate::runtimes::{self, RuntimeReport};
 use crate::shell_env;
 use crate::state::{AppState, Workspace, Ws};
 use crate::tasks::{self, Task};
-use crate::terminal::Sink;
+use crate::terminal::{suggest, Sink};
 
 pub const TERMINAL_EXIT_EVENT: &str = "terminal-exit";
 
@@ -53,13 +53,33 @@ fn workspace_dir(state: &Workspace, cwd: Option<&str>) -> AppResult<PathBuf> {
     }
 }
 
+/// For a shell that says what is typed (`suggest`: the id it says it with). Without it the terminal
+/// works all the same, so nothing here fails it.
+fn shell_env_for(app: &AppHandle, suggest: Option<String>) -> Vec<(&'static str, std::ffi::OsString)> {
+    use tauri::Manager;
+    let Some((id, dir)) = suggest.zip(app.path().app_data_dir().ok()) else { return Vec::new() };
+    suggest::env(&shell_env::user_shell(), &dir, &id).unwrap_or_else(|e| {
+        log::warn!("command suggestions are off: {e}");
+        Vec::new()
+    })
+}
+
+/// Commands from the shell's history, the newest first, for suggestions.
+#[tauri::command]
+pub async fn terminal_history(state: Ws) -> AppResult<Vec<String>> {
+    drop(state.roots()?);
+    blocking(|| Ok(suggest::history(&shell_env::user_shell()))).await
+}
+
 /// `beside`: starts in the folder that terminal is in now, if it is one of the project's.
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn terminal_create(
     cwd: Option<String>,
     beside: Option<u32>,
     cols: u16,
     rows: u16,
+    suggest: Option<String>,
     on_data: Channel<InvokeResponseBody>,
     app: AppHandle,
     state: Ws,
@@ -73,7 +93,7 @@ pub async fn terminal_create(
     };
     state
         .terminals
-        .create(&dir, cols, rows, None, sink(app, state.label.clone(), on_data))
+        .create(&dir, cols, rows, None, &shell_env_for(&app, suggest), sink(app, state.label.clone(), on_data))
 }
 
 #[tauri::command]
@@ -161,12 +181,14 @@ pub struct TaskStarted {
 
 /// Runs a task by id in a new terminal (cwd = workspace root). The command is typed into the
 /// shell, so it appears in the terminal exactly as it runs.
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn task_run(
     task_id: String,
     file: Option<String>,
     cols: u16,
     rows: u16,
+    suggest: Option<String>,
     on_data: Channel<InvokeResponseBody>,
     app: AppHandle,
     state: Ws,
@@ -177,7 +199,7 @@ pub async fn task_run(
     let line = format!("{}\r", task.command);
     let id = state
         .terminals
-        .create(&root, cols, rows, Some(line), sink(app, state.label.clone(), on_data))?;
+        .create(&root, cols, rows, Some(line), &shell_env_for(&app, suggest), sink(app, state.label.clone(), on_data))?;
     Ok(TaskStarted {
         terminal_id: id,
         label: task.label,

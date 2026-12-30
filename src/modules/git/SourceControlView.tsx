@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import type { GitStatusEntry } from '../../types/ipc';
 import { openContextMenu, type MenuItem } from '../../components/ContextMenu';
+import { copyText, REVEAL_LABEL, revealInFinder } from '../../utils/system';
 import { notify } from '../../stores/notify';
 import { setSidebar } from '../../stores/ui';
 import { openFile } from '../editor/editorApi';
@@ -209,6 +210,7 @@ function RepositoryView() {
       { label: 'Pop Latest Stash', run: () => void popStash(), disabled },
       'separator',
       { label: 'Undo Last Commit', run: () => void undoLastCommit(), disabled: disabled || !branch.oid },
+      { label: 'Copy Branch Name', run: () => copyText(branch.head ?? '', 'the branch name'), disabled: !branch.head },
       { label: 'Switch Branch…', run: () => useGitStore.setState({ branchPicker: true, branchFrom: false }), disabled },
       { label: 'Create Branch…', run: () => void promptCreateBranch(), disabled: disabled || !branch.oid },
       { label: 'Create Branch From…', run: openCreateBranchFrom, disabled: disabled || !branch.oid },
@@ -400,6 +402,7 @@ function Group(props: {
         run: () => void (r && reveal(r, e.path)),
         disabled: letter === 'D',
       },
+      { label: REVEAL_LABEL, run: () => r && revealInFinder(`${r}/${e.path}`), disabled: letter === 'D' },
       { label: 'Copy Path', run: () => r && copy(`${r}/${e.path}`) },
       { label: 'Copy Relative Path', run: () => copy(e.path) },
     );

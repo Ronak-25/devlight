@@ -7,6 +7,9 @@ export function isImagePath(path: string): boolean {
   return dot > 0 && IMAGE_EXTENSIONS.has(name.slice(dot + 1).toLowerCase());
 }
 
+/** Excel workbooks, shown as tables. The old and the binary format only say what to do. */
+export const isExcelPath = (path: string): boolean => /\.(xlsx|xlsm|xltx|xltm|xlsb|xls)$/i.test(path);
+
 const MIME: Record<string, string> = {
   png: 'image/png',
   apng: 'image/apng',

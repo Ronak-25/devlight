@@ -1,4 +1,4 @@
-import { isImagePath } from './imageFiles';
+import { isExcelPath, isImagePath } from './imageFiles';
 import { Annotation, type ChangeSpec, countColumn, EditorState, Text, Transaction, type TransactionSpec } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { editorRules } from '../../services/dev';
@@ -40,6 +40,8 @@ export interface OpenOptions {
   length?: number;
   /** Move keyboard focus into the editor (default true). */
   focus?: boolean;
+  /** The text of a file that is open in a viewer. */
+  asText?: boolean;
 }
 
 const loading = new Map<string, Promise<DocRecord | null>>();
@@ -51,8 +53,13 @@ let cursorTimer: ReturnType<typeof setTimeout> | undefined;
 // Opening
 
 export async function openFile(path: string, opts: OpenOptions = {}): Promise<void> {
-  if (isImagePath(path)) {
-    openImage(path, opts);
+  // (Not when its text is open: a web page saved as .xls.)
+  if (!opts.asText && !docs.has(path) && (isImagePath(path) || isExcelPath(path))) {
+    openViewer(path, opts);
+    return;
+  }
+  if (opts.asText && !docs.has(path)) {
+    await viewerToText(path);
     return;
   }
   const fresh = !docs.has(path);
@@ -81,8 +88,27 @@ export async function openFile(path: string, opts: OpenOptions = {}): Promise<vo
   }
 }
 
-/** Images open in the image viewer: a tab with meta but no text document. */
-function openImage(path: string, opts: OpenOptions): void {
+/** Shows the text of a file whose viewer is open, in the same tabs. */
+async function viewerToText(path: string): Promise<void> {
+  // The panes let go of the tab first: they draw a text only when its state is there.
+  const panes = useEditorStore.getState().panes.flatMap((p, i) => (p.active === path ? [i] : []));
+  useEditorStore.setState((s) => ({ panes: s.panes.map((p) => (p.active === path ? { ...p, active: null } : p)) }));
+  const rec = await loadDoc(path);
+  if (!rec) {
+    // Not text either (a notice says so): without its tab, or the viewer would try again.
+    useEditorStore.setState((s) => {
+      const meta = { ...s.meta };
+      delete meta[path];
+      return { meta, panes: s.panes.map((p) => ({ ...p, tabs: p.tabs.filter((t) => t !== path) })) };
+    });
+    return;
+  }
+  for (const i of panes) ensurePaneState(rec, i);
+  useEditorStore.setState((s) => ({ panes: s.panes.map((p, i) => (panes.includes(i) && p.active === null ? withTab(p, path) : p)) }));
+}
+
+/** Images and workbooks open in their viewer: a tab with meta but no text document. */
+function openViewer(path: string, opts: OpenOptions): void {
   const st = useEditorStore.getState();
   const pane = Math.min(opts.pane ?? st.focused, st.panes.length - 1);
   useEditorStore.setState((s) => ({
@@ -100,8 +126,8 @@ function openImage(path: string, opts: OpenOptions): void {
             bom: false,
             indent: DEFAULT_INDENT,
             conflict: 'none',
-            languageId: 'image',
-            languageName: 'Image',
+            languageId: isExcelPath(path) ? 'excel' : 'image',
+            languageName: isExcelPath(path) ? 'Excel' : 'Image',
             highlighting: 'none',
             image: true,
             revision: 0,
@@ -538,7 +564,7 @@ export function handleFsChanged(paths: readonly string[]): void {
     if (rec.saving || !paths.some((p) => isWithin(path, p))) continue;
     void checkDisk(path);
   }
-  // Open images reload when their file changes.
+  // Open images and workbooks reload when their file changes.
   for (const m of Object.values(useEditorStore.getState().meta)) {
     if (m.image && paths.some((p) => isWithin(m.path, p))) patchMeta(m.path, { revision: (m.revision ?? 0) + 1 });
   }
@@ -640,7 +666,7 @@ export async function closeTab(pane: number, path: string): Promise<boolean> {
   rec?.scroll.delete(pane);
   if (pendingReveal.get(pane)?.path === path) pendingReveal.delete(pane);
   if (rec && rec.states.size === 0) disposeDoc(path);
-  // An image's tab holds only meta: drop it when its last tab closes.
+  // A viewer's tab holds only meta: drop it when its last tab closes.
   if (!rec && !elsewhere && s.meta[path]?.image) {
     useEditorStore.setState((st) => {
       const meta = { ...st.meta };

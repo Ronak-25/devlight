@@ -14,6 +14,7 @@ import {
   switchProjectTab,
   useProjectTabs,
 } from '../stores/projectTabs';
+import { REVEAL_LABEL, revealInFinder } from '../utils/system';
 import type { ProjectTab } from '../types/ipc';
 
 function claudeMenu(e: MouseEvent): void {
@@ -106,6 +107,7 @@ function tabMenu(e: MouseEvent, tab: ProjectTab, tabs: ProjectTab[]): void {
     { label: 'Close Other Projects', disabled: others.length === 0, run: () => others.forEach((t) => closeProjectTab(t.label)) },
     { label: 'Close Projects to the Right', disabled: right.length === 0, run: () => right.forEach((t) => closeProjectTab(t.label)) },
     'separator',
+    ...(tab.root === useWorkspaceStore.getState().current?.root ? [{ label: REVEAL_LABEL, run: () => revealInFinder(tab.root) }] : []),
     { label: 'Copy Path', run: () => void navigator.clipboard?.writeText(tab.root) },
   ]);
 }

@@ -38,6 +38,13 @@ pub async fn read_image_file(path: String, state: Ws) -> AppResult<tauri::ipc::R
     .await
 }
 
+/// One sheet of an Excel workbook, as text. `None`: a text file with an Excel name.
+#[tauri::command]
+pub async fn excel_read(path: String, sheet: Option<usize>, state: Ws) -> AppResult<Option<crate::excel::Sheet>> {
+    let file = guard(&state, &path)?;
+    blocking(move || crate::excel::read(&file, sheet)).await
+}
+
 #[tauri::command]
 pub async fn read_text_file(path: String, state: Ws) -> AppResult<FileContent> {
     let file = guard(&state, &path)?;
@@ -143,6 +150,42 @@ pub async fn rename_path(
     drop(roots);
     files::rename(&from, &to)?;
     path_string(&to)
+}
+
+/// Shows a file or folder of the project in the Finder (or the system's own file manager).
+#[tauri::command]
+pub async fn reveal_path(path: String, state: Ws) -> AppResult<()> {
+    let target = state.roots()?.resolve_existing(Path::new(&path))?;
+    blocking(move || {
+        #[cfg(target_os = "macos")]
+        let mut cmd = {
+            let mut c = std::process::Command::new("/usr/bin/open");
+            c.arg("-R").arg(&target);
+            c
+        };
+        #[cfg(windows)]
+        let mut cmd = {
+            let mut c = std::process::Command::new("explorer.exe");
+            let mut select = std::ffi::OsString::from("/select,");
+            select.push(&target);
+            c.arg(select);
+            c
+        };
+        #[cfg(all(unix, not(target_os = "macos")))]
+        let mut cmd = {
+            let mut c = std::process::Command::new("xdg-open");
+            c.arg(target.parent().unwrap_or(&target));
+            c
+        };
+        let status = cmd.stdin(std::process::Stdio::null()).status()?;
+        // (Explorer reports failure even when it worked.)
+        if status.success() || cfg!(windows) {
+            Ok(())
+        } else {
+            Err(AppError::Internal("the system could not show the file".into()))
+        }
+    })
+    .await
 }
 
 /// Moves an entry to the OS trash.

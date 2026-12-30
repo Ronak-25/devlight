@@ -202,6 +202,7 @@ $svg-head: "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='no
 $icon-folder: "#{$svg-head}<path d='M1.75 4.25c0-.83.67-1.5 1.5-1.5h3l1.5 1.75h5c.83 0 1.5.67 1.5 1.5v6.25c0 .83-.67 1.5-1.5 1.5h-9.5c-.83 0-1.5-.67-1.5-1.5z'/></svg>";
 $icon-home: "#{$svg-head}<path d='M2.25 7.25 8 2.5l5.75 4.75'/><path d='M3.75 6.25v7h8.5v-7'/><path d='M6.75 13.25v-3.5h2.5v3.5'/></svg>";
 $icon-close: "#{$svg-head}<path d='M4 4l8 8M12 4l-8 8'/></svg>";
+$icon-copy: "#{$svg-head}<rect x='5.25' y='5.25' width='8.5' height='8.5' rx='1.75'/><path d='M10.75 5.25V3.75c0-.83-.67-1.5-1.5-1.5h-5.5c-.83 0-1.5.67-1.5 1.5v5.5c0 .83.67 1.5 1.5 1.5h1.5'/></svg>";
 $icon-sidebar: "#{$svg-head}<rect x='1.75' y='2.75' width='12.5' height='10.5' rx='1.5'/><path d='M6 2.75v10.5'/></svg>";
 $icon-panel: "#{$svg-head}<rect x='1.75' y='2.75' width='12.5' height='10.5' rx='1.5'/><path d='M1.75 9.5h12.5'/></svg>";
 $icon-side: "#{$svg-head}<rect x='1.75' y='2.75' width='12.5' height='10.5' rx='1.5'/><path d='M10 2.75v10.5'/></svg>";

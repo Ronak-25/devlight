@@ -91,13 +91,13 @@ test('Claude opens in a pinned tab only when asked, hides behind a project and c
   await page.getByRole('menuitem', { name: 'Reload' }).click();
   await expect.poll(lastOpened(page)).toEqual({ cmd: 'claude_tab_reload' });
 
-  // A top-bar button that changes the project (here: the sidebar) brings the project forward.
-  await page.getByRole('button', { name: 'Sidebar' }).click();
+  // A shortcut that changes the project (here: the sidebar) brings the project forward.
+  await page.keyboard.press('Meta+B');
   await expect.poll(lastOpened(page)).toEqual({ cmd: 'claude_tab_hide' });
   await expect(demo).toHaveAttribute('aria-selected', 'true');
   await expect(stage).toHaveCount(0);
   await expect(page.getByRole('treeitem', { name: 'src' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Sidebar' }).click();
+  await page.keyboard.press('Meta+B');
   await claude.click();
   await expect(claude).toHaveAttribute('aria-selected', 'true');
 

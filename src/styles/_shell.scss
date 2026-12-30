@@ -100,10 +100,6 @@
       background: var(--bg-hover);
       color: var(--fg);
     }
-    &[title^='Toggle Sidebar']::before {
-      -webkit-mask-image: url('data:image/svg+xml;utf8,#{$icon-sidebar}');
-      mask-image: url('data:image/svg+xml;utf8,#{$icon-sidebar}');
-    }
     &[title^='Toggle Panel']::before {
       -webkit-mask-image: url('data:image/svg+xml;utf8,#{$icon-panel}');
       mask-image: url('data:image/svg+xml;utf8,#{$icon-panel}');
@@ -111,10 +107,6 @@
     &[title^='Toggle light']::before {
       -webkit-mask-image: url('data:image/svg+xml;utf8,#{$icon-sun}');
       mask-image: url('data:image/svg+xml;utf8,#{$icon-sun}');
-    }
-    &.topbar__claude::before {
-      -webkit-mask-image: url('data:image/svg+xml;utf8,#{$icon-claude}');
-      mask-image: url('data:image/svg+xml;utf8,#{$icon-claude}');
     }
     &.topbar__code::before {
       -webkit-mask-image: url('data:image/svg+xml;utf8,#{$icon-terminal}');

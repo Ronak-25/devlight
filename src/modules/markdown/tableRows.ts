@@ -37,14 +37,17 @@ function shownRows(rows: Rows, view: TableView, except = -1): number[] {
   return out;
 }
 
-/** The rows to show, as indexes into `rows`, in the order to show them. */
-export function arrange(rows: Rows, view: TableView): number[] {
+/**
+ * The rows to show, as indexes into `rows`, in the order to show them. `keys`: per row, what the
+ * sorted column sorts by where its text does not say it.
+ */
+export function arrange(rows: Rows, view: TableView, keys?: readonly (number | null)[]): number[] {
   const shown = shownRows(rows, view);
   if (!view.sort) return shown;
   const { column, down } = view.sort;
   const text = (i: number): string => rows[i]![column] ?? '';
   const filled = shown.filter((i) => text(i) !== '');
-  const numbers = new Map(filled.map((i) => [i, numberOf(text(i))]));
+  const numbers = new Map(filled.map((i) => [i, keys?.[i] ?? numberOf(text(i))]));
   const numeric = filled.every((i) => !Number.isNaN(numbers.get(i)));
   const order = (a: number, b: number): number => (numeric ? numbers.get(a)! - numbers.get(b)! : byText.compare(text(a), text(b)));
   // Equal rows keep the file's order both ways; empty cells come last both ways.

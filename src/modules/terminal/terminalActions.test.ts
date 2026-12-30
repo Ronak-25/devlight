@@ -9,7 +9,7 @@ const backend = {
 
 vi.mock('../../services/terminal', () => ({
   terminalService: {
-    create: vi.fn(async (_c: number, _r: number, onData: (b: Uint8Array) => void, beside: number | null = null) => {
+    create: vi.fn(async (_c: number, _r: number, onData: (b: Uint8Array) => void, _said: string | null, beside: number | null = null) => {
       backend.beside.push(beside);
       const id = backend.nextId++;
       // Output that arrives before the frontend knows the id must not be lost.
@@ -27,6 +27,8 @@ vi.mock('../../services/terminal', () => ({
       return null;
     }),
     resize: vi.fn(async () => null),
+    history: vi.fn(async () => []),
+    tasks: vi.fn(async () => []),
     busy: vi.fn(async (id: number) => backend.busy.has(id)),
     close: vi.fn(async (id: number) => {
       backend.closed.push(id);
@@ -41,6 +43,12 @@ interface FakeTerm {
   disposed: boolean;
 }
 const terms: FakeTerm[] = [];
+
+vi.mock('./suggestView', () => ({
+  Suggestions: class {
+    key = (): boolean => false;
+  },
+}));
 
 vi.mock('./xterm', () => ({
   currentTheme: () => ({}),

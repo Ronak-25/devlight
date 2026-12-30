@@ -9,6 +9,7 @@ import { relativeTo } from '../../utils/path';
 import { useEditorStore } from './editorStore';
 import { baseName, parentPath } from '../../utils/path';
 import { fileIconKey } from '../explorer/fileIcon';
+import { REVEAL_LABEL, revealInFinder } from '../../utils/system';
 import { pendingFocus } from './registry';
 import { repoOf, useGitStore } from '../git/gitStore';
 import { closeDiff, closeFileHistory, hideDiff, openFileHistory, openLocalHistory, showDiff } from '../git/gitActions';
@@ -43,6 +44,7 @@ function openTabMenu(e: MouseEvent, pane: number, path: string, tabs: readonly s
     'separator',
     { label: 'File History', disabled: !repoOf(useGitStore.getState().repos, path), run: () => openFileHistory(path) },
     { label: 'Saved Versions', disabled: !root || useEditorStore.getState().meta[path]?.image === true, run: () => openLocalHistory(path) },
+    { label: REVEAL_LABEL, disabled: !root, run: () => revealInFinder(path) },
     { label: 'Copy Path', run: () => copyText(path) },
     { label: 'Copy Relative Path', disabled: !root, run: () => copyText(root ? relativeTo(path, root) : path) },
     'separator',

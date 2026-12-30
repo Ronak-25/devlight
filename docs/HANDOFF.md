@@ -50,7 +50,7 @@ Estimated remaining effort (from the architecture plan, one engineer): Phase 9 f
    - Markdown preview on a large document; Source Control on thousands of changes; DB grid with 10,000 rows
 3. Verify the Resources panel in the running app against Activity Monitor.
 4. Write `docs/perf/phase-9.md` with raw data in `docs/perf/raw/phase-9-*.json`.
-5. Add Phase 9 to the README "Status" list.
+5. Add Phase 9 to the `docs/DEVELOPMENT.md` phase list.
 
 ## 4. Phase 10 — scope (not started)
 
@@ -114,7 +114,8 @@ Benchmark tip: launch the app with `open -n -a` (measure.py does this). If start
 | Overall design, requirements, timeline | `docs/ARCHITECTURE.md` |
 | Why each decision was made | `docs/adr/0001…0009` |
 | Measurements and known gaps per phase | `docs/perf/phase-1…8.md`, `docs/perf/METHOD.md` |
-| Features, shortcuts, config | `README.md` |
+| Features and config | `README.md`, `docs/GUIDE.md` |
+| Build, test, publish, phase list | `docs/DEVELOPMENT.md` |
 | Rust backend | `src-tauri/src/` (commands, filesystem, workspace, terminal, runtimes, tasks, markdown, lsp, git, database, resources) |
 | Frontend | `src/modules/` (editor, explorer, languages, search, terminal, markdown, lsp, git, database, resources, settings, workspace) |
 

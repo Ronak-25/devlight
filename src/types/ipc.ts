@@ -397,6 +397,8 @@ export interface CommandMap {
   git_operation: { args: { repo: string | null; abort: boolean }; result: null };
   git_status: { args: { repo: string | null }; result: GitState };
   git_stage: { args: { repo: string | null; paths: string[] }; result: null };
+  /** Null: a text file with an Excel name. `sheet`: null is the one that was open when it was saved. */
+  excel_read: { args: { path: string; sheet: number | null }; result: ExcelSheet | null };
   read_image_file: { args: { path: string }; result: ArrayBuffer };
   git_discard: { args: { repo: string | null; paths: string[] }; result: null };
   git_stash: { args: { repo: string | null; message: string | null }; result: null };
@@ -494,18 +496,20 @@ export interface CommandMap {
   ai_decide: { args: { id: string; toolId: string; approved: boolean }; result: null };
   open_external: { args: { url: string }; result: null };
   terminal_create: {
-    args: { cwd: string | null; beside: number | null; cols: number; rows: number; onData: Channel<ArrayBuffer> };
+    args: { cwd: string | null; beside: number | null; cols: number; rows: number; suggest: string | null; onData: Channel<ArrayBuffer> };
     result: number;
   };
   terminal_write: { args: { id: number; data: string }; result: null };
   terminal_resize: { args: { id: number; cols: number; rows: number }; result: null };
   terminal_find_file: { args: { id: number; path: string }; result: string | null };
+  terminal_history: { args: Record<string, never>; result: string[] };
+  reveal_path: { args: { path: string }; result: null };
   terminal_busy: { args: { id: number }; result: boolean };
   terminal_close: { args: { id: number }; result: null };
   runtime_list: { args: { refresh: boolean }; result: RuntimeReport };
   task_list: { args: { file: string | null }; result: RunTask[] };
   task_run: {
-    args: { taskId: string; file: string | null; cols: number; rows: number; onData: Channel<ArrayBuffer> };
+    args: { taskId: string; file: string | null; cols: number; rows: number; suggest: string | null; onData: Channel<ArrayBuffer> };
     result: TaskStarted;
   };
 }
@@ -650,6 +654,63 @@ export interface GitBranch {
   upstream: string | null;
   current: boolean;
   committedUnix: number;
+}
+
+/** How a cell looks; only what differs from a plain one. */
+export interface ExcelLook {
+  bold?: true;
+  italic?: true;
+  underline?: true;
+  strike?: true;
+  /** Tenths of a point, when it is not the normal size. */
+  size?: number;
+  /** `#rrggbb`. Without: the normal colour of text. */
+  color?: string;
+  fill?: string;
+  /** Without: left, and at the bottom. */
+  across?: 'center' | 'right';
+  down?: 'top' | 'center';
+  wrap?: true;
+  indent?: number;
+  /** Top, right, bottom, left. */
+  edges?: ({ width: number; line: 'solid' | 'double' | 'dotted' | 'dashed'; color?: string } | null)[];
+}
+
+/** First row, first column, last row, last column. Rows are from 1, columns from 0. */
+export type ExcelRange = [top: number, left: number, bottom: number, right: number];
+
+/** One sheet of an Excel workbook. */
+export interface ExcelSheet {
+  /** The visible sheets, and which of them this is. */
+  names: string[];
+  shown: number;
+  /** Only rows with something in them, each up to its last filled cell. */
+  rows: string[][];
+  /** For each of them, which of `looks` its cells have. May end before the row does. */
+  styles: number[][];
+  /** The first is a plain cell. */
+  looks: ExcelLook[];
+  /** The number of each row in Excel. */
+  lines: number[];
+  width: number;
+  /** Rows or columns were left out. */
+  more: boolean;
+  /** Per column of dates or money: what its rows sort by. */
+  keys: { column: number; dates: boolean; values: (number | null)[] }[];
+  /** From and to, and the width in characters: 0 is hidden. */
+  columns: [from: number, to: number, width: number][];
+  /** Rows with a height of their own, in points: 0 is hidden. */
+  heights: [row: number, height: number][];
+  usualWidth: number | null;
+  usualHeight: number | null;
+  merged: ExcelRange[];
+  /** Rows and columns that stay in place. */
+  frozen: [rows: number, columns: number];
+  /** The row with the filter buttons. */
+  filter: number | null;
+  noGrid: boolean;
+  formulas: [row: number, column: number, text: string][];
+  links: [row: number, column: number, address: string][];
 }
 
 export type GitDiffSide = 'missing' | 'binary' | 'tooLarge' | { text: string };

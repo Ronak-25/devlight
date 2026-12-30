@@ -23,6 +23,8 @@ export interface EditorSettings {
   pathBar: boolean;
   /** The function or class the first line is in stays at the top. */
   stickyScroll: boolean;
+  /** Commands to go on with, while one is typed in the terminal. */
+  suggestCommands: boolean;
   /** A Mac notification when work ends while the user is elsewhere. */
   notifications: boolean;
   /** Look for a new version of DevLite by itself. */
@@ -41,6 +43,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   lineAuthor: true,
   pathBar: true,
   stickyScroll: true,
+  suggestCommands: true,
   notifications: true,
   checkUpdates: true,
 };
@@ -60,7 +63,7 @@ export function parseSettings(raw: unknown): EditorSettings {
   if (as === 'off' || as === 'afterDelay' || as === 'onFocusChange') s.autoSave = as;
   const d = r['autoSaveDelayMs'];
   if (typeof d === 'number' && Number.isFinite(d)) s.autoSaveDelayMs = Math.min(60_000, Math.max(200, Math.round(d)));
-  for (const k of ['wordWrap', 'formatOnSave', 'lineAuthor', 'followSystem', 'pathBar', 'stickyScroll', 'notifications', 'checkUpdates'] as const) {
+  for (const k of ['wordWrap', 'formatOnSave', 'lineAuthor', 'followSystem', 'pathBar', 'stickyScroll', 'suggestCommands', 'notifications', 'checkUpdates'] as const) {
     const v = r[k];
     if (typeof v === 'boolean') s[k] = v;
   }

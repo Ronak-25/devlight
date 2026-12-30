@@ -10,6 +10,7 @@ pub mod database;
 pub mod debug;
 pub mod editorconfig;
 pub mod error;
+pub mod excel;
 pub mod filesystem;
 pub mod git;
 pub mod github;
@@ -68,6 +69,7 @@ macro_rules! app_handlers {
             commands::fs::list_dir,
             commands::fs::read_text_file,
             commands::fs::read_image_file,
+            commands::fs::excel_read,
             commands::fs::write_text_file,
             commands::fs::stat_path,
             commands::fs::create_file,
@@ -123,6 +125,8 @@ macro_rules! app_handlers {
             commands::terminal::terminal_write,
             commands::terminal::terminal_resize,
             commands::terminal::terminal_busy,
+            commands::terminal::terminal_history,
+            commands::fs::reveal_path,
             commands::terminal::terminal_find_file,
             commands::terminal::terminal_close,
             commands::terminal::runtime_list,

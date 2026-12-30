@@ -23,6 +23,79 @@ const files = new Map<string, string>([
 ]);
 // A 48 × 32 PNG with a transparent corner.
 const LOGO_PNG = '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';
+// `?excel`: the project has workbooks.
+if (new URLSearchParams(location.search).has('excel')) {
+  for (const name of ['orders.xlsx', 'old.xls']) files.set(`${ROOT}/${name}`, '');
+  files.set(`${ROOT}/export.xls`, '<table>\n  <tr><td>From a website</td></tr>\n</table>\n');
+}
+/** A workbook of three sheets: orders with colours, dates and a merged title; a report; an empty one. */
+function excelSheet(shown: number) {
+  const none = {
+    names: ['Orders', 'Summary & notes', 'Empty'],
+    shown,
+    rows: [] as string[][],
+    styles: [] as number[][],
+    looks: [{}] as Record<string, unknown>[],
+    lines: [] as number[],
+    width: 0,
+    more: false,
+    keys: [] as { column: number; dates: boolean; values: (number | null)[] }[],
+    columns: [] as [number, number, number][],
+    heights: [] as [number, number][],
+    usualWidth: null,
+    usualHeight: 15,
+    merged: [] as [number, number, number, number][],
+    frozen: [0, 0] as [number, number],
+    filter: null as number | null,
+    noGrid: false,
+    formulas: [] as [number, number, string][],
+    links: [] as [number, number, string][],
+  };
+  if (shown === 1) return { ...none, width: 4, lines: [1, 3, 4], rows: [['Sales report for the first half of the year'], ['', 'Total', '', '₹ 1,25,000.00'], ['', 'Paid', '', '80%']], styles: [[], [0, 0, 0, 1], [0, 0, 0, 1]], looks: [{}, { across: 'right' }] };
+  if (shown === 2) return none;
+  const edge = { width: 1, line: 'solid', color: '#bfbfbf' };
+  const edges = [edge, edge, edge, edge];
+  const looks = [
+    {},
+    { bold: true, size: 160, color: '#ffffff', fill: '#1f4e78', across: 'center', down: 'center' },
+    { bold: true, fill: '#d9e1f2', edges, down: 'center', wrap: true },
+    { edges },
+    { edges, across: 'right' },
+    { edges, across: 'center', fill: '#c6efce', color: '#006100' },
+    { edges, across: 'center', fill: '#ffc7ce', color: '#9c0006' },
+    { edges, wrap: true, down: 'top' },
+  ];
+  const rows = [['Order book 2026'], ['Order No.', 'Customer', 'Order date', 'Amount', 'Status', 'Remarks', 'GST']];
+  const styles = [[1, 1, 1, 1, 1, 1, 1], [2, 2, 2, 2, 2, 2, 2]];
+  const dates: (number | null)[] = [null, null];
+  const formulas: [number, number, string][] = [];
+  for (let i = 0; i < 3000; i++) {
+    const day = 46_000 + ((i * 37) % 700);
+    const [y, m, d] = new Date((day - 25_569) * 86_400_000).toISOString().slice(0, 10).split('-');
+    const amount = ((i * 7919) % 90_000) + 250.5;
+    const show = (n: number): string => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    rows.push([`SO-${1001 + i}`, ['Asha Traders', 'Blue Harbour', 'Cedar & Sons', 'Delta Foods'][i % 4]!, `${d}/${m}/${y}`, show(amount), i % 3 ? 'Paid' : 'Due', i % 5 ? '' : 'Deliver before noon, and call the store manager first', show(amount * 0.18)]);
+    styles.push([3, 3, 4, 4, i % 3 ? 5 : 6, 7, 4]);
+    dates.push(day);
+    formulas.push([i + 3, 6, `D${i + 3}*18%`]);
+  }
+  return {
+    ...none,
+    rows,
+    styles,
+    looks,
+    lines: rows.map((_, i) => i + 1),
+    width: 7,
+    keys: [{ column: 2, dates: true, values: dates }],
+    columns: [[0, 0, 12], [1, 1, 18], [2, 3, 13], [4, 4, 10], [5, 5, 26]] as [number, number, number][],
+    heights: [[1, 30]] as [number, number][],
+    merged: [[1, 0, 1, 6]] as [number, number, number, number][],
+    frozen: [2, 1] as [number, number],
+    filter: 2,
+    formulas,
+    links: [[3, 1, 'https://example.com/asha']] as [number, number, string][],
+  };
+}
 const mtimes = new Map<string, number>([...files.keys()].map((p) => [p, 1_700_000_000_000]));
 const kv = new Map<string, string>();
 // `?session`: the demo project was closed with two files open, app.ts in front.
@@ -43,6 +116,8 @@ const writes: { path: string; content: string }[] = [];
 /** Unsaved copies, test runs, the debugger, pull requests and Claude Code (mocked). */
 const dev = {
   drafts: [] as Record<string, unknown>[],
+  /** A workbook's sheet to show instead of the usual one. */
+  excel: null as unknown,
   // `?draft`: DevLite ended with app.ts not saved.
   restore: new URLSearchParams(location.search).has('draft') ? [{ path: `${ROOT}/src/app.ts`, content: 'export const typed = 1;\n', mtimeMs: 1_700_000_000_000 }] : [],
   rules: null as Record<string, unknown> | null,
@@ -53,6 +128,10 @@ const dev = {
   code: [] as Record<string, unknown>[],
   typed: [] as { id: unknown; data: string }[],
   told: [] as Record<string, unknown>[],
+  /** Shown in the Finder. */
+  shown: [] as string[],
+  /** The id each terminal's shell says what is typed with. */
+  said: [] as unknown[],
   settled: [] as Record<string, unknown>[],
   // `?changes`: files Claude Code changed.
   changes: new URLSearchParams(location.search).has('changes')
@@ -298,6 +377,11 @@ function handle(cmd: string, a: Record<string, unknown>): unknown {
         .sort(([an, ak], [bn, bk]) => (ak === bk ? an.localeCompare(bn) : ak === 'dir' ? -1 : 1))
         .map(([name, kind]) => ({ name, path: `${path}/${name}`, kind, isSymlink: false }));
     }
+    case 'excel_read': {
+      if (path.endsWith('old.xls')) fail('Unsupported', 'This is the old Excel format (.xls). Open it in Excel, Numbers or Google Sheets and save it as .xlsx.');
+      if (path.endsWith('export.xls')) return null;
+      return dev.excel ?? excelSheet((a.sheet as number | null) ?? 0);
+    }
     case 'read_image_file': {
       if (!path.endsWith('.png')) fail('NotFound', path);
       const bin = atob(LOGO_PNG);
@@ -540,6 +624,7 @@ function handle(cmd: string, a: Record<string, unknown>): unknown {
       return null;
     case 'terminal_create':
       terminals += 1;
+      dev.said.push(a.suggest);
       // What the shell prints: tests send it with `__e2eTerminals[n].onmessage(bytes)`.
       ((window as unknown as { __e2eTerminals?: unknown[] }).__e2eTerminals ??= []).push(a.onData);
       return terminals;
@@ -550,6 +635,11 @@ function handle(cmd: string, a: Record<string, unknown>): unknown {
       return null;
     case 'terminal_resize':
     case 'terminal_close':
+      return null;
+    case 'terminal_history':
+      return ['git status', 'npm run dev', 'git commit -m "Fix rounding of order totals"', 'git push', 'git switch main', 'npm test'];
+    case 'reveal_path':
+      dev.shown.push(path);
       return null;
     case 'terminal_busy':
       return false;

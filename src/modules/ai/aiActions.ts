@@ -12,8 +12,3 @@ export function openClaudeChat(): void {
   layout.showRight('claude');
   useAiStore.setState((s) => ({ view: s.status?.credential === 'none' ? s.view : 'chat', focusTick: s.focusTick + 1 }));
 }
-
-/** The top bar's Claude button: shows or hides the chat. */
-export function toggleClaudeChat(): void {
-  useLayoutStore.getState().toggleRight('claude');
-}

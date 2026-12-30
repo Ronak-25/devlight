@@ -3,6 +3,7 @@ import { gitService } from '../../services/git';
 import { toIpcError } from '../../services/ipc';
 import type { GitBranch } from '../../types/ipc';
 import { checkout, createBranch, openCreateBranchFrom, promptCreateBranch, selectRepo } from './gitActions';
+import { copyText } from '../../utils/system';
 import { useGitStore } from './gitStore';
 
 type Item =
@@ -190,6 +191,19 @@ export function BranchPicker() {
                   <span className="quick-open__dir muted">
                     {item.branch.remote ? 'remote' : (item.branch.upstream ?? '')} {item.branch.oid}
                   </span>
+                  <button
+                    type="button"
+                    className="branch-copy"
+                    tabIndex={-1}
+                    title="Copy branch name"
+                    aria-label={`Copy ${item.branch.name}`}
+                    // The caret stays in the field.
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      copyText(item.branch.name, 'the branch name');
+                    }}
+                  />
                 </span>
               )}
             </li>

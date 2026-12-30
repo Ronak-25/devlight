@@ -35,6 +35,9 @@ pulldown-cmark = { version = "0.13", default-features = false, features = ["html
 ammonia = "4.2"
 # LaTeX to MathML, which the WebView draws itself: no JavaScript, no fonts to ship.
 math-core = "0.9.1"
+# Excel workbooks: packed XML. Both are in the tree through Tauri and the HTTP client already.
+flate2 = "1"
+quick-xml = "0.42"
 # API testing tool: a small blocking HTTP client using the OS TLS stack (no async runtime).
 ureq = { version = "3", default-features = false, features = ["native-tls-no-default", "gzip"] }
 # Database tools (Phase 8), behind the `db` feature.
