@@ -64,8 +64,10 @@ Open `.xlsx` files with their colours, merged cells and number formats. Filter, 
 | **Code smarts** | Completion, go to definition, references, rename and quick fixes from the language servers you have installed |
 | **Terminal** | Your own shell, in tabs or side by side, with command suggestions as you type |
 | **Claude** | Claude Code in its own tab, a chat beside your code, and <kbd>⌘</kbd> <kbd>K</kbd> to edit what you select |
-| **Databases** | PostgreSQL, MySQL, SQLite and MongoDB, with passwords kept in the macOS Keychain |
+| **Databases** | PostgreSQL, MySQL, SQLite and MongoDB: tables, query history and CSV export, with passwords kept in the macOS Keychain |
 | **API testing** | Send requests and read the answers, without another app |
+| **Markdown** | Paste a screenshot, export to PDF, open `.md` files from Finder |
+| **Small tools** | Free a busy port, compare `.env` files, read a JWT, format JSON, without a website |
 | **Tests** | Run one test or a whole file: Vitest, Jest, node:test, pytest, Cargo and Go |
 | **Debugging** | Breakpoints and stepping for Node, Python, Rust, C, C++ and Swift |
 
@@ -80,7 +82,7 @@ Open `.xlsx` files with their colours, merged cells and number formats. Filter, 
 | <kbd>⌃</kbd> <kbd>⇧</kbd> <kbd>G</kbd> | Source Control |
 | <kbd>⌘</kbd> <kbd>K</kbd> | Edit the selection with Claude |
 
-All of them, with a search box, are in **Settings → Keyboard Shortcuts**.
+All of them, with a search box, are in **Settings → Keyboard Shortcuts**. Click one to change it.
 
 ## Ready to try it?
 

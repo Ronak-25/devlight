@@ -29,6 +29,11 @@ export function replaceMedia(root: DocumentFragment): void {
     if (note instanceof HTMLAnchorElement) note.href = src;
     const name = kind === 'image' ? el.getAttribute('alt') || src : decodeName(src);
     note.textContent = `[${kind}${name ? `: ${name}` : ''}]`;
+    if (kind === 'image' && remote) {
+      // For “Load images” (webImages.ts).
+      note.dataset['remote'] = src;
+      for (const k of ['alt', 'width', 'height']) if (el.getAttribute(k)) note.dataset[k] = el.getAttribute(k)!;
+    }
     if (kind === 'image') note.title = remote ? `Remote images are not loaded: ${src}` : `Image not found in the workspace: ${src}`;
     else note.title = remote ? `Open in the browser: ${src}` : `Not played in the preview: ${src}`;
     el.replaceWith(note);

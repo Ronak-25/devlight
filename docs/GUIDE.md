@@ -6,6 +6,10 @@ Details for daily use. For a first look, see the [README](../README.md). Every s
 - [Terminal suggestions](#terminal-suggestions)
 - [Git](#git)
 - [Databases](#databases)
+- [Markdown](#markdown)
+- [Tools](#tools)
+- [Opening from Finder and the terminal](#opening-from-finder-and-the-terminal)
+- [Your own shortcuts](#your-own-shortcuts)
 - [Run tasks](#run-tasks)
 - [Project tabs that sleep](#project-tabs-that-sleep)
 - [Updates](#updates)
@@ -69,7 +73,34 @@ Open **Database** in the bottom panel and add a connection with **+**. Nothing c
 - **Stopping**: Cancel asks the server to stop the query (PostgreSQL cancel request, MySQL `KILL QUERY`, SQLite interrupt, mongosh is killed). Queries stop after 5 minutes. A connection that does not stop is closed.
 - **Read-only** connections make the server refuse writes (PostgreSQL `default_transaction_read_only`, MySQL `SET SESSION TRANSACTION READ ONLY`, SQLite read-only open). Not available for MongoDB.
 - One query runs at a time per connection. Connections close on Disconnect, when the connection is edited or deleted, and when DevLite quits.
-- Not there yet: schema browser, editing rows in the grid, export to files, query history, SSH tunnels, client certificates.
+- **Tables** of the connection are listed beside it. A click shows the first 100 rows, the arrow the columns. The list is read again after a query that creates, changes or drops a table.
+- **History** has the last 100 queries you ran, on this Mac only. Statements that look like they hold a password, and very long ones, are not kept.
+- **Save as CSV** writes the rows you see, ready for Excel, Numbers or Google Sheets. If the row limit cut them, DevLite says so.
+- Not there yet: editing rows in the grid, SSH tunnels, client certificates.
+
+## Markdown
+
+- **Paste a picture** (a screenshot, say) into the source: it is saved in `images/` beside the file, and the link is put in for you.
+- **Pictures from the web** are not loaded by themselves, so no site learns that you read a file. **Load images** above the page loads them for that file.
+- **Export as PDF** is the page button above the preview, and in the command palette. It has light colours, your diagrams and what you have not saved yet. (On a Mac.)
+
+## Tools
+
+**Tools** in the bottom panel has small helpers. Nothing you type there leaves your Mac.
+
+- **Busy ports**: what listens on each port, from which folder, with **Stop**. Programs of the system and of other users cannot be stopped here. Port 5000 or 7000 is often the Mac's AirPlay Receiver, which you turn off in System Settings.
+- **.env files**: the `.env` files of a folder side by side: which names are set, empty or missing. Values are never shown. **Add missing** puts the names in without values and leaves saving to you.
+- **JWT, Base64, URL, Time, JSON, UUID**: read, convert and make everyday values. JSON keeps long numbers exactly as they are. The signature of a JWT is not checked.
+
+## Opening from Finder and the terminal
+
+Right-click a file or folder in Finder and choose **Open With → DevLite**. To have a double-click on every `.md` file do it, choose **Get Info → Open with → DevLite → Change All**. A file opens in the project it belongs to.
+
+For the terminal, run **Terminal: Install the “devlite” Command** from the command palette (⇧⌘P) once. Then `devlite .` opens the folder you are in, and `devlite notes.md` a file.
+
+## Your own shortcuts
+
+In **Settings → Keyboard Shortcuts**, click a key and press the new one. DevLite says when it is taken. **Reset** brings the usual one back. The shortcuts of the Mac menu (⌘O, ⇧⌘N, ⌘,) and of the text editor itself cannot be changed. Tips on buttons still show the usual keys.
 
 ## Run tasks
 
@@ -87,4 +118,8 @@ A project tab left in the background for 5 minutes goes to sleep: its page close
 
 ## Updates
 
-DevLite asks GitHub for the newest release when it starts and when you come back to it (at most every 6 hours). A newer version opens a card once, with **Download** and **What’s New**, and shows as **Update to x.y.z** in the status bar until it is installed. Download gets the `.dmg` in your browser; quit DevLite, open it and drag DevLite to Applications. Turn the check off in Settings → Updates; **Check for Updates** in the command palette (⌘⇧P) always works.
+DevLite asks GitHub for the newest release when it starts and when you come back to it (at most every 6 hours). A newer version opens a card once, with **Update Now** and **What’s New**, and shows as **Update to x.y.z** in the status bar until it is installed.
+
+**Update Now** downloads the release from GitHub, checks that it is the published file, and gets it ready while you go on working. **Restart to Update** asks about unsaved files, then opens the new version. If anything goes wrong, the version you have stays. When DevLite cannot replace itself (it is not in a folder you may change, say), the button is **Download** instead: get the `.dmg` in your browser, quit DevLite, open the file and drag DevLite to Applications.
+
+ Turn the check off in Settings → Updates; **Check for Updates** in the command palette (⌘⇧P) always works.

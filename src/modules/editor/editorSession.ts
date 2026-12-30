@@ -10,6 +10,7 @@ import { kv } from '../../services/kv';
 import { useWorkspaceStore } from '../../stores/workspace';
 import { restoreDrafts, startDrafts } from './drafts';
 import { openFile } from './editorApi';
+import { openGivenFiles } from './openedFiles';
 import { useEditorStore } from './editorStore';
 import type { Workspace } from '../../types/ipc';
 
@@ -68,8 +69,13 @@ function parse(raw: unknown): EditorSession | null {
   };
 }
 
+/** The project's own files come back first; what was given from outside goes in front of them. */
+let back: Promise<void> = Promise.resolve();
+export const openGivenLater = (): Promise<void> => back.then(openGivenFiles);
+
 async function reopen(project: Workspace): Promise<void> {
-  await restore(project);
+  back = restore(project).then(openGivenFiles);
+  await back;
   // What was typed and not saved when DevLite ended without asking.
   const current = (): boolean => useWorkspaceStore.getState().current?.root === project.root;
   if (current()) await restoreDrafts(current);

@@ -515,8 +515,61 @@ function handle(cmd: string, a: Record<string, unknown>): unknown {
     case 'update_check':
       // `?update`: a newer version is published.
       return new URLSearchParams(location.search).has('update')
-        ? { current: '0.1.0', latest: '0.2.0', newer: true, url: 'https://github.com/Ronak-25/devlight/releases/tag/v0.2.0', download: 'https://github.com/Ronak-25/devlight/releases/download/v0.2.0/DevLite_0.2.0_aarch64.dmg' }
-        : { current: '0.1.0', latest: null, newer: false, url: null, download: null };
+        ? { current: '0.1.0', latest: '0.2.0', newer: true, url: 'https://github.com/Ronak-25/devlight/releases/tag/v0.2.0', download: 'https://github.com/Ronak-25/devlight/releases/download/v0.2.0/DevLite_0.2.0_aarch64.dmg', installs: new URLSearchParams(location.search).get('update') === 'own' }
+        : { current: '0.1.0', latest: null, newer: false, url: null, download: null, installs: false };
+    case 'update_get': {
+      const ch = a.onProgress as { onmessage?: (e: unknown) => void };
+      ch.onmessage?.(40);
+      return pause(300).then(() => null);
+    }
+    case 'update_restart':
+      opened.push({ cmd });
+      return null;
+    case 'opened_files': {
+      // `?given=/path`: the app was started by a double-click on a file.
+      const given = opened.some((o) => o.cmd === cmd) ? null : new URLSearchParams(location.search).get('given');
+      opened.push({ cmd });
+      return given ? [given] : [];
+    }
+    case 'cli_install':
+      return '/usr/local/bin/devlite';
+    case 'ports_list':
+      return ports;
+    case 'port_stop':
+      opened.push({ cmd, ...a });
+      if (!a.force && a.pid === 412) return false; // one that does not want to stop
+      ports = ports.filter((p) => p.pid !== a.pid);
+      return true;
+    case 'image_save':
+      opened.push({ cmd, ...a });
+      return 'images/notes-1.png';
+    case 'image_fetch':
+      opened.push({ cmd, ...a });
+      return String(a.url).includes('gone') ? fail('Http', 'The picture could not be loaded: HTTP 404') : 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+    case 'save_text_as':
+    case 'pdf_choose':
+      opened.push({ cmd, ...a });
+      return `/Users/me/Desktop/${String(a.name)}`;
+    case 'pdf_write':
+      opened.push({ cmd, html: document.querySelector('.print-page')?.innerHTML ?? '' });
+      return null;
+    case 'db_list':
+      return { connections: dbConnections, connected: [] };
+    case 'db_tools':
+      return { mongosh: null };
+    case 'db_connect':
+      return { serverVersion: '3.46', elapsedMs: 1 };
+    case 'db_query': {
+      opened.push({ cmd, ...a });
+      const script = String(a.script);
+      const set = (columns: string[], rows: (string | null)[][]) => ({ columns, rows, totalRows: rows.length, truncated: false, affected: null, message: null });
+      const result = script.includes('sqlite_master')
+        ? set(['s', 'name', 'type'], [['', 'orders', 'table'], ['', 'users', 'table'], ['', 'recent_orders', 'view']])
+        : script.includes('pragma_table_info')
+          ? set(['name', 'type'], [['id', 'INTEGER'], ['email', 'TEXT']])
+          : set(['id', 'email'], [['1', 'asha@example.com'], ['2', null]]);
+      return pause(10).then(() => ({ results: [result], error: null, cancelled: false, timedOut: false, disconnected: false, elapsedMs: 4 }));
+    }
     case 'git_branches':
       return [
         { name: 'main', remote: false, oid: h(5), upstream: 'origin/main', current: true, committedUnix: 3 },
@@ -827,6 +880,15 @@ function handle(cmd: string, a: Record<string, unknown>): unknown {
       return fail('Unsupported', `e2e mock: ${cmd} is not mocked`);
   }
 }
+
+let ports = [
+  { port: 3000, pid: 411, name: 'node', command: 'node server.js', folder: '/Users/me/code/shop', system: false },
+  { port: 5000, pid: 90, name: 'ControlCenter', command: 'ControlCenter', folder: null, system: true },
+  { port: 5173, pid: 412, name: 'node', command: 'vite', folder: '/Users/me/code/web', system: false },
+];
+const dbConnections = [
+  { id: 1, name: 'Shop', kind: 'sqlite', host: '', port: null, user: '', database: '', path: '/Users/me/shop.db', options: '', tls: 'disable', readOnly: false, hasPassword: false },
+];
 
 interface AiRequest {
   id: string;

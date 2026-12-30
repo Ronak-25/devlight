@@ -15,14 +15,18 @@ pub mod filesystem;
 pub mod git;
 pub mod github;
 pub mod http;
+pub mod images;
 pub mod lsp;
 pub mod markdown;
 pub mod menu;
 pub mod notify;
+pub mod opened;
 pub mod perf;
+pub mod ports;
 pub mod proc;
 pub mod resources;
 pub mod runtimes;
+pub mod selfupdate;
 pub mod shell_env;
 pub mod state;
 pub mod tasks;
@@ -41,6 +45,8 @@ macro_rules! app_handlers {
         tauri::generate_handler![
             commands::app::app_info,
             commands::update::update_check,
+            commands::update::update_get,
+            commands::update::update_restart,
             commands::app::mark_ready,
             commands::app::quit_app,
             commands::app::bench_log,
@@ -121,6 +127,15 @@ macro_rules! app_handlers {
             commands::checks::format_prettier,
             commands::markdown::markdown_render,
             commands::markdown::open_external,
+            commands::tools::image_save,
+            commands::tools::image_fetch,
+            commands::tools::ports_list,
+            commands::tools::port_stop,
+            commands::tools::opened_files,
+            commands::tools::cli_install,
+            commands::export::save_text_as,
+            commands::export::pdf_choose,
+            commands::export::pdf_write,
             commands::terminal::terminal_create,
             commands::terminal::terminal_write,
             commands::terminal::terminal_resize,
@@ -221,12 +236,16 @@ pub fn run() {
             std::fs::create_dir_all(&data_dir)?;
             let db = Database::open(&data_dir.join("devlite.db"))?;
             let state = AppState::new(db);
-            // `devlite <folder>`: the user chose this folder by launching the app with it.
-            let cli = std::env::args_os()
-                .skip(1)
-                .find(|a| !a.to_string_lossy().starts_with('-'))
-                .map(std::path::PathBuf::from)
-                .filter(|p| p.is_dir());
+            // `devlite <path>`, or what the Finder started the app with: chosen by the user there.
+            let mut given = opened::early();
+            given.extend(
+                std::env::args_os()
+                    .skip(1)
+                    .find(|a| !a.to_string_lossy().starts_with('-'))
+                    .map(std::path::PathBuf::from)
+                    .filter(|p| p.exists()),
+            );
+            let cli = given.first().and_then(|p| opened::first(&state, p).ok());
             // The project tabs of last time come back (only the active one loads now).
             if let Err(e) = commands::tabs::restore_session(&state, cli.clone()) {
                 log::warn!("could not restore the project tabs: {e}");
@@ -236,6 +255,7 @@ pub fn run() {
             }
             app.manage(state);
             menu::install(app)?;
+            opened::received(app.handle(), given.split_off(given.len().min(1)));
             Ok(())
         })
         .on_window_event(|window, event| match event {
@@ -264,6 +284,10 @@ pub fn run() {
                     commands::tabs::on_window_destroyed(&state, &label);
                 }
             }
+            #[cfg(target_os = "macos")]
+            tauri::RunEvent::Opened { urls } => {
+                opened::received(app, urls.iter().filter_map(|u| u.to_file_path().ok()).collect());
+            }
             tauri::RunEvent::Exit => {
                 // Hang up every terminal so no shell or job outlives the app.
                 if let Some(state) = app.try_state::<AppState>() {
@@ -279,6 +303,7 @@ pub fn run() {
                         s.spawn(|| tauri::async_runtime::block_on(state.databases.close_all()));
                     });
                 }
+                commands::update::finish();
             }
             _ => {}
         });

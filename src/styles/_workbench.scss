@@ -1881,7 +1881,8 @@
   font-size: 12px;
 }
 
-.error-text {
+.error-text,
+.settings__hint.error-text {
   color: var(--danger);
 }
 
@@ -2773,6 +2774,71 @@
       background: var(--warning);
     }
   }
+  &__tables {
+    display: flex;
+    flex-direction: column;
+    flex: none;
+    width: 210px;
+    min-height: 0;
+    border-right: 1px solid var(--border);
+  }
+  &__find.input {
+    flex: none;
+    width: auto;
+    height: 26px;
+    margin: 0 8px 6px;
+  }
+  &__table {
+    display: flex;
+    align-items: center;
+    height: 24px;
+    border-radius: 5px;
+    &:hover {
+      background: var(--bg-hover);
+    }
+    button {
+      height: 100%;
+      padding: 0;
+      border: 0;
+      border-radius: 5px;
+      background: none;
+      color: var(--fg);
+      font: inherit;
+      cursor: pointer;
+      &:focus-visible {
+        outline: 2px solid var(--accent-ring);
+        outline-offset: -2px;
+      }
+    }
+  }
+  &__arrow {
+    flex: none;
+    width: 20px;
+    &.is-open {
+      transform: rotate(90deg);
+    }
+  }
+  &__table-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  &__columns {
+    margin: 0;
+    padding: 0 0 4px 28px;
+    font-size: 12px;
+    list-style: none;
+    li {
+      overflow: hidden;
+      line-height: 20px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      user-select: text;
+    }
+  }
   &__main {
     display: flex;
     flex-direction: column;
@@ -2789,6 +2855,16 @@
     padding: 0 10px;
     border-bottom: 1px solid var(--border);
     background: var(--bg-elev);
+    > * {
+      flex: none;
+    }
+    > .muted {
+      flex: 0 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
     .btn--primary {
       height: 26px;
       padding: 0 12px;
@@ -3068,7 +3144,8 @@
 // Bottom panel tabs carry an icon for their view; the open one is underlined, like every other
 // row of view tabs (right panel, POSTMAN).
 .shell__bottom .sidebar__tab[data-view] {
-  gap: 7px;
+  gap: 5px;
+  padding-inline: 8px;
   height: 100%;
   border-radius: 0;
   &:hover,
@@ -4366,6 +4443,13 @@
       border-color: var(--border-strong);
     }
   }
+  &__progress {
+    display: block;
+    width: 100%;
+    height: 6px;
+    margin-top: 14px;
+    accent-color: var(--accent);
+  }
   &__later {
     height: 32px;
     margin-left: auto;
@@ -4514,6 +4598,9 @@
   }
   &__find {
     padding: 14px 22px 0;
+    .link {
+      margin-left: 10px;
+    }
     .input {
       width: 100%;
     }
@@ -4531,9 +4618,33 @@
     display: flex;
     flex: none;
     gap: 14px;
-    > span {
+    > span,
+    .settings__key {
       display: flex;
+      align-items: center;
       gap: 3px;
+    }
+    .link {
+      margin-right: 6px;
+      font-size: 12px;
+    }
+    .settings__key {
+      min-height: 26px;
+      margin: -2px -5px;
+      padding: 2px 5px;
+      border: 0;
+      border-radius: 7px;
+      background: none;
+      color: var(--accent-text);
+      font: inherit;
+      cursor: pointer;
+      &:hover,
+      &.is-on {
+        background: var(--bg-hover);
+      }
+      &:focus-visible {
+        outline: 2px solid var(--accent-ring);
+      }
     }
     kbd {
       box-sizing: border-box;

@@ -438,6 +438,17 @@ export interface CommandMap {
     result: GitDiffContents;
   };
   update_check: { args: { force: boolean }; result: UpdateInfo };
+  update_get: { args: { onProgress: Channel<number> }; result: null };
+  update_restart: { args: NoArgs; result: null };
+  image_save: { args: { doc: string; data: string }; result: string };
+  image_fetch: { args: { url: string }; result: string };
+  ports_list: { args: NoArgs; result: BusyPort[] };
+  port_stop: { args: { port: number; pid: number; force: boolean }; result: boolean };
+  opened_files: { args: NoArgs; result: string[] };
+  cli_install: { args: NoArgs; result: string };
+  save_text_as: { args: { name: string; content: string }; result: string | null };
+  pdf_choose: { args: { name: string }; result: string | null };
+  pdf_write: { args: NoArgs; result: null };
   git_apply_block: {
     args: { repo: string | null; path: string; origPath: string | null; staged: boolean; block: GitBlock };
     result: null;
@@ -731,6 +742,19 @@ export interface UpdateInfo {
   url: string | null;
   /** The installer for this computer, when the release has one. */
   download: string | null;
+  /** DevLite can install it by itself. */
+  installs: boolean;
+}
+
+/** A program that listens on a port. */
+export interface BusyPort {
+  port: number;
+  pid: number;
+  name: string;
+  command: string;
+  folder: string | null;
+  /** Part of the system, or DevLite itself: never stopped. */
+  system: boolean;
 }
 
 /** One changed block, as shown. Lines count from 0; ends are exclusive. */

@@ -5,6 +5,7 @@ import { markdownService } from '../../services/markdown';
 import { toIpcError } from '../../services/ipc';
 import { useEditorStore } from '../editor/editorStore';
 import { docs, onDocChange, shown, views, type DocRecord } from '../editor/registry';
+import { notify } from '../../stores/notify';
 import { useSettingsStore } from '../settings/settingsStore';
 import { Blocks } from './blocks';
 import { highlightVisibleBlocks } from './codeHighlight';
@@ -14,6 +15,7 @@ import { Outline } from './Outline';
 import { enhance, pageClick, replaceMedia } from './pageTools';
 import { PreviewFind } from './previewFind';
 import { lineAtOffset, previewOffset, type Marker } from './scrollSync';
+import { askForImages, countBlocked, loadImages, showLoaded, wantsImages } from './webImages';
 import { markTables, TableTools, type SavedTable } from './tableTools';
 import { previewScroll, toggleOutline, usePreviewStore } from './previewActions';
 import { isMacPlatform, matchShortcut } from '../../utils/shortcuts';
@@ -58,6 +60,8 @@ export default function MarkdownPreview({ path: inlinePath, tools }: { path?: st
   const outline = usePreviewStore((s) => s.outline);
   const [headings, setHeadings] = useState<Heading[]>([]);
   const [error, setError] = useState<string | null>(null);
+  /** Pictures on the web, not loaded. */
+  const [blocked, setBlocked] = useState(0);
   const [stale, setStale] = useState(false);
   const [renderMs, setRenderMs] = useState<number | null>(null);
   const renderMsRef = useRef<number | null>(null);
@@ -116,6 +120,18 @@ export default function MarkdownPreview({ path: inlinePath, tools }: { path?: st
     find.current.open();
   }, [closeFind]);
 
+  const showImages = useCallback(
+    async (isCurrent: () => boolean): Promise<number> => {
+      const el = box.current;
+      if (!el) return 0;
+      setBlocked(0);
+      const failed = await loadImages(el, isCurrent);
+      if (isCurrent()) measure();
+      return failed;
+    },
+    [measure],
+  );
+
   // Render on open and (debounced) on every change of the document.
   const seq = useRef(0);
   const render = useCallback(async () => {
@@ -133,6 +149,7 @@ export default function MarkdownPreview({ path: inlinePath, tools }: { path?: st
       blocks.current ??= new Blocks(el);
       blocks.current.show(page.content, (changed) => {
         replaceMedia(changed);
+        if (wantsImages(path)) showLoaded(changed);
         enhance(changed);
         markTables(changed);
       });
@@ -163,6 +180,8 @@ export default function MarkdownPreview({ path: inlinePath, tools }: { path?: st
       const remeasure = (): void => {
         if (isCurrent()) measure();
       };
+      if (wantsImages(path)) void showImages(isCurrent);
+      else setBlocked(countBlocked(el));
       stopHighlight.current?.();
       stopHighlight.current = highlightVisibleBlocks(el, isCurrent, () => find.current?.refresh());
       let moved = false;
@@ -179,7 +198,7 @@ export default function MarkdownPreview({ path: inlinePath, tools }: { path?: st
     } catch (e) {
       if (mine === seq.current) setError(toIpcError(e).message);
     }
-  }, [path, inline, syncScroll, measure, updateHeadings, closeTables]);
+  }, [path, inline, syncScroll, measure, updateHeadings, closeTables, showImages]);
 
   // Diagrams are drawn in the theme's colours: draw them again when it changes.
   useEffect(() => {
@@ -314,6 +333,23 @@ export default function MarkdownPreview({ path: inlinePath, tools }: { path?: st
 
   const buttons = (
     <div className="md-preview-tools">
+      {blocked > 0 ? (
+        <button
+          type="button"
+          className="md-tool md-tool--images"
+          title={`Load ${blocked === 1 ? 'the picture' : `${blocked} pictures`} from the web. The sites they are on will see your address.`}
+          onClick={() => {
+            askForImages(path);
+            const mine = seq.current;
+            void showImages(() => mine === seq.current).then((failed) => {
+              if (failed > 0) notify(`${failed} ${failed === 1 ? 'picture' : 'pictures'} could not be loaded`, 'error');
+            });
+          }}
+        >
+          Load images
+        </button>
+      ) : null}
+      <button type="button" className="md-tool md-tool--pdf" title="Export as PDF" aria-label="Export as PDF" onClick={() => void import('./pdf').then((m) => m.exportPdf(path))} />
       <button type="button" className="md-tool md-tool--find" title="Find in preview (⌘F)" aria-label="Find in preview" onClick={openFind} />
       <button type="button" className="md-tool md-tool--outline" title="Outline: the headings of this file" aria-label="Outline" aria-pressed={outline} onClick={toggleOutline} />
     </div>

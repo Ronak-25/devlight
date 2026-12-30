@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { kv } from '../services/kv';
 
 export type SidebarView = 'explorer' | 'search' | 'git';
-export type BottomView = 'terminal' | 'problems' | 'references' | 'tasks' | 'tests' | 'debug' | 'todos' | 'runtimes' | 'database' | 'resources';
+export type BottomView = 'terminal' | 'problems' | 'references' | 'tasks' | 'tests' | 'debug' | 'todos' | 'runtimes' | 'database' | 'tools' | 'resources';
 
 interface UiState {
   sidebar: SidebarView;

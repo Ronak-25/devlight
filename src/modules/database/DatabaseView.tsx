@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import type { SavedDbConnection } from '../../types/ipc';
 import { ConnectionForm } from './ConnectionForm';
 import {
@@ -10,11 +10,16 @@ import {
   loadConnections,
   newConnection,
   runQuery,
+  saveCsv,
   setActive,
   setMaxRows,
   setQuery,
   setResultTab,
+  putQuery,
 } from './dbActions';
+import { forget, loadHistory, useDbHistory } from './dbHistory';
+import { TableList } from './TableList';
+import { PickList, type PickItem } from '../palette/PickList';
 import { describe, KIND_LABEL, queryLanguage, ROW_LIMITS, rowsLabel, summarize, useDbStore } from './dbStore';
 import { QueryEditor } from './QueryEditor';
 import { copyText, ResultGrid, toTsv } from './ResultGrid';
@@ -67,6 +72,30 @@ const HINT = {
   mongo: 'mongosh script, e.g. db.users.find({ active: true }). ⌘Enter runs; the last value is shown.',
 };
 
+/** Queries run on this connection before; picking one puts it in the box. */
+function History({ id, onClose }: { id: number; onClose: () => void }) {
+  const list = useDbHistory((s) => s.list);
+  useEffect(() => void loadHistory(), []);
+  const when = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const items: PickItem[] = list
+    .filter((q) => q.on === id)
+    .map((q) => ({ key: q.text, name: q.text.replace(/\s+/g, ' ').slice(0, 300), keys: when.format(q.at) }));
+  if (items.length > 0) items.push({ key: '', name: 'Clear the history of this connection' });
+  return (
+    <PickList
+      items={items}
+      label="Earlier queries"
+      empty="No query has been run here yet"
+      onPick={(q) => {
+        if (q.key) putQuery(id, q.key);
+        else void forget(id);
+        onClose();
+      }}
+      onClose={onClose}
+    />
+  );
+}
+
 /** Database panel (lazy chunk): saved connections, a query box and the result grid. */
 export default function DatabaseView() {
   const s = useDbStore();
@@ -74,6 +103,7 @@ export default function DatabaseView() {
     if (!s.loaded) void loadConnections();
   }, [s.loaded]);
 
+  const [history, setHistory] = useState(false);
   const active = s.connections.find((c) => c.id === s.activeId) ?? null;
   const id = active?.id ?? null;
   const running = id !== null ? s.running[id] : undefined;
@@ -106,15 +136,22 @@ export default function DatabaseView() {
           ) : null}
         </div>
       </aside>
+      {active && id !== null && s.showTables ? <TableList key={id} c={active} connected={s.connected.includes(id)} busy={Boolean(running)} /> : null}
+      {history && id !== null ? <History id={id} onClose={() => setHistory(false)} /> : null}
       <section className="db__main">
         {active && id !== null ? (
           <>
             <div className="db__toolbar">
               <strong>{active.name}</strong>
-              <span className="muted">{KIND_LABEL[active.kind]}</span>
               <span className="scm__spacer" />
               {output && !running ? <span className="muted">{summarize(output)}</span> : null}
               {running === 'connect' ? <span className="muted">Connecting…</span> : null}
+              <button type="button" className="btn btn--small" aria-pressed={s.showTables} onClick={() => useDbStore.setState({ showTables: !s.showTables })}>
+                {s.showTables ? 'Hide Tables' : 'Show Tables'}
+              </button>
+              <button type="button" className="btn btn--small" title="Queries you ran before" onClick={() => setHistory(true)}>
+                History
+              </button>
               <label className="db__limit">
                 Rows
                 <select value={s.maxRows} onChange={(e) => setMaxRows(Number(e.target.value))}>
@@ -136,7 +173,7 @@ export default function DatabaseView() {
               )}
             </div>
             <QueryEditor
-              docKey={id}
+              docKey={`${id}:${s.queryVersion}`}
               value={s.queries[id] ?? ''}
               language={queryLanguage(active.kind)}
               hint={active.kind === 'mongo' ? HINT.mongo : HINT.sql}
@@ -176,6 +213,9 @@ export default function DatabaseView() {
                           <span className="scm__spacer" />
                           <button type="button" className="btn btn--small" onClick={() => void copyText(toTsv(result), 'the rows as TSV')}>
                             Copy as TSV
+                          </button>
+                          <button type="button" className="btn btn--small" title="A file for Excel, Numbers or Google Sheets" onClick={() => void saveCsv(active.name, result)}>
+                            Save as CSV
                           </button>
                         </footer>
                       </>

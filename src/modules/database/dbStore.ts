@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { DbConnectionConfig, DbKind, DbQueryOutput, SavedDbConnection } from '../../types/ipc';
+import type { DbColumn, DbTable } from './schema';
 
 /** The connection form (new or edit). The password is only held while the form is open. */
 export interface ConnectionDraft {
@@ -21,7 +22,14 @@ export interface DbState {
   /** Query text per connection (kept for this run of the app). */
   queries: Record<number, string>;
   /** Connections with a query or connect in flight. */
-  running: Record<number, 'connect' | 'query'>;
+  running: Record<number, 'connect' | 'query' | 'tables'>;
+  /** What is in each connected database; columns by the table's name in a query. */
+  tables: Record<number, DbTable[]>;
+  columns: Record<number, Record<string, DbColumn[]>>;
+  tablesError: Record<number, string>;
+  showTables: boolean;
+  /** Grows when the query box gets other text than what is typed in it. */
+  queryVersion: number;
   output: Record<number, DbQueryOutput>;
   /** Selected result tab per connection. */
   resultTab: Record<number, number>;
@@ -40,6 +48,11 @@ export const useDbStore = create<DbState>()(() => ({
   activeId: null,
   queries: {},
   running: {},
+  tables: {},
+  columns: {},
+  tablesError: {},
+  showTables: true,
+  queryVersion: 0,
   output: {},
   resultTab: {},
   errors: {},

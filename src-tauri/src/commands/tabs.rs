@@ -797,6 +797,7 @@ pub async fn project_page_sleep(app: AppHandle, state: State<'_, AppState>, webv
 pub async fn close_check_reply(ok: bool, app: AppHandle, state: State<'_, AppState>) -> AppResult<()> {
     if !ok {
         lock(&state.closing)?.take();
+        super::update::keep_running();
         return Ok(());
     }
     advance(&app, &state);

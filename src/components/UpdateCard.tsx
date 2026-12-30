@@ -1,6 +1,6 @@
 import appIcon from '../../assets/app-icon.svg';
 import type { UpdateInfo } from '../types/ipc';
-import { closeUpdateCard, getUpdate, showReleaseNotes, useUpdateStore } from '../stores/update';
+import { closeUpdateCard, getUpdate, installUpdate, restartToUpdate, showReleaseNotes, useUpdateStore } from '../stores/update';
 
 /** A new version of DevLite, in the corner above the pop-ups. It stays until it is answered. */
 export function UpdateCard() {
@@ -16,6 +16,8 @@ export function UpdateCard() {
 }
 
 function NewVersion({ found }: { found: UpdateInfo }) {
+  const own = useUpdateStore((s) => s.own);
+  if (own !== 'none') return <Own found={found} own={own} />;
   return (
     <>
       <div className="update-card__head">
@@ -30,8 +32,8 @@ function NewVersion({ found }: { found: UpdateInfo }) {
         </div>
       </div>
       <div className="update-card__actions">
-        <button type="button" className="btn btn--primary" onClick={() => void getUpdate(found)}>
-          {found.download ? 'Download' : 'Open Release Page'}
+        <button type="button" className="btn btn--primary" onClick={() => void (found.installs ? installUpdate(found) : getUpdate(found))}>
+          {found.installs ? 'Update Now' : found.download ? 'Download' : 'Open Release Page'}
         </button>
         {found.download ? (
           <button type="button" className="btn" onClick={() => void showReleaseNotes(found)}>
@@ -42,6 +44,33 @@ function NewVersion({ found }: { found: UpdateInfo }) {
           Later
         </button>
       </div>
+    </>
+  );
+}
+
+/** DevLite installs it by itself. */
+function Own({ found, own }: { found: UpdateInfo; own: number | 'ready' }) {
+  return (
+    <>
+      <div className="update-card__head">
+        <img src={appIcon} alt="" width={44} height={44} />
+        <div>
+          <h2>{own === 'ready' ? `DevLite ${found.latest} is ready` : `Getting DevLite ${found.latest}`}</h2>
+          <p>{own === 'ready' ? 'It opens with your projects as they are now.' : own < 100 ? 'You can go on working.' : 'Checking it…'}</p>
+        </div>
+      </div>
+      {own === 'ready' ? (
+        <div className="update-card__actions">
+          <button type="button" className="btn btn--primary" onClick={() => void restartToUpdate()}>
+            Restart to Update
+          </button>
+          <button type="button" className="update-card__later" onClick={closeUpdateCard}>
+            Later
+          </button>
+        </div>
+      ) : (
+        <progress className="update-card__progress" aria-label="Download" max={100} value={own} />
+      )}
     </>
   );
 }

@@ -35,6 +35,12 @@
     "targets": ["app", "dmg"],
     "category": "DeveloperTool",
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "fileAssociations": [
+      { "name": "Markdown", "ext": ["md", "markdown", "mdx"], "contentTypes": ["net.daringfireball.markdown"], "role": "Editor", "rank": "Alternate" },
+      { "name": "Text and code", "ext": ["txt", "log", "json", "yaml", "yml", "toml", "csv", "sql", "env", "ts", "tsx", "js", "jsx", "mjs", "cjs", "css", "scss", "html", "vue", "svelte", "py", "rb", "php", "go", "rs", "java", "kt", "swift", "c", "h", "cpp", "hpp", "cs", "sh", "zsh"], "contentTypes": ["public.text", "public.source-code", "public.json"], "role": "Editor", "rank": "Alternate" },
+      { "name": "Excel workbook", "ext": ["xlsx"], "role": "Viewer", "rank": "Alternate" },
+      { "name": "Folder", "ext": [], "contentTypes": ["public.folder"], "role": "Editor", "rank": "Alternate" }
+    ],
     "macOS": { "minimumSystemVersion": "12.0" }
   }
 }

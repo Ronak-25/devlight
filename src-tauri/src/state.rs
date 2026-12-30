@@ -184,6 +184,8 @@ pub struct AppState {
     /// Project tabs, by window label.
     pub tabs: Mutex<HashMap<String, WindowTabs>>,
     pub closing: Mutex<Option<CloseChain>>,
+    /// Files given from outside (Finder, `devlite`), by project, until its page asks for them.
+    pub to_open: Mutex<HashMap<PathBuf, Vec<String>>>,
     #[cfg(feature = "db")]
     pub databases: crate::database::DbManager,
     #[cfg(feature = "ai")]
@@ -198,6 +200,7 @@ impl AppState {
             windows: Mutex::new(HashMap::new()),
             tabs: Mutex::new(HashMap::new()),
             closing: Mutex::new(None),
+            to_open: Mutex::default(),
             #[cfg(feature = "db")]
             databases: crate::database::DbManager::default(),
             #[cfg(feature = "ai")]

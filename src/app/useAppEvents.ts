@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { runningInTauri } from '../services/ipc';
 import { workspaceService } from '../services/workspace';
-import { flushEditorSession, holdEditorSession, startEditorSession } from '../modules/editor/editorSession';
+import { flushEditorSession, holdEditorSession, openGivenLater, startEditorSession } from '../modules/editor/editorSession';
 import type { CloseCheckPayload, DebugEndPayload, FsChangedPayload, LspExitPayload, TerminalExitPayload, TerminalIdlePayload } from '../types/ipc';
 import { initLsp, loadLsp } from '../modules/lsp/lspEntry';
 import { initGit, onFilesChanged } from '../modules/git/gitActions';
@@ -90,6 +90,8 @@ export function useAppEvents(): void {
         listen<TerminalIdlePayload>('terminal-idle', (e) => onTerminalIdle(e.payload)),
         listen<LspExitPayload>('lsp-exit', (e) => void loadLsp().then((m) => m.handleLspExit(e.payload))),
         listen<DebugEndPayload>('debug-end', (e) => void import('../modules/debug/debugActions').then((m) => m.handleDebugEnd(e.payload))),
+        // Double-clicked in the Finder, or given to `devlite`, for this project.
+        listen('open-files', () => void openGivenLater()),
         listen('menu-open-folder', () => void useWorkspaceStore.getState().pick()),
         listen('menu-settings', openSettings),
         // Closing this tab, its window, or quitting: settle unsaved files and running terminals.

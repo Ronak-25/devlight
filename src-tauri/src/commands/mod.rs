@@ -11,6 +11,7 @@ pub mod claude_tab;
 #[cfg(feature = "db")]
 pub mod database;
 pub mod dev;
+pub mod export;
 pub mod fs;
 pub mod git;
 pub mod http;
@@ -21,6 +22,7 @@ pub mod search;
 pub mod settings;
 pub mod tabs;
 pub mod terminal;
+pub mod tools;
 pub mod update;
 pub mod workspace;
 

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { kv } from '../../services/kv';
+import { parseKeys, type CustomKeys } from './customKeys';
 
 export type ThemeName = 'dark' | 'light';
 export type AutoSave = 'off' | 'afterDelay' | 'onFocusChange';
@@ -29,6 +30,8 @@ export interface EditorSettings {
   notifications: boolean;
   /** Look for a new version of DevLite by itself. */
   checkUpdates: boolean;
+  /** Shortcuts with a key of the user's own: the usual key, and the new one. */
+  keys: CustomKeys;
 }
 
 export const DEFAULT_SETTINGS: EditorSettings = {
@@ -46,6 +49,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   suggestCommands: true,
   notifications: true,
   checkUpdates: true,
+  keys: {},
 };
 
 const KEY = 'settings.editor';
@@ -68,6 +72,7 @@ export function parseSettings(raw: unknown): EditorSettings {
     if (typeof v === 'boolean') s[k] = v;
   }
   if (r['diffLayout'] === 'split' || r['diffLayout'] === 'unified') s.diffLayout = r['diffLayout'];
+  s.keys = parseKeys(r['keys']);
   return s;
 }
 

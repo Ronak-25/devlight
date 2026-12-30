@@ -25,6 +25,7 @@ import { claudeEditor } from '../ai/editorAi';
 import { bookmarkMarks } from './bookmarkMarks';
 import { colorSquares } from './colors';
 import { linkedTags } from './linkedTags';
+import { pasteImage } from './pasteImage';
 import { snippets } from './snippets';
 import { stickyScroll } from './sticky';
 
@@ -92,6 +93,6 @@ export function buildExtensions(cfg: DocConfig, language: Extension, lsp: Extens
   if (!cfg.large) ext.push(highlightSelectionMatches(), colorSquares(), stickyCompartment.of(cfg.sticky ? stickyScroll() : []));
   if (cfg.readonly) ext.push(EditorState.readOnly.of(true));
   // Claude: ⌘K inline edit and suggestions while typing (both do nothing in read-only files).
-  else ext.push(claudeEditor(), snippets(), linkedTags());
+  else ext.push(pasteImage, claudeEditor(), snippets(), linkedTags());
   return ext;
 }

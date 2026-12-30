@@ -949,6 +949,7 @@ version = "0.2.0"
 dependencies = [
  "ammonia",
  "anthropic",
+ "base64 0.22.1",
  "block2",
  "dunce",
  "env_logger",
@@ -976,6 +977,7 @@ dependencies = [
  "schemars 1.2.3",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",

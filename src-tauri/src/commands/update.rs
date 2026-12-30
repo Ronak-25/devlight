@@ -1,13 +1,18 @@
 //! Updates: reads the newest published release from GitHub, when the user asks and (unless turned
-//! off in Settings) by itself every few hours. Nothing is downloaded or installed here.
+//! off in Settings) by itself every few hours. It is downloaded and installed only when the user
+//! says so (`selfupdate`).
 
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
+use tauri::ipc::Channel;
 
 use crate::commands::blocking;
 use crate::error::{AppError, AppResult};
+use crate::selfupdate;
 
 const LATEST: &str = "https://api.github.com/repos/Ronak-25/devlight/releases/latest";
 const PAGES: &str = "https://github.com/Ronak-25/devlight/releases/";
@@ -28,16 +33,21 @@ pub struct UpdateInfo {
     url: Option<String>,
     /// The installer for this computer, when the release has one.
     download: Option<String>,
+    /// DevLite can install it by itself.
+    installs: bool,
+    /// What the installer must add up to, as GitHub gives it.
+    #[serde(skip)]
+    sha256: Option<String>,
 }
 
 impl UpdateInfo {
     fn none(current: &str) -> Self {
-        Self { current: current.into(), latest: None, newer: false, url: None, download: None }
+        Self { current: current.into(), latest: None, newer: false, url: None, download: None, installs: false, sha256: None }
     }
 }
 
 /// The release's `.dmg` for this kind of Mac. Elsewhere the release page has the files.
-fn installer(release: &serde_json::Value, os: &str, arch: &str) -> Option<String> {
+fn installer(release: &serde_json::Value, os: &str, arch: &str) -> Option<(String, Option<String>)> {
     if os != "macos" {
         return None;
     }
@@ -46,7 +56,8 @@ fn installer(release: &serde_json::Value, os: &str, arch: &str) -> Option<String
         let name = a["name"].as_str()?;
         let url = a["browser_download_url"].as_str()?;
         let fits = name.ends_with(&format!("_{arch}.dmg")) || name.ends_with("_universal.dmg");
-        (fits && url.starts_with(PAGES)).then(|| url.to_owned())
+        let sum = a["digest"].as_str().and_then(|d| d.strip_prefix("sha256:")).map(str::to_owned);
+        (fits && url.starts_with(PAGES)).then(|| (url.to_owned(), sum))
     })
 }
 
@@ -78,12 +89,16 @@ fn read(status: u16, body: &str, current: &str) -> AppResult<UpdateInfo> {
     let (Some(new), Some(now)) = (numbers(tag), numbers(current)) else {
         return Ok(none);
     };
+    let (download, sha256) = installer(&json, std::env::consts::OS, std::env::consts::ARCH).unzip();
+    let sha256 = sha256.flatten();
     Ok(UpdateInfo {
         latest: Some(tag.trim_start_matches(['v', 'V']).into()),
         newer: new > now,
         // Only ever this project's own release page.
         url: Some(json["html_url"].as_str().filter(|u| u.starts_with(PAGES)).unwrap_or(PAGES).into()),
-        download: installer(&json, std::env::consts::OS, std::env::consts::ARCH),
+        installs: sha256.is_some() && selfupdate::installed_app().is_some(),
+        download,
+        sha256,
         ..none
     })
 }
@@ -112,6 +127,73 @@ fn recent(last: Option<&(Instant, Option<UpdateInfo>)>, now: Instant) -> Option<
     let keep = if found.is_some() { FRESH } else { RETRY };
     (now.saturating_duration_since(*at) < keep)
         .then(|| found.clone().unwrap_or_else(|| UpdateInfo::none(env!("CARGO_PKG_VERSION"))))
+}
+
+/// The new app, checked and waiting beside the installed one.
+static NEXT: Mutex<Option<PathBuf>> = Mutex::new(None);
+/// DevLite is quitting to start as the new version.
+static RESTART: AtomicBool = AtomicBool::new(false);
+
+/// Downloads the newest version and gets it ready. The installed app does not change yet.
+#[tauri::command]
+pub async fn update_get(on_progress: Channel<u8>) -> AppResult<()> {
+    blocking(move || {
+        // Held to the end: a second click, or another window, waits and finds it done.
+        let mut next = NEXT.lock().unwrap_or_else(|e| e.into_inner());
+        if next.as_ref().is_some_and(|n| n.exists()) {
+            return Ok(());
+        }
+        let found = LAST.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|(_, f)| f.clone());
+        let missing = || AppError::NotFound("update. Check for updates again.".into());
+        let found = found.filter(|f| f.newer).ok_or_else(missing)?;
+        let (Some(url), Some(sum), Some(version)) = (found.download, found.sha256, found.latest) else {
+            return Err(missing());
+        };
+        let app = selfupdate::installed_app().ok_or_else(|| AppError::Unsupported("This copy of DevLite cannot replace itself. Move it to Applications first.".into()))?;
+        let dir = std::env::temp_dir().join(format!("devlite-update-{}", std::process::id()));
+        std::fs::create_dir_all(&dir)?;
+        let dmg = dir.join("DevLite.dmg");
+        let staged = selfupdate::download(&url, &sum, &dmg, |p| {
+            let _ = on_progress.send(p);
+        })
+        .and_then(|()| selfupdate::stage(&dmg, &app, &version));
+        let _ = std::fs::remove_file(&dmg);
+        let _ = std::fs::remove_dir(&dir);
+        *next = Some(staged?);
+        Ok(())
+    })
+    .await
+}
+
+/// Quits (every project settles its unsaved work first) and starts as the new version.
+#[tauri::command]
+pub async fn update_restart(app: tauri::AppHandle, webview: tauri::Webview) -> AppResult<()> {
+    if NEXT.lock().unwrap_or_else(|e| e.into_inner()).is_none() {
+        return Err(AppError::NotFound("downloaded update".into()));
+    }
+    RESTART.store(true, Ordering::Relaxed);
+    super::tabs::start_quit(&app, Some(webview.window().label()));
+    Ok(())
+}
+
+/// The user stays, or quits for good.
+pub fn keep_running() {
+    RESTART.store(false, Ordering::Relaxed);
+}
+
+/// At the very end of the program: the new app takes the old one's place and opens. If it cannot,
+/// the old one opens again.
+pub fn finish() {
+    if !RESTART.load(Ordering::Relaxed) {
+        return;
+    }
+    let next = NEXT.lock().unwrap_or_else(|e| e.into_inner()).take();
+    if let (Some(next), Some(app)) = (next, selfupdate::installed_app()) {
+        if let Err(e) = selfupdate::exchange(&next, &app) {
+            log::error!("could not install the update: {e}");
+        }
+        selfupdate::open_after_exit(&app);
+    }
 }
 
 fn ask_github() -> AppResult<UpdateInfo> {
@@ -157,8 +239,11 @@ mod tests {
     #[test]
     fn finds_the_installer_for_this_mac() {
         let asset = |name: &str| serde_json::json!({ "name": name, "browser_download_url": format!("{PAGES}download/v1.0.0/{name}") });
-        let release = serde_json::json!({ "assets": [asset("notes.txt"), asset("DevLite_1.0.0_aarch64.dmg")] });
-        let url = installer(&release, "macos", "aarch64").unwrap();
+        let mut release = serde_json::json!({ "assets": [asset("notes.txt"), asset("DevLite_1.0.0_aarch64.dmg")] });
+        let (url, sum) = installer(&release, "macos", "aarch64").unwrap();
+        assert_eq!(sum, None);
+        release["assets"][1]["digest"] = "sha256:ab12".into();
+        assert_eq!(installer(&release, "macos", "aarch64").unwrap().1.as_deref(), Some("ab12"));
         assert_eq!(url, format!("{PAGES}download/v1.0.0/DevLite_1.0.0_aarch64.dmg"));
         assert_eq!(installer(&release, "macos", "x86_64"), None);
         assert_eq!(installer(&release, "linux", "aarch64"), None);

@@ -16,6 +16,8 @@ const DatabaseView = lazy(() => import('../database/DatabaseView'));
 // Test results and the debugger: loaded with their first use.
 const TestsView = lazy(() => import('../testing/TestsView'));
 const DebugView = lazy(() => import('../debug/DebugView'));
+// Ports, .env files and small converters.
+const ToolsView = lazy(() => import('../tools/ToolsView'));
 const TodosView = lazy(() => import('../todos/TodosView'));
 // Resources panel (Phase 9): measures only while shown.
 const ResourcesView = lazy(() => import('../resources/ResourcesView').then((m) => ({ default: m.ResourcesView })));
@@ -30,6 +32,7 @@ const VIEWS: ReadonlyArray<readonly [BottomView, string]> = [
   ['todos', 'To-dos'],
   ['runtimes', 'Runtimes'],
   ['database', 'Database'],
+  ['tools', 'Tools'],
   ['resources', 'Resources'],
 ];
 
@@ -102,7 +105,7 @@ export function BottomPanel({ hasWorkspace }: { hasWorkspace: boolean }) {
         />
       </header>
       <div className="panel__body">
-        {!hasWorkspace && view !== 'runtimes' && view !== 'database' && view !== 'resources' ? (
+        {!hasWorkspace && view !== 'runtimes' && view !== 'database' && view !== 'tools' && view !== 'resources' ? (
           <p className="muted pad">Open a folder to use the terminal and tasks.</p>
         ) : view === 'terminal' ? (
           <TerminalPanel />
@@ -131,6 +134,10 @@ export function BottomPanel({ hasWorkspace }: { hasWorkspace: boolean }) {
         ) : view === 'resources' ? (
           <Suspense fallback={null}>
             <ResourcesView />
+          </Suspense>
+        ) : view === 'tools' ? (
+          <Suspense fallback={null}>
+            <ToolsView />
           </Suspense>
         ) : view === 'database' ? (
           <Suspense fallback={null}>

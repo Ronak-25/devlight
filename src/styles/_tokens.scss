@@ -234,7 +234,9 @@ $icon-tests: "#{$svg-head}<path d='M6 2.25h4M6.75 2.25V6L3.3 11.9a1.25 1.25 0 00
 $icon-debug: "#{$svg-head}<rect x='5' y='5' width='6' height='8.25' rx='3'/><path d='M6 5a2 2 0 014 0M5 8.25H2.25M5 11l-2.25 1.75M5 6.5L3 4.75M11 8.25h2.75M11 11l2.25 1.75M11 6.5l2-1.75'/></svg>";
 $icon-pulls: "#{$svg-head}<circle cx='4' cy='3.75' r='1.5'/><circle cx='4' cy='12.25' r='1.5'/><circle cx='12' cy='12.25' r='1.5'/><path d='M4 5.25v5.5M12 10.75V6A1.75 1.75 0 0010.25 4.25H7.5M9.25 2.5L7.5 4.25 9.25 6'/></svg>";
 $icon-todos: "#{$svg-head}<path d='M4 2.25h8a.75.75 0 01.75.75v10.75L8 10.75l-4.75 3V3A.75.75 0 014 2.25zM5.9 6.4l1.5 1.5 2.7-2.9'/></svg>";
+$icon-tools: "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round'><path d='M10.2 2.2a3.6 3.6 0 00-3.5 4.9L2.3 11.5a1.55 1.55 0 002.2 2.2l4.4-4.4a3.6 3.6 0 004.7-4.6L11.4 6.9 9.3 6.6 9 4.5z'/></svg>";
 $panel-icons: (
+  ('tools', $icon-tools),
   ('todos', $icon-todos),
   ('tests', $icon-tests),
   ('debug', $icon-debug),

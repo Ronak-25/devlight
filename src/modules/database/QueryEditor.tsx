@@ -8,8 +8,8 @@ import { devliteHighlighting } from '../languages/highlight';
 import { loadLanguage } from '../languages/loader';
 
 interface Props {
-  /** Remounts the editor (one per connection). */
-  docKey: number;
+  /** Remounts the editor (one per connection, and for a query from the history). */
+  docKey: string;
   value: string;
   language: string;
   hint: string;

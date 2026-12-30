@@ -1,5 +1,6 @@
 import { appService } from '../../services/app';
 import { notify, notifyError } from '../../stores/notify';
+import { toolsService } from '../../services/tools';
 import { openUpdateCard, setFound } from '../../stores/update';
 
 /** The user asks: GitHub is asked now, and the answer is said either way. */
@@ -13,5 +14,15 @@ export async function checkForUpdates(): Promise<void> {
     else openUpdateCard();
   } catch (e) {
     notifyError('Could not check for updates', e);
+  }
+}
+
+/** `devlite .` in any terminal opens that folder here. */
+export async function installCommand(): Promise<void> {
+  try {
+    const path = await toolsService.installCommand();
+    notify(`Installed. In a terminal, “devlite .” opens a folder and “devlite notes.md” a file (${path})`, 'info', [{ label: 'OK', run: () => undefined }]);
+  } catch (e) {
+    notifyError('Could not install the command', e);
   }
 }

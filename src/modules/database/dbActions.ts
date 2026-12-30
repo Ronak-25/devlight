@@ -8,10 +8,14 @@ import { askChoice } from '../../stores/dialog';
 import { notify } from '../../stores/notify';
 import { setBottomView } from '../../stores/ui';
 import { useLayoutStore } from '../../stores/layout';
-import type { DbConnectionConfig, DbKind, DbPasswordChange, SavedDbConnection } from '../../types/ipc';
+import type { DbConnectionConfig, DbKind, DbPasswordChange, DbResultSet, SavedDbConnection } from '../../types/ipc';
 import { useEditorStore } from '../editor/editorStore';
 import { shown, views } from '../editor/registry';
 import { detectLanguageId } from '../languages/detect';
+import { toolsService } from '../../services/tools';
+import { baseName } from '../../utils/path';
+import { forget, remember } from './dbHistory';
+import { changesTables, columnsQuery, readColumns, readTables, rowsQuery, tableRef, tablesQuery, toCsv, type DbTable } from './schema';
 import { emptyConfig, queryLanguage, useDbStore, type ConnectionDraft } from './dbStore';
 
 const set = useDbStore.setState;
@@ -58,6 +62,13 @@ export function setActive(id: number): void {
 
 export function setQuery(id: number, text: string): void {
   set((s) => ({ queries: { ...s.queries, [id]: text } }));
+}
+
+/** Puts an earlier query in the box. What was typed there goes to the history, not away. */
+export function putQuery(id: number, text: string): void {
+  const typed = get().queries[id] ?? '';
+  if (typed.trim() && typed.trim() !== text) void remember(id, typed);
+  set((s) => ({ queries: { ...s.queries, [id]: text }, queryVersion: s.queryVersion + 1 }));
 }
 
 export function setMaxRows(n: number): void {
@@ -138,6 +149,9 @@ export async function saveDraft(): Promise<void> {
         draft: null,
         connections: exists ? s.connections.map((c) => (c.id === saved.id ? saved : c)) : [...s.connections, saved],
         // Saving an existing connection closes it (the next query reconnects with the new settings).
+        tables: without(s.tables, saved.id),
+        columns: without(s.columns, saved.id),
+        tablesError: without(s.tablesError, saved.id),
         connected: s.connected.filter((x) => x !== saved.id),
         activeId: d.id === null ? saved.id : s.activeId,
       };
@@ -161,6 +175,7 @@ export async function deleteConnection(c: SavedDbConnection): Promise<void> {
   if (choice !== 'delete') return;
   try {
     await databaseService.remove(c.id);
+    void forget(c.id);
     set((s) => ({
       connections: s.connections.filter((x) => x.id !== c.id),
       connected: s.connected.filter((x) => x !== c.id),
@@ -168,6 +183,9 @@ export async function deleteConnection(c: SavedDbConnection): Promise<void> {
       output: without(s.output, c.id),
       queries: without(s.queries, c.id),
       errors: without(s.errors, c.id),
+      tables: without(s.tables, c.id),
+      columns: without(s.columns, c.id),
+      tablesError: without(s.tablesError, c.id),
     }));
   } catch (e) {
     notify(`Could not delete the connection: ${toIpcError(e).message}`, 'error');
@@ -201,6 +219,65 @@ export async function disconnect(id: number): Promise<void> {
   }
 }
 
+// ---- What is in the database ------------------------------------------------------------------
+
+const SCHEMA_ROWS = 10_000;
+const SCHEMA_SECS = 20;
+
+/** Asks the database about itself, beside the user's own queries. */
+async function look(id: number, script: string): Promise<DbResultSet | undefined> {
+  set((s) => ({ running: { ...s.running, [id]: 'tables' } }));
+  try {
+    const out = await databaseService.query(id, script, SCHEMA_ROWS, SCHEMA_SECS);
+    if (out.disconnected) set((s) => ({ connected: s.connected.filter((x) => x !== id) }));
+    if (out.error) throw new Error(out.error);
+    return out.results[0];
+  } finally {
+    set((s) => ({ running: without(s.running, id) }));
+  }
+}
+
+export async function loadTables(id: number): Promise<void> {
+  const c = get().connections.find((x) => x.id === id);
+  if (!c || get().running[id]) return;
+  try {
+    const tables = readTables(await look(id, tablesQuery(c)));
+    set((s) => ({ tables: { ...s.tables, [id]: tables }, columns: without(s.columns, id), tablesError: without(s.tablesError, id) }));
+  } catch (e) {
+    set((s) => ({ tablesError: { ...s.tablesError, [id]: toIpcError(e).message } }));
+  }
+}
+
+export async function loadColumns(id: number, t: DbTable): Promise<void> {
+  const c = get().connections.find((x) => x.id === id);
+  if (!c || get().running[id]) return;
+  try {
+    const columns = readColumns(await look(id, columnsQuery(t, c.kind)));
+    set((s) => ({ columns: { ...s.columns, [id]: { ...s.columns[id], [tableRef(t, c.kind)]: columns } } }));
+  } catch (e) {
+    notify(`Could not read the columns: ${toIpcError(e).message}`, 'error');
+  }
+}
+
+/** The first rows of a table. The query box keeps what is typed in it; an empty one shows the query. */
+export async function showRows(id: number, t: DbTable): Promise<void> {
+  const c = get().connections.find((x) => x.id === id);
+  if (!c) return;
+  const script = rowsQuery(t, c.kind);
+  if (!(get().queries[id] ?? '').trim()) putQuery(id, script);
+  await runQuery(id, script);
+}
+
+export async function saveCsv(name: string, r: DbResultSet): Promise<void> {
+  const day = new Date().toLocaleDateString('sv');
+  try {
+    const path = await toolsService.saveTextAs(`${name} ${day}.csv`, toCsv(r));
+    if (path) notify(`Saved ${r.rows.length.toLocaleString()} rows in ${baseName(path)}${r.truncated ? '. There are more: raise “Rows” to get them too.' : ''}`);
+  } catch (e) {
+    notify(`Could not save the file: ${toIpcError(e).message}`, 'error');
+  }
+}
+
 /** Runs `script` (default: the query box) on connection `id` (default: the active one). */
 export async function runQuery(id: number | null = get().activeId, script?: string): Promise<void> {
   if (id === null) {
@@ -216,9 +293,12 @@ export async function runQuery(id: number | null = get().activeId, script?: stri
   if (!(await connect(id))) return;
   set((s) => ({ running: { ...s.running, [id]: 'query' }, resultTab: { ...s.resultTab, [id]: 0 } }));
   setError(id, null);
+  void remember(id, text);
   try {
     const out = await databaseService.query(id, text, get().maxRows, null);
     set((s) => ({ output: { ...s.output, [id]: out } }));
+    // Read again by the list, if it shows.
+    if (changesTables(text)) set((s) => ({ tables: without(s.tables, id), tablesError: without(s.tablesError, id) }));
     // The backend closes a connection that broke or did not stop after a cancel.
     if (out.disconnected) set((s) => ({ connected: s.connected.filter((x) => x !== id) }));
   } catch (e) {

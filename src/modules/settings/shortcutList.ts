@@ -78,7 +78,7 @@ export const SHORTCUTS: ReadonlyArray<readonly [group: string, list: readonly Sh
 ];
 
 const MAC: Record<string, string> = { Mod: '⌘', Ctrl: '⌃', Alt: '⌥', Shift: '⇧' };
-const NAMES: Record<string, string> = { ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Enter: '⏎', z: 'Z', _: '-' };
+const NAMES: Record<string, string> = { ' ': 'Space', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Enter: '⏎', z: 'Z', _: '-' };
 
 /** "Mod+Shift+P" as its keys: ⇧ ⌘ P on a Mac (in Apple's order), Ctrl Shift P elsewhere. */
 export function keysOf(shortcut: string, mac: boolean): string[] {
@@ -90,13 +90,13 @@ export function keysOf(shortcut: string, mac: boolean): string[] {
 }
 
 /** By what it does, or by its keys: "⌘P", "cmd p" and "shift" find it too. */
-export function findShortcuts(query: string, mac: boolean): typeof SHORTCUTS {
+export function findShortcuts(query: string, mac: boolean, now: (usual: string) => string = (k) => k): typeof SHORTCUTS {
   const words = query.toLowerCase().replace(/[+⌘⌥⌃⇧]/g, (c) => (c === '+' ? ' ' : `${c} `)).split(/\s+/).filter(Boolean);
   if (words.length === 0) return SHORTCUTS;
   const spoken: Record<string, string> = { '⌘': 'cmd command', '⌥': 'option alt', '⌃': 'ctrl control', '⇧': 'shift', Ctrl: 'control' };
   return SHORTCUTS.flatMap(([group, list]) => {
     const some = list.filter(([what, ...keys]) => {
-      const caps = keys.flatMap((k) => keysOf(k, mac));
+      const caps = keys.flatMap((k) => keysOf(now(k), mac));
       const exact = new Set(caps.flatMap((k) => [k, ...(spoken[k]?.split(' ') ?? [])]).map((k) => k.toLowerCase()));
       const text = `${group} ${what}`.toLowerCase();
       return words.every((w) => exact.has(w) || (w.length > 1 && text.includes(w)));

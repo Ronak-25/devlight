@@ -68,7 +68,10 @@ pub fn install(app: &App) -> tauri::Result<()> {
     app.on_menu_event(|app, event| match event.id().as_ref() {
         // One window at a time (see `quit_app`), starting with the one in front.
         // Every project tab of every window settles its unsaved work, the front one first.
-        "quit" => crate::commands::tabs::start_quit(app, front_window(app).as_deref()),
+        "quit" => {
+            crate::commands::update::keep_running();
+            crate::commands::tabs::start_quit(app, front_window(app).as_deref());
+        }
         "new-window" => {
             let app = app.clone();
             tauri::async_runtime::spawn(async move {

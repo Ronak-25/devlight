@@ -3,6 +3,7 @@ import type { UpdateInfo } from '../types/ipc';
 import { appService } from '../services/app';
 import { runningInTauri } from '../services/ipc';
 import { kv } from '../services/kv';
+import { updateService } from '../services/tools';
 import { markdownService } from '../services/markdown';
 import { useSettingsStore } from '../modules/settings/settingsStore';
 import { notifyError } from './notify';
@@ -15,11 +16,15 @@ interface UpdateState {
   available: UpdateInfo | null;
   /** The card in the corner: the new version, or (after Download) how to install it. */
   card: 'closed' | 'new' | 'install';
+  /** DevLite's own installing: how far the download is, or ready for a restart. */
+  own: 'none' | number | 'ready';
 }
 
-export const useUpdateStore = create<UpdateState>()(() => ({ available: null, card: 'closed' }));
+export const useUpdateStore = create<UpdateState>()(() => ({ available: null, card: 'closed', own: 'none' }));
 
 export function setFound(found: UpdateInfo): void {
+  // One that waits for a restart stays, whatever GitHub says now.
+  if (useUpdateStore.getState().own !== 'none') return;
   if (found.newer) useUpdateStore.setState({ available: found });
   else useUpdateStore.setState({ available: null, card: 'closed' });
 }
@@ -30,6 +35,26 @@ export function openUpdateCard(): void {
 
 export function closeUpdateCard(): void {
   useUpdateStore.setState({ card: 'closed' });
+}
+
+/** Downloads the new version and gets it ready. The installed one stays until the restart. */
+export async function installUpdate(found: UpdateInfo): Promise<void> {
+  if (useUpdateStore.getState().own !== 'none') return;
+  useUpdateStore.setState({ own: 0 });
+  try {
+    await updateService.get((own) => {
+      if (typeof useUpdateStore.getState().own === 'number') useUpdateStore.setState({ own });
+    });
+    useUpdateStore.setState({ own: 'ready', card: 'new' });
+  } catch (e) {
+    useUpdateStore.setState({ own: 'none' });
+    notifyError('DevLite was not updated', e, [{ label: 'Download in the Browser', run: () => void getUpdate(found) }]);
+  }
+}
+
+/** Asks about unsaved work first, as Quit does; “Cancel” there leaves everything as it is. */
+export async function restartToUpdate(): Promise<void> {
+  await updateService.restart().catch((e: unknown) => notifyError('Could not restart', e));
 }
 
 /** The installer in the browser; without one for this computer, the release page. */

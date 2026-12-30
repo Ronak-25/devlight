@@ -61,10 +61,10 @@ const numbered = (name: string, colors: readonly string[], from = 0): Record<str
 const themeName = (): string => document.documentElement.dataset['theme'] ?? 'dark';
 
 /** Mermaid's colours, from the app's theme tokens. */
-function config(): MermaidConfig {
-  const css = getComputedStyle(document.documentElement);
+function config(at: HTMLElement = document.documentElement): MermaidConfig {
+  const css = getComputedStyle(at);
   const token = (name: string, fallback: string): string => css.getPropertyValue(name).trim() || fallback;
-  const dark = themeName() !== 'light';
+  const dark = (at.dataset['theme'] ?? 'dark') !== 'light';
   const bg = token('--bg', dark ? '#1f1f1f' : '#ffffff');
   const fg = token('--fg', dark ? '#cccccc' : '#333333');
   const strong = token('--fg-strong', fg);
@@ -144,12 +144,18 @@ function loadMermaid(): Promise<Mermaid> {
 
 let nextId = 0;
 
-async function drawSvg(source: string, key: string): Promise<string> {
+async function drawSvg(source: string, key: string, at?: HTMLElement): Promise<string> {
   const mermaid = await loadMermaid();
-  mermaid.initialize(config());
+  mermaid.initialize(config(at));
   const { svg } = await mermaid.render(`md-diagram-${++nextId}`, source);
   remember(cache, key, svg);
   return svg;
+}
+
+/** For paper: in the colours of `at`, which has the light theme. */
+export async function drawLight(source: string, at: HTMLElement): Promise<string> {
+  const key = `light\n${source}`;
+  return cache.get(key) ?? drawSvg(source, key, at);
 }
 
 /** Mermaid's parse errors carry the lines around the problem; the first line says where. */

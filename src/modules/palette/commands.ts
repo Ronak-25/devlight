@@ -10,6 +10,7 @@ import { copyText, REVEAL_LABEL, revealInFinder } from '../../utils/system';
 import { repoOf, useGitStore } from '../git/gitStore';
 import { formatDocument, onSymbol } from '../lsp/lspEntry';
 import { runTestHere, startDebugging, stopDebugging, toggleBreakpointHere } from '../debug/debugKeys';
+import { shownKeys } from '../settings/customKeys';
 import { openSettings, openShortcuts } from '../settings/openSettings';
 import { usePlaces } from '../editor/places';
 import { useCodeStore } from '../claudeCode/codeStore';
@@ -17,6 +18,7 @@ import { goToNextBookmark, toggleBookmarkHere } from '../todos/bookmarks';
 import { isCsvPath, togglePreview, togglePreviewToSide } from '../markdown/previewActions';
 import { FONT_SIZE_RANGE, updateSettings, useSettingsStore } from '../settings/settingsStore';
 import { focusOrCreateTerminal, newTerminal, splitTerminal } from '../terminal/terminalActions';
+import { openTool, TOOLS } from '../tools/toolsStore';
 import type { PickItem } from './PickList';
 
 export interface Command extends PickItem {
@@ -32,7 +34,9 @@ const showBottom = (view: BottomView): void => {
 /** What can be done right now, by name. Built each time the palette opens. */
 export function commands(): Command[] {
   const out: Command[] = [];
-  const add = (name: string, run: () => void, keys?: string): void => void out.push({ key: name, name, run, ...(keys ? { keys } : {}) });
+  const set = useSettingsStore.getState();
+  const add = (name: string, run: () => void, keys?: string, detail?: string): void =>
+    void out.push({ key: name, name, run, ...(keys ? { keys: shownKeys(keys, set.keys) } : {}), ...(detail ? { detail } : {}) });
   const s = useEditorStore.getState();
   const file = s.panes[s.focused]?.active ?? null;
   const meta = file ? s.meta[file] : undefined;
@@ -40,7 +44,6 @@ export function commands(): Command[] {
   const project = useWorkspaceStore.getState().current !== null;
   const g = useGitStore.getState();
   const repo = g.view === 'repo';
-  const set = useSettingsStore.getState();
   const layout = useLayoutStore.getState();
   const size = (by: number) => () => updateSettings({ fontSize: Math.min(FONT_SIZE_RANGE[1], Math.max(FONT_SIZE_RANGE[0], set.fontSize + by)) });
 
@@ -78,6 +81,7 @@ export function commands(): Command[] {
   if (file && meta?.languageId === 'markdown') {
     add('Markdown: Switch Between Source and Preview', () => togglePreview(file), '⇧⌘V');
     add('Markdown: Preview to the Side', () => togglePreviewToSide());
+    add('Markdown: Export as PDF', () => void import('../markdown/pdf').then((m) => m.exportPdf(file)));
   }
   if (file && repoOf(g.repos, file)) add('Git: File History', () => git.openFileHistory(file));
   if (text && file) add('File: Saved Versions', () => git.openLocalHistory(file));
@@ -127,6 +131,7 @@ export function commands(): Command[] {
     add('Show Database', () => showBottom('database'));
     add('Show Resources (CPU and Memory)', () => showBottom('resources'));
   }
+  for (const [id, name, hint] of TOOLS) add(`Tools: ${name}`, () => openTool(id), undefined, hint);
   add('Settings', openSettings, '⌘,');
   add('Keyboard Shortcuts', openShortcuts);
   add('Claude: Open Chat', openClaudeChat, '⌘L');
@@ -160,6 +165,7 @@ export function commands(): Command[] {
   add('Open Folder', () => void useWorkspaceStore.getState().pick(), '⌘O');
   if (runningInTauri()) {
     add('New Window', () => void import('../../services/workspace').then((m) => m.workspaceService.newWindow()), '⇧⌘N');
+    add('Terminal: Install the “devlite” Command', () => void import('./updates').then((m) => m.installCommand()));
     add('Check for Updates', () => void import('./updates').then((m) => m.checkForUpdates()));
   }
   return out;

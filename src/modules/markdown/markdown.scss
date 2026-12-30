@@ -23,6 +23,7 @@ $icon-close: "#{$svg-head}<path d='M4 4l8 8M12 4l-8 8'/></svg>";
 $icon-code: "#{$svg-head}<path d='M5.5 4.5L2 8l3.5 3.5M10.5 4.5L14 8l-3.5 3.5'/></svg>";
 $icon-search: "#{$svg-head}<circle cx='7' cy='7' r='4.5'/><path d='M10.4 10.4l3.35 3.35'/></svg>";
 $icon-outline: "#{$svg-head}<path d='M2.5 3.5h11M5 8h8.5M7.5 12.5h6M2.5 8h.1M5 12.5h.1'/></svg>";
+$icon-pdf: "#{$svg-head}<path d='M9.25 1.75h-5c-.55 0-1 .45-1 1v10.5c0 .55.45 1 1 1h7.5c.55 0 1-.45 1-1v-8zM9.25 1.75v3.5h3.5M8 7v4.5M6 9.75l2 2 2-2'/></svg>";
 $icon-hash: "#{$svg-head}<path d='M6.25 2.25l-1.5 11.5M11.25 2.25l-1.5 11.5M2.75 5.75h11M2.25 10.25h11'/></svg>";
 
 // type, title, colour (fixed hues read well on both themes)
@@ -89,6 +90,13 @@ $alerts: (
     color: var(--accent-text);
     background: var(--accent-soft);
   }
+  &--images {
+    width: auto;
+    padding: 0 9px;
+    color: var(--accent-text);
+    font: 500 12px/1 var(--font-ui, inherit);
+  }
+  &--pdf::before { @include mask($icon-pdf, 15px); }
   &--find::before { @include mask($icon-search, 15px); }
   &--outline::before { @include mask($icon-outline, 15px); }
   &--close::before { @include mask($icon-close, 13px); }
@@ -1473,5 +1481,60 @@ $alerts: (
   .md-preview * {
     transition: none !important;
     animation: none !important;
+  }
+}
+
+// ---- on paper: only the document (pdf.ts puts it in the page while it prints) ----
+.print-page {
+  display: none;
+}
+@media print {
+  html,
+  body {
+    height: auto !important;
+    overflow: visible !important;
+    background: #fff !important;
+  }
+  body:has(> .print-page) > :not(.print-page) {
+    display: none !important;
+  }
+  .print-page {
+    display: block;
+    color: var(--fg);
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+    .md-preview {
+      display: block;
+      height: auto;
+      max-width: none;
+      padding: 0;
+      overflow: visible;
+      background: #fff;
+      animation: none;
+    }
+    .md-preview > * {
+      max-width: none;
+      margin-inline: 0;
+    }
+    pre,
+    pre code {
+      overflow: visible !important;
+      min-width: 0 !important;
+      white-space: pre-wrap !important;
+      overflow-wrap: anywhere;
+    }
+    a::after { display: none !important; }
+    .md-preview > :first-child { margin-top: 0; }
+    table {
+      display: table;
+      overflow: visible;
+    }
+    h1, h2, h3, h4, h5, h6 { break-after: avoid; }
+    tr, img, blockquote, .print-page__diagram { break-inside: avoid; }
+    img, svg { max-width: 100%; }
+  }
+  .print-page__diagram svg {
+    height: auto;
+    max-height: 240mm;
   }
 }
