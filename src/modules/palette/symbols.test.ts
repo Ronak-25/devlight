@@ -69,8 +69,9 @@ describe('symbolsAround', () => {
     const at = marked.indexOf('|');
     const support = await loadLanguage(lang);
     const state = EditorState.create({ doc: marked.replace('|', ''), selection: { anchor: at }, extensions: support ? [support] : [] });
-    ensureSyntaxTree(state, state.doc.length, 1_000);
-    return symbolsAround(state).map((s) => `${s.kind} ${s.name}:${s.line}`);
+    ensureSyntaxTree(state, state.doc.length, 10_000);
+    // On a slow machine the state still holds the tree of its first moments: a new one has all of it.
+    return symbolsAround(state.update({}).state).map((s) => `${s.kind} ${s.name}:${s.line}`);
   };
   it('names what the cursor is in, outermost first', async () => {
     const src = 'const x = 1;|\nexport class Cart {\n  add(o) {\n    const go = () => {\n      run(#);\n    };\n  }\n}\n';
