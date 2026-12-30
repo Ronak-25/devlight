@@ -24,7 +24,7 @@ For Macs with Apple silicon (M1 or newer), macOS 12 or later
 
 [What it does](#your-whole-day-in-one-window) · [Shortcuts](#shortcuts-to-start-with) · [Guide](docs/GUIDE.md) · [What's new](https://github.com/Ronak-25/devlight/releases/latest)
 
-<img src="assets/screens/hero-light.jpg" alt="DevLite with a TypeScript file open, and a terminal below that suggests Git commands">
+<img src="assets/screens/hero-dark.jpg" alt="DevLite with a TypeScript file open, and a terminal below that suggests Git commands">
 
 </div>
 
