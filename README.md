@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/app-icon.svg" alt="" width="104" height="104">
+<img src="assets/app-icon.svg" alt="" width="88" height="88">
 
 # DevLite
 
@@ -12,12 +12,19 @@ Editor, terminal, Git, databases, API testing and Claude in one small app.
 
 For Macs with Apple silicon (M1 or newer), macOS 12 or later
 
-<br>
+## Install
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/screens/hero-dark.jpg">
-  <img src="assets/screens/hero-light.jpg" alt="DevLite with a TypeScript file open, and a terminal below that suggests Git commands">
-</picture>
+| 1. Download | 2. Drag | 3. Open |
+|:--:|:--:|:--:|
+| [**DevLite.dmg**](https://github.com/Ronak-25/devlight/releases/latest/download/DevLite.dmg)<br>about 9 MB | Open the file and drag **DevLite**<br>to **Applications** | Open **DevLite** from<br>Applications |
+
+**If macOS blocks it:** close the message, go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
+
+<sub>DevLite has no Apple Developer ID yet, so macOS asks. The download is <a href="https://github.com/Ronak-25/devlight/actions/workflows/release.yml">built by GitHub</a> from this code.</sub>
+
+[What it does](#your-whole-day-in-one-window) · [Shortcuts](#shortcuts-to-start-with) · [Guide](docs/GUIDE.md) · [What's new](https://github.com/Ronak-25/devlight/releases/latest)
+
+<img src="assets/screens/hero-light.jpg" alt="DevLite with a TypeScript file open, and a terminal below that suggests Git commands">
 
 </div>
 
@@ -41,7 +48,7 @@ Changes side by side, down to the word. Stage or take over one block at a time, 
 
 Markdown opens as a finished page, with diagrams, formulas and an outline. Click a table in an ER diagram and everything connected to it lights up.
 
-<img src="assets/screens/diagram.jpg" alt="A Markdown file with an ER diagram of a shop database">
+<img src="assets/screens/diagram.jpg" alt="An ER diagram of a shop database with the orders table selected, and the tables connected to it highlighted">
 
 ### Excel files, without Excel
 
@@ -51,7 +58,7 @@ Open `.xlsx` files with their colours, merged cells and number formats. Filter, 
 
 ## Everything else you reach for
 
-| | |
+| For | You get |
 |---|---|
 | **Editing** | More than 50 languages, split view, folding, bookmarks, saved versions of every file, light and dark themes |
 | **Code smarts** | Completion, go to definition, references, rename and quick fixes from the language servers you have installed |
@@ -61,13 +68,6 @@ Open `.xlsx` files with their colours, merged cells and number formats. Filter, 
 | **API testing** | Send requests and read the answers, without another app |
 | **Tests** | Run one test or a whole file: Vitest, Jest, node:test, pytest, Cargo and Go |
 | **Debugging** | Breakpoints and stepping for Node, Python, Rust, C, C++ and Swift |
-
-## Install
-
-1. [Download DevLite.dmg](https://github.com/Ronak-25/devlight/releases/latest/download/DevLite.dmg), open it, and drag DevLite to Applications.
-2. Open DevLite. If macOS blocks it, go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. DevLite is not signed with an Apple Developer ID yet, so macOS asks once.
-
-DevLite tells you when a newer version is ready.
 
 ## Shortcuts to start with
 
@@ -81,6 +81,12 @@ DevLite tells you when a newer version is ready.
 | <kbd>⌘</kbd> <kbd>K</kbd> | Edit the selection with Claude |
 
 All of them, with a search box, are in **Settings → Keyboard Shortcuts**.
+
+## Ready to try it?
+
+[**Download DevLite for Mac**](https://github.com/Ronak-25/devlight/releases/latest/download/DevLite.dmg), then follow the [three steps](#install) at the top. DevLite tells you when a newer version is ready.
+
+Something not working, or an idea? [Tell us](https://github.com/Ronak-25/devlight/issues/new).
 
 ## Learn more
 
