@@ -47,6 +47,8 @@ interface GitState {
   branchFrom: boolean;
   /** The Git Graph (history) view is open. */
   graph: boolean;
+  /** What it looks for when it opens. */
+  graphFind: string;
   /** The list of pull requests is open. */
   pulls: boolean;
   /** The file whose history is open. */
@@ -72,6 +74,7 @@ export const useGitStore = create<GitState>()(() => ({
   branchPicker: false,
   branchFrom: false,
   graph: false,
+  graphFind: '',
   pulls: false,
   history: null,
 }));

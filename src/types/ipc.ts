@@ -443,6 +443,18 @@ export interface CommandMap {
   image_save: { args: { doc: string; data: string }; result: string };
   image_fetch: { args: { url: string }; result: string };
   ports_list: { args: NoArgs; result: BusyPort[] };
+  port_shares: { args: NoArgs; result: PortShares };
+  port_share: { args: { port: number; public: boolean }; result: PortShare };
+  port_unshare: { args: { port: number; public: boolean }; result: null };
+  page_zoom: { args: { factor: number }; result: null };
+  app_place: { args: NoArgs; result: boolean };
+  app_move: { args: NoArgs; result: null };
+  git_blame_file: { args: { repo: string | null; path: string; text: string | null }; result: GitFileAuthors | null };
+  git_search_log: { args: { repo: string | null; words: string; limit: number }; result: GitLog };
+  git_account: { args: { repo: string | null }; result: RepoAccount };
+  git_account_choose: { args: { repo: string | null; login: string | null }; result: RepoAccount };
+  git_identity: { args: { repo: string | null; name: string | null; email: string | null }; result: RepoAccount };
+  github_accounts: { args: { repo: string | null }; result: GithubAccount[] | null };
   port_stop: { args: { port: number; pid: number; force: boolean }; result: boolean };
   opened_files: { args: NoArgs; result: string[] };
   cli_install: { args: NoArgs; result: string };
@@ -746,6 +758,40 @@ export interface UpdateInfo {
   installs: boolean;
 }
 
+/** A port others can reach. */
+export interface PortShare {
+  port: number;
+  /** Anyone with the link; otherwise only devices on the same network. */
+  public: boolean;
+  url: string;
+}
+
+export interface PortShares {
+  shares: PortShare[];
+  /** Public links can be made: `cloudflared` is installed. */
+  canPublish: boolean;
+}
+
+/** The GitHub account and the name one repository uses. */
+export interface RepoAccount {
+  /** "owner/name", when a remote is on github.com. */
+  github: string | null;
+  /** The account chosen for it; null: this computer's own choice. */
+  login: string | null;
+  name: string | null;
+  email: string | null;
+  /** Name and address are set for this repository alone. */
+  ownIdentity: boolean;
+}
+
+export interface GithubAccount {
+  login: string;
+  /** The one used where none is chosen. */
+  active: boolean;
+  /** May push to the repository; null when GitHub could not say. */
+  canPush: boolean | null;
+}
+
 /** A program that listens on a port. */
 export interface BusyPort {
   port: number;
@@ -789,6 +835,13 @@ export interface GitLineAuthor {
   /** The file's name in that commit, and before it. */
   path: string;
   origPath: string | null;
+}
+
+/** Who last changed each line of a file. */
+export interface GitFileAuthors {
+  commits: GitLineAuthor[];
+  /** For each line, its place in `commits`; -1 for a line that is not committed. */
+  lines: number[];
 }
 
 export interface GitLogCommit {

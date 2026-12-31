@@ -1,6 +1,7 @@
 import './markdown.scss';
 import { markdownService } from '../../services/markdown';
 import { toolsService } from '../../services/tools';
+import { showZoom, useSettingsStore } from '../settings/settingsStore';
 import { notify, notifyError } from '../../stores/notify';
 import { baseName } from '../../utils/path';
 import { docText } from '../editor/editorApi';
@@ -59,12 +60,15 @@ export async function exportPdf(path: string): Promise<void> {
     if (!target) return;
     notify('Making the PDF…');
     page = await printPage(path, text);
+    // Paper has its own size.
+    await showZoom(100);
     await toolsService.writePdf();
     notify(`Saved ${baseName(target)}`);
   } catch (e) {
     notifyError('Could not make the PDF', e);
   } finally {
     page?.remove();
+    void showZoom(useSettingsStore.getState().zoom);
     busy = false;
   }
 }

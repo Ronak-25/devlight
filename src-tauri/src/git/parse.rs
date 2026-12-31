@@ -286,6 +286,29 @@ pub fn blame(text: &str) -> Option<super::lines::LineAuthor> {
     Some(found)
 }
 
+/// Parses `git blame --porcelain` of a whole file: a commit is described at its first line only.
+pub fn blame_file(text: &str) -> super::lines::FileAuthors {
+    let mut found = super::lines::FileAuthors::default();
+    let mut known: std::collections::HashMap<&str, i32> = std::collections::HashMap::new();
+    let mut rest = text;
+    while !rest.is_empty() {
+        // Up to the line's own text, which begins with a tab.
+        let end = rest.find("\n\t").map_or(rest.len(), |i| i + 1);
+        let (head, tail) = rest.split_at(end);
+        let hash = head.split([' ', '\n']).next().unwrap_or("");
+        let at = *known.entry(hash).or_insert_with(|| match blame(head) {
+            Some(commit) => {
+                found.commits.push(commit);
+                i32::try_from(found.commits.len() - 1).unwrap_or(-1)
+            }
+            None => -1,
+        });
+        found.lines.push(at);
+        rest = tail.find('\n').map_or("", |i| &tail[i + 1..]);
+    }
+    found
+}
+
 /// A file changed by a commit (`git diff-tree --name-status`).
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]

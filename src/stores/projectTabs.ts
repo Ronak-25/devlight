@@ -1,3 +1,4 @@
+import { useSettingsStore } from '../modules/settings/settingsStore';
 import { create } from 'zustand';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { runningInTauri } from '../services/ipc';
@@ -100,7 +101,9 @@ export function claudeInsets(): ClaudeInsets {
   const top = document.querySelector('.topbar')?.getBoundingClientRect().bottom ?? 40;
   const status = document.querySelector('.statusbar')?.getBoundingClientRect();
   const bottom = status ? Math.max(0, window.innerHeight - status.top) : 0;
-  return { top: Math.round(top), right: 0, bottom: Math.round(bottom), left: 0 };
+  // The window counts in its own points, the page in zoomed ones.
+  const zoom = useSettingsStore.getState().zoom / 100;
+  return { top: Math.round(top * zoom), right: 0, bottom: Math.round(bottom * zoom), left: 0 };
 }
 
 /** Opens the Claude tab (claude.ai), creating it the first time, and brings it to the front. */

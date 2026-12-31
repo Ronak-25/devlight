@@ -16,6 +16,7 @@ const ID: &str = "com.devlite.editor";
 const MAX_BYTES: u64 = 300 * 1024 * 1024;
 const NEXT: &str = ".DevLite-next.app";
 const OLD: &str = ".DevLite-old.app";
+const APPLICATIONS: &str = "/Applications";
 
 fn failed(why: impl std::fmt::Display) -> AppError {
     AppError::Unsupported(format!("The update could not be installed: {why}"))
@@ -26,6 +27,71 @@ fn failed(why: impl std::fmt::Display) -> AppError {
 pub fn installed_app() -> Option<PathBuf> {
     let exe = dunce::canonicalize(std::env::current_exe().ok()?).ok()?;
     replaceable(exe.ancestors().nth(3)?).then(|| exe.ancestors().nth(3).map(Path::to_path_buf))?
+}
+
+/// Where an update goes: the app itself, or, for one started from the disk image or a folder that
+/// may not be changed, the Applications folder. None: a build in development, or not a Mac.
+pub fn target_app() -> Option<PathBuf> {
+    installed_app().or_else(|| {
+        let me = running_app()?;
+        let there = Path::new(APPLICATIONS).join("DevLite.app");
+        (!me.to_string_lossy().contains("/target/") && may_write(Path::new(APPLICATIONS))).then_some(there)
+    })
+}
+
+/// The app this program runs from.
+fn running_app() -> Option<PathBuf> {
+    let exe = dunce::canonicalize(std::env::current_exe().ok()?).ok()?;
+    let app = exe.ancestors().nth(3)?;
+    (cfg!(target_os = "macos") && app.extension().is_some_and(|e| e == "app")).then(|| app.to_path_buf())
+}
+
+/// It was started from the disk image or the downloads, not from where apps live.
+pub fn out_of_place() -> bool {
+    running_app().is_some_and(|me| misplaced(&me)) && target_app().is_some()
+}
+
+fn misplaced(app: &Path) -> bool {
+    let text = app.to_string_lossy();
+    !text.contains("/target/") && !text.contains("/Applications/")
+}
+
+/// Whether another DevLite runs from `app`: it has to quit before it is replaced.
+fn in_use(app: &Path) -> bool {
+    let program = app.join("Contents/MacOS/devlite");
+    let program = program.to_string_lossy();
+    running_app().as_deref() != Some(app)
+        && run("/bin/ps", &["-axww".as_ref(), "-o".as_ref(), "comm=".as_ref()]).is_ok_and(|o| o.stdout.lines().any(|l| l.trim() == program))
+}
+
+fn free(app: &Path) -> AppResult<()> {
+    if in_use(app) {
+        return Err(AppError::Unsupported("Another DevLite is open. Quit it (⌘Q there), then try again.".into()));
+    }
+    Ok(())
+}
+
+/// Puts a copy of the running app beside `installed`, ready to take its place.
+pub fn stage_self(installed: &Path) -> AppResult<PathBuf> {
+    let me = running_app().ok_or_else(|| failed("this is not an app"))?;
+    free(installed)?;
+    let version = env!("CARGO_PKG_VERSION");
+    if installed.exists() && info(installed, "CFBundleShortVersionString").is_ok_and(|there| newer(&there, version)) {
+        return Err(AppError::Unsupported("A newer DevLite is in Applications already. Open that one.".into()));
+    }
+    let next = installed.with_file_name(NEXT);
+    clear(&next)?;
+    let done = must("it could not be copied", "/usr/bin/ditto", &[me.as_ref(), next.as_ref()]).and_then(|_| check(&next, installed, version));
+    if let Err(e) = done {
+        let _ = clear(&next);
+        return Err(e);
+    }
+    Ok(next)
+}
+
+fn newer(a: &str, b: &str) -> bool {
+    let n = |v: &str| v.split('.').map(|p| p.parse::<u64>().unwrap_or(0)).collect::<Vec<_>>();
+    n(a) > n(b)
 }
 
 fn replaceable(app: &Path) -> bool {
@@ -136,6 +202,7 @@ fn team(app: &Path) -> Option<String> {
 /// Takes the app out of the installer, checks it, and leaves it beside `installed`.
 pub fn stage(dmg: &Path, installed: &Path, version: &str) -> AppResult<PathBuf> {
     let dir = installed.parent().ok_or_else(|| failed("no folder"))?;
+    free(installed)?;
     let next = dir.join(NEXT);
     let mount = dmg.with_extension("mounted");
     std::fs::create_dir_all(&mount)?;
@@ -164,7 +231,7 @@ fn check(next: &Path, installed: &Path, version: &str) -> AppResult<()> {
         return Err(failed("the installer holds another app or version"));
     }
     // Once DevLite is signed by a team, only that team may replace it.
-    if let Some(team) = team(installed) {
+    if let Some(team) = installed.exists().then(|| team(installed)).flatten() {
         if self::team(next).as_deref() != Some(team.as_str()) {
             return Err(failed("it is signed by someone else"));
         }
@@ -185,6 +252,10 @@ fn clear(app: &Path) -> AppResult<()> {
 pub fn exchange(next: &Path, installed: &Path) -> AppResult<()> {
     let old = installed.with_file_name(OLD);
     clear(&old)?;
+    if !installed.exists() {
+        std::fs::rename(next, installed)?;
+        return Ok(());
+    }
     std::fs::rename(installed, &old)?;
     if let Err(e) = std::fs::rename(next, installed) {
         std::fs::rename(&old, installed)?;
@@ -282,5 +353,57 @@ mod tests {
         assert!(!replaceable(Path::new("/private/var/folders/x/AppTranslocation/1/d/DevLite.app")));
         assert!(!replaceable(Path::new("/usr/bin")));
         assert_eq!(installed_app(), None, "a test is not an installed app");
+    }
+
+    #[test]
+    fn an_app_that_is_not_there_yet_is_put_there() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = dunce::canonicalize(tmp.path()).unwrap();
+        let apps = dir.join("Applications");
+        std::fs::create_dir(&apps).unwrap();
+        let installed = apps.join("DevLite.app");
+        let next = stage(&dmg(&dir, "good", "0.3.0", ID), &installed, "0.3.0").unwrap();
+        exchange(&next, &installed).unwrap();
+        assert_eq!(info(&installed, "CFBundleShortVersionString").unwrap(), "0.3.0");
+        assert_eq!(std::fs::read_dir(&apps).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn knows_where_an_app_belongs() {
+        for ok in ["/Applications/DevLite.app", "/Users/a/Applications/DevLite.app", "/Users/a/x/target/release/DevLite.app"] {
+            assert!(!misplaced(Path::new(ok)), "{ok}");
+        }
+        for not in ["/Volumes/DevLite/DevLite.app", "/Users/a/Downloads/DevLite.app", "/private/var/folders/x/AppTranslocation/1/d/DevLite.app"] {
+            assert!(misplaced(Path::new(not)), "{not}");
+        }
+        assert!(newer("0.10.0", "0.9.9") && !newer("0.3.0", "0.3.0"));
+    }
+
+    /// The published release itself: `cargo test published -- --ignored`. Needs the internet.
+    #[test]
+    #[ignore = "downloads the newest release from GitHub"]
+    fn the_published_release_installs_over_an_older_one() {
+        let release: serde_json::Value = {
+            let out = run("/usr/bin/curl", &["-fsSL".as_ref(), "https://api.github.com/repos/Ronak-25/devlight/releases/latest".as_ref()]).unwrap();
+            serde_json::from_str(&out.stdout).unwrap()
+        };
+        let version = release["tag_name"].as_str().unwrap().trim_start_matches('v').to_owned();
+        let asset = release["assets"].as_array().unwrap().iter().find(|a| a["name"].as_str().unwrap().ends_with("_aarch64.dmg")).unwrap();
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = dunce::canonicalize(tmp.path()).unwrap();
+        let apps = dir.join("Applications");
+        std::fs::create_dir(&apps).unwrap();
+        let installed = app(&apps, "DevLite.app", "0.0.1", ID);
+        let to = dir.join("DevLite.dmg");
+        let mut last = 0;
+        download(asset["browser_download_url"].as_str().unwrap(), asset["digest"].as_str().unwrap().strip_prefix("sha256:").unwrap(), &to, |p| last = p).unwrap();
+        assert_eq!(last, 100);
+        let next = stage(&to, &installed, &version).unwrap();
+        exchange(&next, &installed).unwrap();
+        assert_eq!(info(&installed, "CFBundleShortVersionString").unwrap(), version);
+        must("signature", "/usr/bin/codesign", &["--verify".as_ref(), "--deep".as_ref(), "--strict".as_ref(), installed.as_ref()]).unwrap();
+        // Not marked as a download, so macOS does not ask about it again.
+        let marks = run("/usr/bin/xattr", &[installed.as_ref()]).unwrap().stdout;
+        assert!(!marks.contains("com.apple.quarantine"), "{marks}");
     }
 }

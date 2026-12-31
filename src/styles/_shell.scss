@@ -63,7 +63,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 0 10px 0 84px; // leave room for macOS traffic lights
+  // Room for the Mac's window buttons, which keep their size whatever the zoom.
+  padding: 0 10px 0 calc(84px / var(--zoom, 1));
   background: var(--frame);
   // Full screen hides the window buttons: the project tabs start at the edge.
   &.is-fullscreen {

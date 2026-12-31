@@ -1,6 +1,7 @@
-import { Fragment, useMemo, useRef, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
 import { openContextMenu } from '../../components/ContextMenu';
-import { closeTerminal, newTerminal, splitTerminal } from './terminalActions';
+import { useWorkspaceStore } from '../../stores/workspace';
+import { closeTerminal, ensureTerminal, splitTerminal, terminalInstance } from './terminalActions';
 import { groupOf, setActiveTerminal, setShares, unsplit, useTerminalStore, type TerminalTab } from './terminalStore';
 import { TerminalFind } from './TerminalFind';
 import { TerminalView } from './TerminalView';
@@ -95,14 +96,35 @@ export function TerminalPanel() {
 
   const group = useMemo(() => groupOf(tabs, active), [tabs, active]);
 
-  if (tabs.length === 0) {
+  // Opened on Terminal: one starts by itself, with the cursor in it.
+  const root = useWorkspaceStore((s) => s.current?.root);
+  const [failed, setFailed] = useState(false);
+  const none = tabs.length === 0;
+  const start = (): void => {
+    setFailed(false);
+    void ensureTerminal().then((id) => {
+      if (id === null) setFailed(true);
+      else requestAnimationFrame(() => terminalInstance(id)?.term.focus());
+    });
+  };
+  const begin = useRef(start);
+  begin.current = start;
+  useEffect(() => {
+    if (!none || !root) return;
+    // After the app has cleared away the last project's terminals.
+    const soon = setTimeout(() => begin.current(), 0);
+    return () => clearTimeout(soon);
+  }, [none, root]);
+
+  if (none) {
+    if (!failed) return <div className="terminal-empty" aria-busy="true" />;
     return (
       <div className="terminal-empty">
         <span className="terminal-empty__icon" aria-hidden="true" />
-        <p className="terminal-empty__title">No terminal open</p>
+        <p className="terminal-empty__title">The terminal did not start</p>
         <p className="terminal-empty__hint">Opens your login shell in the workspace folder.</p>
-        <button type="button" className="btn btn--primary" onClick={() => void newTerminal()}>
-          New Terminal
+        <button type="button" className="btn btn--primary" onClick={start}>
+          Try Again
         </button>
         <p className="terminal-empty__keys" aria-hidden="true">
           <kbd>⌃</kbd>

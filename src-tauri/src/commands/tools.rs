@@ -9,6 +9,7 @@ use super::blocking;
 use crate::error::{AppError, AppResult};
 use crate::ports::BusyPort;
 use crate::state::{AppState, Ws};
+use crate::share::{self, Share};
 use crate::{images, opened, ports};
 
 /// Keeps a pasted picture (base64) beside the document and gives its path from there.
@@ -45,4 +46,32 @@ pub async fn opened_files(app: State<'_, AppState>, state: Ws) -> AppResult<Vec<
 #[tauri::command]
 pub async fn cli_install() -> AppResult<String> {
     blocking(|| opened::install_command().map(|p| p.to_string_lossy().into_owned())).await
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Shares {
+    shares: Vec<Share>,
+    /// Public links can be made: `cloudflared` is installed.
+    can_publish: bool,
+}
+
+#[tauri::command]
+pub async fn port_shares() -> AppResult<Shares> {
+    blocking(|| Ok(Shares { shares: share::list(), can_publish: share::tunnel_program().is_some() })).await
+}
+
+/// `public`: for anyone with the link. Otherwise for devices on the same network.
+#[tauri::command]
+pub async fn port_share(port: u16, public: bool) -> AppResult<Share> {
+    blocking(move || share::start(port, public)).await
+}
+
+#[tauri::command]
+pub async fn port_unshare(port: u16, public: bool) -> AppResult<()> {
+    blocking(move || {
+        share::stop(port, public);
+        Ok(())
+    })
+    .await
 }

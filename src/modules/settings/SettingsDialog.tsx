@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useUiStore } from '../../stores/ui';
 import { closeSettings } from './openSettings';
-import { FONT_SIZE_RANGE, updateSettings, useSettingsStore, type AutoSave, type EditorSettings } from './settingsStore';
+import { FONT_SIZE_RANGE, stepZoom, updateSettings, ZOOMS, useSettingsStore, type AutoSave, type EditorSettings } from './settingsStore';
 import { ShortcutsPage } from './ShortcutsPage';
 
 /** ⌘, : every choice in one place. Each is kept the moment it is made. */
@@ -70,13 +70,24 @@ export default function SettingsDialog() {
               onPick={(v) => updateSettings(v === 'system' ? { followSystem: true } : { theme: v })}
             />
           </Row>
+          <Row label="Zoom" hint="The whole window: sidebar, editor, terminal and menus">
+            <div className="stepper" role="group" aria-label="Zoom">
+              <button type="button" aria-label="Zoom out" title="Zoom out (⌘-)" disabled={s.zoom === ZOOMS[0]} onClick={() => stepZoom(-1)}>
+                −
+              </button>
+              <output>{s.zoom}%</output>
+              <button type="button" aria-label="Zoom in" title="Zoom in (⌘=)" disabled={s.zoom === ZOOMS[ZOOMS.length - 1]} onClick={() => stepZoom(1)}>
+                +
+              </button>
+            </div>
+          </Row>
           <Row label="Text size" hint="In the editor and the terminal">
             <div className="stepper" role="group" aria-label="Text size">
-              <button type="button" aria-label="Smaller text" title="Smaller (⌘-)" disabled={s.fontSize <= FONT_SIZE_RANGE[0]} onClick={() => size(-1)}>
+              <button type="button" aria-label="Smaller text" title="Smaller" disabled={s.fontSize <= FONT_SIZE_RANGE[0]} onClick={() => size(-1)}>
                 −
               </button>
               <output>{s.fontSize}</output>
-              <button type="button" aria-label="Larger text" title="Larger (⌘=)" disabled={s.fontSize >= FONT_SIZE_RANGE[1]} onClick={() => size(1)}>
+              <button type="button" aria-label="Larger text" title="Larger" disabled={s.fontSize >= FONT_SIZE_RANGE[1]} onClick={() => size(1)}>
                 +
               </button>
             </div>

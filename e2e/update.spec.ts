@@ -41,3 +41,11 @@ test('nothing shows without a newer version', async ({ page }) => {
   await expect(card(page)).toHaveCount(0);
   await expect(inStatusBar(page)).toHaveCount(0);
 });
+
+test('started from the disk image, it offers to move to Applications', async ({ page }) => {
+  await page.goto('./?fromdmg');
+  await page.getByRole('status', { name: 'Install DevLite' }).getByRole('button', { name: 'Move to Applications' }).click();
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { __e2e: { opened: unknown[] } }).__e2e.opened))
+    .toContainEqual({ cmd: 'app_move' });
+});

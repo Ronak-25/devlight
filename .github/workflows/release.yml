@@ -66,13 +66,19 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: npx tauri build --target "$TARGET" --bundles app,dmg
+        run: npx tauri build --target "$TARGET" --bundles app
 
       - name: Build (ad-hoc signed)
         if: env.HAS_APPLE_CERT != 'true'
         env:
           APPLE_SIGNING_IDENTITY: '-'
-        run: npx tauri build --target "$TARGET" --bundles app,dmg
+        run: npx tauri build --target "$TARGET" --bundles app
+
+      # With its designed window. Tauri would ask the Finder for it, which a build server does not have.
+      - name: Installer
+        run: |
+          cd "src-tauri/target/$TARGET/release/bundle"
+          "$GITHUB_WORKSPACE/scripts/make-dmg.sh" "$PWD/macos/DevLite.app" "$PWD/dmg/DevLite_${TAG#v}_aarch64.dmg"
 
       - name: Publish
         env:

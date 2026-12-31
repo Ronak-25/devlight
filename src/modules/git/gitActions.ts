@@ -15,6 +15,7 @@ import { useLayoutStore } from '../../stores/layout';
 import { useWorkspaceStore } from '../../stores/workspace';
 import type { GitBlock, GitCheckoutMode, GitPullMode, GitRepo, GitStatusEntry, Workspace } from '../../types/ipc';
 import { useEditorStore } from '../editor/editorStore';
+import { offerAccount } from './account';
 import { repoOf, useGitStore, type DiffTarget } from './gitStore';
 
 const REFRESH_DEBOUNCE_MS = 300;
@@ -259,7 +260,7 @@ async function run<T>(label: string, op: (repo: string | null) => Promise<T>, op
     if (!opts.onError?.(message)) {
       useGitStore.setState({ error: message });
       // The panel shows it; without the panel nothing would seem to happen.
-      if (!sourceControlVisible()) notify(message.length > 300 ? `${message.slice(0, 300)}…` : message, 'error', [{ label: 'Show', run: showSourceControl }]);
+      if (!offerAccount(message) && !sourceControlVisible()) notify(message.length > 300 ? `${message.slice(0, 300)}…` : message, 'error', [{ label: 'Show', run: showSourceControl }]);
     }
     return undefined;
   } finally {
@@ -600,8 +601,10 @@ export function hideDiff(): void {
   if (useGitStore.getState().diffShown) useGitStore.setState({ diffShown: false });
 }
 
-export function openGraph(): void {
-  useGitStore.setState({ graph: true, pulls: false });
+/** `find`: a commit to look for, by its id or its words. */
+export function openGraph(find = ''): void {
+  hideDiff();
+  useGitStore.setState({ graph: true, graphFind: find, pulls: false, history: null });
 }
 
 export function closeGraph(): void {

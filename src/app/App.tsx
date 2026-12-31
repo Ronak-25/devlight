@@ -35,10 +35,11 @@ import {
   toggleSplit,
 } from '../modules/editor/editorApi';
 import { openSettings } from '../modules/settings/openSettings';
-import { FONT_SIZE_RANGE, updateSettings, useSettingsStore } from '../modules/settings/settingsStore';
+import { stepZoom, updateSettings, useSettingsStore } from '../modules/settings/settingsStore';
 import { PANEL_LIMITS, useLayoutStore } from '../stores/layout';
 import { useWorkspaceStore } from '../stores/workspace';
 import { focusSearch, setPicker, setQuickOpen, useUiStore } from '../stores/ui';
+import { useAccount } from '../modules/git/account';
 import { useGitStore } from '../modules/git/gitStore';
 import { showSourceControl } from '../modules/git/gitActions';
 import { useGlobalShortcuts, type ShortcutTable } from '../hooks/useGlobalShortcuts';
@@ -58,6 +59,7 @@ const ApiClient = lazy(() => import('../modules/api/ApiClient'));
 const FileHistory = lazy(() => import('../modules/git/FileHistory'));
 const PullRequests = lazy(() => import('../modules/git/PullRequests'));
 const LocalHistory = lazy(() => import('../modules/git/LocalHistory'));
+const AccountDialog = lazy(() => import('../modules/git/AccountDialog'));
 const SettingsDialog = lazy(() => import('../modules/settings/SettingsDialog'));
 const Pickers = lazy(() => import('../modules/palette/Pickers'));
 const BranchPicker = lazy(() => import('../modules/git/BranchPicker').then((m) => ({ default: m.BranchPicker })));
@@ -66,11 +68,6 @@ function whenWorkspace(run: () => void): () => void {
   return () => {
     if (useWorkspaceStore.getState().current) run();
   };
-}
-
-function bumpFontSize(delta: number): void {
-  const next = useSettingsStore.getState().fontSize + delta;
-  updateSettings({ fontSize: Math.min(FONT_SIZE_RANGE[1], Math.max(FONT_SIZE_RANGE[0], next)) });
 }
 
 const inTerminal = (): boolean => document.activeElement?.closest('.terminal-host') != null;
@@ -88,6 +85,7 @@ export function App() {
   const pullsOpen = useGitStore((s) => s.pulls);
   const branchPicker = useGitStore((s) => s.branchPicker);
   const history = useGitStore((s) => s.history);
+  const accounts = useAccount((s) => s.open);
   const picker = useUiStore((s) => s.picker);
   const settings = useUiStore((s) => s.settings);
   const apiOpen = useUiStore((s) => s.apiEnabled && s.apiOpen);
@@ -147,8 +145,9 @@ export function App() {
       ['Mod+Shift+W', closeActiveProjectTab],
       ['Ctrl+Tab', () => cycleTab(1)],
       ['Ctrl+Shift+Tab', () => cycleTab(-1)],
-      ['Mod+=', () => bumpFontSize(1)],
-      ['Mod+-', () => bumpFontSize(-1)],
+      ['Mod+=', () => stepZoom(1)],
+      ['Mod+-', () => stepZoom(-1)],
+      ['Mod+0', () => stepZoom(0)],
       ['Mod+Shift+V', () => void import('../modules/markdown/previewActions').then((m) => m.previewShortcut())],
       ['Ctrl+Shift+G', () => showSourceControl()],
       // Run the editor selection (or file) on the active database connection.
@@ -286,6 +285,11 @@ export function App() {
       {branchPicker && workspace ? (
         <Suspense fallback={null}>
           <BranchPicker />
+        </Suspense>
+      ) : null}
+      {accounts && workspace ? (
+        <Suspense fallback={null}>
+          <AccountDialog />
         </Suspense>
       ) : null}
       {settings ? (

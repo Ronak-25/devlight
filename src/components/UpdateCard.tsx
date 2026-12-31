@@ -1,11 +1,19 @@
 import appIcon from '../../assets/app-icon.svg';
 import type { UpdateInfo } from '../types/ipc';
-import { closeUpdateCard, getUpdate, installUpdate, restartToUpdate, showReleaseNotes, useUpdateStore } from '../stores/update';
+import { closeUpdateCard, getUpdate, installUpdate, moveToApplications, restartToUpdate, showReleaseNotes, useUpdateStore } from '../stores/update';
 
 /** A new version of DevLite, in the corner above the pop-ups. It stays until it is answered. */
 export function UpdateCard() {
   const found = useUpdateStore((s) => s.available);
   const card = useUpdateStore((s) => s.card);
+  if (card === 'move') {
+    return (
+      <section className="update-card" role="status" aria-label="Install DevLite">
+        <button type="button" className="popup__close" aria-label="Close" title="Close" onClick={closeUpdateCard} />
+        <Move />
+      </section>
+    );
+  }
   if (!found || card === 'closed') return null;
   return (
     <section className="update-card" role="status" aria-label="DevLite update">
@@ -42,6 +50,29 @@ function NewVersion({ found }: { found: UpdateInfo }) {
         ) : null}
         <button type="button" className="update-card__later" onClick={closeUpdateCard}>
           Later
+        </button>
+      </div>
+    </>
+  );
+}
+
+/** It runs from the disk image: one click instead of dragging. */
+function Move() {
+  return (
+    <>
+      <div className="update-card__head">
+        <img src={appIcon} alt="" width={44} height={44} />
+        <div>
+          <h2>Install DevLite on this Mac</h2>
+          <p>It moves to Applications and opens there. Updates then install by themselves.</p>
+        </div>
+      </div>
+      <div className="update-card__actions">
+        <button type="button" className="btn btn--primary" onClick={() => void moveToApplications()}>
+          Move to Applications
+        </button>
+        <button type="button" className="update-card__later" onClick={closeUpdateCard}>
+          Not Now
         </button>
       </div>
     </>

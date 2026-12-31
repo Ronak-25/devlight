@@ -17,7 +17,7 @@ import {
 } from '@codemirror/view';
 import type { IndentInfo } from './indent';
 import { devliteTheme } from './theme';
-import { gitMarks } from './gitMarks';
+import { blameColumn, gitMarks } from './gitMarks';
 import { lineNumberEvents, runMarks } from './runMarks';
 import { findWidget } from './findWidget';
 import { devliteHighlighting } from '../languages/highlight';
@@ -52,6 +52,7 @@ export interface DocConfig {
 
 export function buildExtensions(cfg: DocConfig, language: Extension, lsp: Extension = []): Extension[] {
   const ext: Extension[] = [
+    blameColumn(),
     runMarks(),
     bookmarkMarks(),
     lineNumbers({ domEventHandlers: lineNumberEvents }),

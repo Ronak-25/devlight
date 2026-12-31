@@ -39,6 +39,7 @@ const SAMPLES: Record<string, string> = {
   powershell: '# c\n$x = Get-ChildItem -Path "C:\\" | Where-Object { $_.Length -gt 0 }',
   toml: '# c\n[package]\nname = "devlite"\nversion = "0.1.0"\nedition = 2021',
   graphql: '# c\nquery Q($id: ID!) { user(id: $id) @include(if: true) { name ...F } }',
+  dotenv: '# c\nexport PORT=3000 # note\nDEBUG=true\nURL="https://${HOST}/x"\nKEY=a#b',
   properties: '# c\n[section]\nkey = value\nPORT=3000',
   kotlin: 'fun main() {\n  val name = "x" // c\n  println(1)\n}',
   swift: 'import Foundation\nlet x: Int = 1 // c\nfunc f() -> String { return "a" }',

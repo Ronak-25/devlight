@@ -2,6 +2,7 @@ import { call } from './ipc';
 import type {
   GitBase,
   GitBlock,
+  GitFileAuthors,
   GitFileLog,
   GitLineAuthor,
   GitBranch,
@@ -14,6 +15,8 @@ import type {
   GitRepo,
   GitCheckoutMode,
   GitState,
+  GithubAccount,
+  RepoAccount,
 } from '../types/ipc';
 
 /** The repository a call is for: one of `repos()`, or null for the one the project's folder is in. */
@@ -51,5 +54,12 @@ export const gitService = {
     call('git_commit_diff', { repo, hash, path, origPath }),
   blameLine: (repo: At, path: string, line: number, text: string | null): Promise<GitLineAuthor | null> =>
     call('git_blame_line', { repo, path, line, text }),
+  blameFile: (repo: At, path: string, text: string | null): Promise<GitFileAuthors | null> => call('git_blame_file', { repo, path, text }),
+  searchLog: (repo: At, words: string, limit: number): Promise<GitLog> => call('git_search_log', { repo, words, limit }),
+  account: (repo: At): Promise<RepoAccount> => call('git_account', { repo }),
+  /** Accounts signed in with `gh`; null: it is not installed. Asks GitHub which of them may push. */
+  accounts: (repo: At): Promise<GithubAccount[] | null> => call('github_accounts', { repo }),
+  chooseAccount: (repo: At, login: string | null): Promise<RepoAccount> => call('git_account_choose', { repo, login }),
+  identify: (repo: At, name: string | null, email: string | null): Promise<RepoAccount> => call('git_identity', { repo, name, email }),
   commitDetails: (repo: At, hash: string): Promise<GitCommitDetails> => call('git_commit_details', { repo, hash }),
 };

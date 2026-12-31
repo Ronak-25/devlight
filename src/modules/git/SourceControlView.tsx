@@ -33,6 +33,7 @@ import {
   unstage,
 } from './gitActions';
 import { useWriting, writeMessage } from './commitMessage';
+import { openAccounts, useAccount } from './account';
 import { groupEntries, statusLetter, useGitStore } from './gitStore';
 
 const MAX_ROWS_PER_GROUP = 1000;
@@ -47,6 +48,19 @@ const LETTER_TITLE: Record<string, string> = {
   U: 'Untracked',
   '!': 'Conflict',
 };
+
+/** Who the next push and commit are by, where both could be someone else. */
+function AccountLine() {
+  const at = useGitStore((s) => s.repo);
+  const now = useAccount((s) => (s.repo === at ? s.now : null));
+  if (!now?.github) return null;
+  return (
+    <button type="button" className="scm__account" title={`Pushes to ${now.github} as ${now.login ?? 'this Mac’s own sign-in'}\nCommits by ${now.name ?? '?'} <${now.email ?? 'no email set'}>\nClick to change`} aria-label="GitHub account" onClick={openAccounts}>
+      <span className="scm__account-name">{now.login ?? 'Choose GitHub account'}</span>
+      {now.email ? <span className="scm__account-mail">{now.email}</span> : null}
+    </button>
+  );
+}
 
 /** Asks Claude for the commit message, only when clicked. */
 function WriteMessage() {
@@ -216,7 +230,8 @@ function RepositoryView() {
       { label: 'Create Branch From…', run: openCreateBranchFrom, disabled: disabled || !branch.oid },
       'separator',
       { label: 'Pull Requests…', run: openPullRequests },
-      { label: 'Open Git Graph', run: openGraph },
+      { label: 'GitHub Accounts…', run: openAccounts },
+      { label: 'Open Git Graph', run: () => openGraph() },
       { label: 'Refresh', run: () => void refreshAll() },
     ]);
   };
@@ -228,7 +243,7 @@ function RepositoryView() {
       <div className="scm__toolbar" role="toolbar" aria-label="Source Control actions">
         <button type="button" className="icon-btn scm__tool scm__tool--commit" title="Commit (⌘↵)" aria-label="Commit" disabled={disabled} onClick={() => void commit()} />
         <button type="button" className="icon-btn scm__tool scm__tool--refresh" title="Refresh" aria-label="Refresh" onClick={() => void refreshAll()} />
-        <button type="button" className="icon-btn scm__tool scm__graph-btn" title="Git Graph" aria-label="Git Graph" onClick={openGraph} />
+        <button type="button" className="icon-btn scm__tool scm__graph-btn" title="Git Graph" aria-label="Git Graph" onClick={() => openGraph()} />
         <button type="button" className="icon-btn scm__tool scm__tool--pulls" title="Pull Requests" aria-label="Pull Requests" onClick={openPullRequests} />
         <button type="button" className="icon-btn scm__tool scm__tool--more" title="More Actions…" aria-label="More Actions" onClick={moreMenu} />
       </div>
@@ -262,6 +277,8 @@ function RepositoryView() {
           </button>
         ) : null}
       </div>
+
+      <AccountLine />
 
       {status.operation ? (
         <div className="scm__banner scm__banner--warn scm__operation">

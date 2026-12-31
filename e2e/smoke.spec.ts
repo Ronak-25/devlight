@@ -219,9 +219,9 @@ test('adds and kills terminals like VS Code', async ({ page }) => {
   await page.getByRole('button', { name: 'Close Terminal 1' }).click();
   await expect(page.locator('.terminal-panel__tabs')).toHaveCount(0);
   await page.getByRole('button', { name: 'Kill Terminal' }).click();
-  await expect(page.getByText('No terminal open')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Kill Terminal' })).toBeDisabled();
-  await page.getByRole('button', { name: 'New Terminal', exact: true }).click();
+  // The last one closes the panel; opening it again starts one, with no more clicks.
+  await expect(page.getByRole('button', { name: 'Kill Terminal' })).toHaveCount(0);
+  await page.keyboard.press('Meta+j');
   await expect(page.locator('.xterm')).toBeVisible();
 });
 
@@ -377,7 +377,7 @@ test('creates a branch, and a branch from another branch or tag, like VS Code', 
   await expect(page.getByText('Branch names cannot contain spaces.')).toBeVisible();
   await nameDialog.getByRole('textbox').fill('feature/login');
   await nameDialog.getByRole('textbox').press('Enter');
-  await expect.poll(last).toEqual({ cmd: 'git_create_branch', name: 'feature/login' });
+  await expect.poll(last).toEqual({ cmd: 'git_create_branch', repo: '/work/demo', name: 'feature/login' });
 
   // Create new branch from…: branches (remote too) and tags, then the name.
   await page.locator('.scm__branch-btn').click();
@@ -390,7 +390,7 @@ test('creates a branch, and a branch from another branch or tag, like VS Code', 
   await expect(page.getByText('Create Branch From “v1.0.0”')).toBeVisible();
   await nameDialog.getByRole('textbox').fill('hotfix');
   await nameDialog.getByRole('textbox').press('Enter');
-  await expect.poll(last).toEqual({ cmd: 'git_create_branch', name: 'hotfix', from: 'v1.0.0' });
+  await expect.poll(last).toEqual({ cmd: 'git_create_branch', repo: '/work/demo', name: 'hotfix', from: 'v1.0.0' });
 
   // The same two actions are in Source Control's More menu.
   await page.getByRole('button', { name: 'More Actions' }).click();
@@ -398,7 +398,7 @@ test('creates a branch, and a branch from another branch or tag, like VS Code', 
   await page.getByRole('dialog', { name: 'Create branch from' }).getByRole('option', { name: /^develop/ }).click();
   await nameDialog.getByRole('textbox').fill('from-develop');
   await nameDialog.getByRole('textbox').press('Enter');
-  await expect.poll(last).toEqual({ cmd: 'git_create_branch', name: 'from-develop', from: 'develop' });
+  await expect.poll(last).toEqual({ cmd: 'git_create_branch', repo: '/work/demo', name: 'from-develop', from: 'develop' });
   await page.getByRole('button', { name: 'More Actions' }).click();
   await expect(page.getByRole('menuitem', { name: 'Create Branch…' })).toBeVisible();
 });
@@ -412,7 +412,7 @@ test('switches branch from the status bar and asks what to do with blocking chan
   await page.getByRole('button', { name: 'Switch branch' }).click();
   const picker = page.getByRole('dialog', { name: 'Switch branch' });
   await picker.getByRole('option', { name: /origin\/release/ }).click();
-  await expect.poll(last).toEqual({ cmd: 'git_checkout', name: 'origin/release', remote: true });
+  await expect.poll(last).toEqual({ cmd: 'git_checkout', repo: '/work/demo', name: 'origin/release', remote: true });
   await expect(picker).toHaveCount(0);
 
   // Blocked by local changes: VS Code's three choices.
@@ -423,7 +423,7 @@ test('switches branch from the status bar and asks what to do with blocking chan
   await expect(ask.getByRole('button', { name: 'Migrate Changes' })).toBeVisible();
   await expect(ask.getByRole('button', { name: 'Force Checkout' })).toBeVisible();
   await ask.getByRole('button', { name: 'Migrate Changes' }).click();
-  await expect.poll(last).toEqual({ cmd: 'git_checkout', name: 'develop', remote: false, mode: 'migrate' });
+  await expect.poll(last).toEqual({ cmd: 'git_checkout', repo: '/work/demo', name: 'develop', remote: false, mode: 'migrate' });
 
   // Force asks once more before throwing changes away; Cancel does nothing.
   await page.getByRole('button', { name: 'Switch branch' }).click();
@@ -431,11 +431,11 @@ test('switches branch from the status bar and asks what to do with blocking chan
   await ask.getByRole('button', { name: 'Force Checkout' }).click();
   const sure = page.getByRole('dialog', { name: 'Discard your local changes?' });
   await sure.getByRole('button', { name: 'Cancel' }).click();
-  await expect.poll(last).toEqual({ cmd: 'git_checkout', name: 'develop', remote: false });
+  await expect.poll(last).toEqual({ cmd: 'git_checkout', repo: '/work/demo', name: 'develop', remote: false });
   await page.getByRole('button', { name: 'Switch branch' }).click();
   await page.getByRole('dialog', { name: 'Switch branch' }).getByRole('option', { name: /^develop/ }).click();
   await ask.getByRole('button', { name: 'Stash & Checkout' }).click();
-  await expect.poll(last).toEqual({ cmd: 'git_checkout', name: 'develop', remote: false, mode: 'stash' });
+  await expect.poll(last).toEqual({ cmd: 'git_checkout', repo: '/work/demo', name: 'develop', remote: false, mode: 'stash' });
 });
 
 test('opens images in a viewer tab with zoom and details', async ({ page }) => {
@@ -549,7 +549,7 @@ test('source control works like VS Code: groups, menus and the commit button', a
   await expect(scm.locator('.scm__main')).toHaveText('Commit');
   await page.getByRole('button', { name: 'More commit actions' }).click();
   for (const item of ['Commit & Push', 'Commit & Sync', 'Commit (Amend)', 'Undo Last Commit'])
-    await expect(page.getByRole('menuitem', { name: item })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: item, exact: true })).toBeVisible();
   await page.getByRole('menuitem', { name: 'Commit (Amend)' }).click();
   await expect(scm.locator('.scm__main')).toHaveText('Amend Commit');
   await page.getByRole('button', { name: 'Cancel amend' }).click();
@@ -557,7 +557,7 @@ test('source control works like VS Code: groups, menus and the commit button', a
   // More Actions menu.
   await page.getByRole('button', { name: 'More Actions' }).click();
   for (const item of ['Pull', 'Push', 'Fetch', 'Stash (Include Untracked)', 'Pop Latest Stash'])
-    await expect(page.getByRole('menuitem', { name: item })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: item, exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
   // Groups collapse; rows have a right-click menu.
   await scm.locator('.scm__group-head', { hasText: 'Changes' }).click();
@@ -565,7 +565,7 @@ test('source control works like VS Code: groups, menus and the commit button', a
   await scm.locator('.scm__group-head', { hasText: 'Changes' }).click();
   await scm.locator('.scm__row', { hasText: 'util.py' }).click({ button: 'right' });
   for (const item of ['Open Changes', 'Open File', 'Stage Changes', 'Discard Changes', 'Reveal in Explorer', 'Copy Relative Path'])
-    await expect(page.getByRole('menuitem', { name: item })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: item, exact: true })).toBeVisible();
   await page.getByRole('menuitem', { name: 'Open Changes' }).click();
   await expect(scm.locator('.scm__row.is-open', { hasText: 'util.py' })).toBeVisible();
 });

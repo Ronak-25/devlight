@@ -70,3 +70,56 @@ export const makefile = mode({
     { regex: /\$(?:\([^)]*\)|\{[^}]*\}|[@<^+?*%$])/, token: 'variable' },
   ],
 });
+
+interface EnvLine {
+  at: 'name' | 'equals' | 'value';
+  /** Inside a value in these quotes, which may go over several lines. */
+  quote: string | null;
+}
+
+/** `.env` files: names, values, and what is put into a value with `$NAME`. */
+export const dotenv: StreamParser<unknown> = {
+  startState: (): EnvLine => ({ at: 'name', quote: null }),
+  copyState: (s) => ({ ...(s as EnvLine) }),
+  languageData: { commentTokens: { line: '#' } },
+  token(stream, state) {
+    const s = state as EnvLine;
+    if (s.quote) {
+      if (s.quote !== "'" && stream.match(/^\$\{[^}]*\}|^\$[A-Za-z_]\w*/)) return 'typeName';
+      if (s.quote !== "'" && stream.match(/^\\./)) return 'escape';
+      if (stream.next() === s.quote) s.quote = null;
+      else stream.eatWhile((c) => c !== s.quote && c !== '$' && c !== '\\');
+      return 'string';
+    }
+    if (stream.sol()) s.at = 'name';
+    if (stream.eatSpace()) return null;
+    if (s.at === 'name') {
+      if (stream.match(/^#.*/)) return 'comment';
+      if (stream.match(/^export(?=\s)/)) return 'keyword';
+      if (stream.match(/^[\w.-]+(?=\s*=)/)) {
+        s.at = 'equals';
+        return 'propertyName';
+      }
+      stream.skipToEnd();
+      return 'invalid';
+    }
+    if (s.at === 'equals') {
+      stream.next();
+      s.at = 'value';
+      return 'operator';
+    }
+    // A "#" begins a note only after a space.
+    if (/^\s*$/.test(stream.string[stream.pos - 1] ?? '') && stream.match(/^#.*/)) return 'comment';
+    const quote = stream.match(/^["'`]/);
+    if (quote) {
+      s.quote = (quote as RegExpMatchArray)[0];
+      return 'string';
+    }
+    if (stream.match(/^\$\{[^}]*\}|^\$[A-Za-z_]\w*/)) return 'typeName';
+    if (stream.match(/^(?:true|false|null|yes|no|on|off)(?=\s*(?:#|$))/i)) return 'atom';
+    if (stream.match(/^-?\d+(?:\.\d+)?(?=\s*(?:#|$))/)) return 'number';
+    stream.next();
+    stream.eatWhile(/[^\s$]/);
+    return 'string';
+  },
+};

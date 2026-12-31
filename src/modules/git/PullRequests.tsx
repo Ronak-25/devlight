@@ -18,7 +18,7 @@ const openUrl = (url: string): void => void markdownService.openExternal(url).ca
 
 const HELP: Readonly<Record<Exclude<Listing['kind'], 'list'>, { text: string; command?: string }>> = {
   noGh: { text: 'Pull requests use GitHub’s own tool, gh. Install it, then refresh.', command: 'brew install gh' },
-  notSignedIn: { text: 'Sign in to GitHub in a terminal, then refresh.', command: 'gh auth login' },
+  notSignedIn: { text: 'Sign in to GitHub: Source Control → More Actions → GitHub Accounts → Add Account.' },
   notGitHub: { text: 'This repository has no remote on GitHub.' },
 };
 

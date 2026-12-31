@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { call, runningInTauri } from '../../services/ipc';
 import { kv } from '../../services/kv';
 import { parseKeys, type CustomKeys } from './customKeys';
 
@@ -11,6 +12,8 @@ export interface EditorSettings {
   /** The theme changes with the Mac's light or dark mode. */
   followSystem: boolean;
   fontSize: number;
+  /** Everything in the window, in percent. */
+  zoom: number;
   autoSave: AutoSave;
   autoSaveDelayMs: number;
   wordWrap: boolean;
@@ -38,6 +41,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   theme: 'dark',
   followSystem: false,
   fontSize: 13,
+  zoom: 100,
   autoSave: 'off',
   autoSaveDelayMs: 1000,
   wordWrap: false,
@@ -54,6 +58,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
 
 const KEY = 'settings.editor';
 export const FONT_SIZE_RANGE = [8, 32] as const;
+export const ZOOMS: readonly number[] = [80, 90, 100, 110, 125, 150, 175, 200];
 
 /** Accepts only well-typed fields from persisted JSON; everything else falls back to defaults. */
 export function parseSettings(raw: unknown): EditorSettings {
@@ -63,6 +68,8 @@ export function parseSettings(raw: unknown): EditorSettings {
   if (r['theme'] === 'dark' || r['theme'] === 'light') s.theme = r['theme'];
   const fs = r['fontSize'];
   if (typeof fs === 'number' && Number.isFinite(fs)) s.fontSize = Math.round(Math.min(FONT_SIZE_RANGE[1], Math.max(FONT_SIZE_RANGE[0], fs)));
+  const zoom = r['zoom'];
+  if (typeof zoom === 'number' && ZOOMS.includes(zoom)) s.zoom = zoom;
   const as = r['autoSave'];
   if (as === 'off' || as === 'afterDelay' || as === 'onFocusChange') s.autoSave = as;
   const d = r['autoSaveDelayMs'];
@@ -82,6 +89,25 @@ export function applySettingsToDocument(s: EditorSettings): void {
   const el = document.documentElement;
   el.dataset['theme'] = s.theme;
   el.style.setProperty('--editor-font-size', `${s.fontSize}px`);
+  void showZoom(s.zoom);
+}
+
+/** What this page was last told; unknown until the first time. */
+let shownZoom: number | null = null;
+
+/** The whole page larger or smaller, as a browser does it. */
+export async function showZoom(percent: number): Promise<void> {
+  if (shownZoom === percent) return;
+  shownZoom = percent;
+  document.documentElement.style.setProperty('--zoom', String(percent / 100));
+  if (runningInTauri()) await call('page_zoom', { factor: percent / 100 }).catch(() => undefined);
+}
+
+/** One step larger or smaller; 0: back to 100%. */
+export function stepZoom(by: 1 | -1 | 0): void {
+  const { zoom } = useSettingsStore.getState();
+  const next = by === 0 ? 100 : by > 0 ? ZOOMS.find((z) => z > zoom) : [...ZOOMS].reverse().find((z) => z < zoom);
+  if (next !== undefined && next !== zoom) updateSettings({ zoom: next });
 }
 
 const LIGHT = '(prefers-color-scheme: light)';

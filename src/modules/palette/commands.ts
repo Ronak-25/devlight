@@ -7,6 +7,7 @@ import { closeActiveTab, closeOtherTabs, goToPlace, reopenClosedTab, saveActive,
 import { useEditorStore } from '../editor/editorStore';
 import * as git from '../git/gitActions';
 import { copyText, REVEAL_LABEL, revealInFinder } from '../../utils/system';
+import { openAccounts } from '../git/account';
 import { repoOf, useGitStore } from '../git/gitStore';
 import { formatDocument, onSymbol } from '../lsp/lspEntry';
 import { runTestHere, startDebugging, stopDebugging, toggleBreakpointHere } from '../debug/debugKeys';
@@ -16,7 +17,7 @@ import { usePlaces } from '../editor/places';
 import { useCodeStore } from '../claudeCode/codeStore';
 import { goToNextBookmark, toggleBookmarkHere } from '../todos/bookmarks';
 import { isCsvPath, togglePreview, togglePreviewToSide } from '../markdown/previewActions';
-import { FONT_SIZE_RANGE, updateSettings, useSettingsStore } from '../settings/settingsStore';
+import { FONT_SIZE_RANGE, stepZoom, updateSettings, useSettingsStore } from '../settings/settingsStore';
 import { focusOrCreateTerminal, newTerminal, splitTerminal } from '../terminal/terminalActions';
 import { openTool, TOOLS } from '../tools/toolsStore';
 import type { PickItem } from './PickList';
@@ -83,12 +84,19 @@ export function commands(): Command[] {
     add('Markdown: Preview to the Side', () => togglePreviewToSide());
     add('Markdown: Export as PDF', () => void import('../markdown/pdf').then((m) => m.exportPdf(file)));
   }
-  if (file && repoOf(g.repos, file)) add('Git: File History', () => git.openFileHistory(file));
+  if (file && repoOf(g.repos, file)) {
+    add('Git: File History', () => git.openFileHistory(file));
+    if (text) {
+      add('Git: Show or Hide Authors of Lines', () => void import('../editor/gitMarksController').then((m) => m.toggleBlame(file)), undefined, 'blame');
+      add('Git: Open Line on GitHub', () => void import('../editor/gitMarksController').then((m) => m.openCursorLineOnGithub()));
+    }
+  }
   if (text && file) add('File: Saved Versions', () => git.openLocalHistory(file));
   if (project && file) add(`File: ${REVEAL_LABEL}`, () => revealInFinder(file));
   if (project) add('Git: Show Source Control', () => git.showSourceControl(), '⌃⇧G');
   if (repo) {
     add('Git: Show Graph', () => git.openGraph());
+    add('Git: GitHub Accounts', openAccounts);
     add('Git: Pull Requests', () => git.openPullRequests());
     add('Git: Write Commit Message with Claude', () => {
       git.showSourceControl();
@@ -150,8 +158,11 @@ export function commands(): Command[] {
   add('POSTMAN: Open API Testing', () => (useUiStore.getState().apiEnabled ? setApiOpen(true) : setApiEnabled(true)));
   add(layout.visible.explorer ? 'View: Hide Sidebar' : 'View: Show Sidebar', () => layout.toggle('explorer'), '⌘B');
   add(layout.visible.bottom ? 'View: Hide Bottom Panel' : 'View: Show Bottom Panel', () => layout.toggle('bottom'), '⌘J');
-  add('View: Larger Text', size(1), '⌘=');
-  add('View: Smaller Text', size(-1), '⌘-');
+  add('View: Zoom In', () => stepZoom(1), '⌘=');
+  add('View: Zoom Out', () => stepZoom(-1), '⌘-');
+  if (set.zoom !== 100) add('View: Zoom to 100%', () => stepZoom(0), '⌘0');
+  add('View: Larger Editor Text', size(1));
+  add('View: Smaller Editor Text', size(-1));
   add(set.theme === 'dark' ? 'View: Light Theme' : 'View: Dark Theme', () => updateSettings({ theme: set.theme === 'dark' ? 'light' : 'dark' }));
   if (!set.followSystem) add('View: Follow the Mac Theme', () => updateSettings({ followSystem: true }));
   add(set.pathBar ? 'Path Bar: Hide' : 'Path Bar: Show', () => updateSettings({ pathBar: !set.pathBar }));

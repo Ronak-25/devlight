@@ -6,6 +6,7 @@
 import type { Chunk } from '@codemirror/merge';
 import { RangeSet, RangeSetBuilder, StateEffect, StateField, type EditorState, type Extension, type Range, type Text } from '@codemirror/state';
 import { Decoration, EditorView, gutter, GutterMarker, WidgetType, type DecorationSet } from '@codemirror/view';
+import type { GitFileAuthors, GitLineAuthor } from '../../types/ipc';
 import { findConflicts, resolveConflict, type ConflictChoice, type MergeConflict } from './conflicts';
 
 export interface Changes {
@@ -20,11 +21,14 @@ export interface LineNote {
   text: string;
   title: string;
   onClick: () => void;
+  onMenu: (x: number, y: number) => void;
 }
 
 /** What the buttons of an open mark do; set once by the controller. */
 export interface MarkActions {
   stage: (view: EditorView, chunk: Chunk, changes: Changes) => void;
+  /** A commit in the authors' column was picked; `at`: with the right button. */
+  author: (view: EditorView, who: GitLineAuthor, at: { x: number; y: number } | null) => void;
 }
 let actions: MarkActions | null = null;
 export const setMarkActions = (a: MarkActions): void => void (actions = a);
@@ -293,6 +297,11 @@ class NoteWidget extends WidgetType {
       e.stopPropagation();
       if (e.button === 0) this.note.onClick();
     });
+    el.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.note.onMenu(e.clientX, e.clientY);
+    });
     return el;
   }
   override ignoreEvent(): boolean {
@@ -318,6 +327,101 @@ const noteField = StateField.define<DecorationSet>({
   },
   provide: (f) => EditorView.decorations.from(f),
 });
+
+// ---- the authors of all lines ---------------------------------------------------------------------
+
+/** The authors for exactly the text now shown; `label`: what stands in the column. */
+export interface Blame {
+  authors: GitFileAuthors;
+  label: (who: GitLineAuthor) => { text: string; title: string };
+}
+export const setBlame = StateEffect.define<Blame | null>();
+
+class AuthorMark extends GutterMarker {
+  constructor(
+    readonly who: GitLineAuthor,
+    readonly text: string,
+    readonly title: string,
+    /** 0 the oldest commit of the file, 100 the newest. */
+    readonly fresh: number,
+    readonly start: boolean,
+  ) {
+    super();
+    this.elementClass = start ? 'is-start' : '';
+  }
+  override eq(o: AuthorMark): boolean {
+    return o.who.hash === this.who.hash && o.text === this.text && o.start === this.start && o.fresh === this.fresh;
+  }
+  override toDOM(): Node {
+    const el = document.createElement('span');
+    el.textContent = this.start ? this.text : '\u00a0';
+    el.title = this.title;
+    el.style.setProperty('--fresh', `${this.fresh}%`);
+    return el;
+  }
+}
+
+/** One mark for each committed line; the first of a run of lines from one commit has the text. */
+export function blameMarks(doc: Text, { authors, label }: Blame): RangeSet<GutterMarker> {
+  const b = new RangeSetBuilder<GutterMarker>();
+  const times = authors.commits.map((c) => c.time);
+  const oldest = Math.min(...times);
+  const span = Math.max(1, Math.max(...times) - oldest);
+  const made = authors.commits.map((who) => {
+    const { text, title } = label(who);
+    const fresh = Math.round(((who.time - oldest) / span) * 100);
+    return { start: new AuthorMark(who, text, title, fresh, true), more: new AuthorMark(who, text, title, fresh, false) };
+  });
+  let last = -1;
+  const count = Math.min(doc.lines, authors.lines.length);
+  for (let n = 1; n <= count; n++) {
+    const at = authors.lines[n - 1]!;
+    const marks = made[at];
+    if (marks) {
+      const { from } = doc.line(n);
+      b.add(from, from, at === last ? marks.more : marks.start);
+    }
+    last = at;
+  }
+  return b.finish();
+}
+
+const blameField = StateField.define<RangeSet<GutterMarker>>({
+  create: () => RangeSet.empty,
+  update(v, tr) {
+    if (tr.docChanged && v.size > 0) v = v.map(tr.changes);
+    for (const e of tr.effects) if (e.is(setBlame)) v = e.value ? blameMarks(tr.state.doc, e.value) : RangeSet.empty;
+    return v;
+  },
+});
+
+function authorAt(view: EditorView, pos: number): GitLineAuthor | null {
+  let found: GitLineAuthor | null = null;
+  view.state.field(blameField).between(pos, pos, (_from, _to, mark) => {
+    if (mark instanceof AuthorMark) found = mark.who;
+  });
+  return found;
+}
+
+const pickAuthor = (menu: boolean) => (view: EditorView, line: { from: number }, event: Event): boolean => {
+  const who = authorAt(view, line.from);
+  const e = event as MouseEvent;
+  if (!who || (!menu && e.button !== 0)) return false;
+  e.preventDefault();
+  actions?.author(view, who, menu ? { x: e.clientX, y: e.clientY } : null);
+  return true;
+};
+
+const blameGutter = gutter({
+  class: 'cm-blame',
+  markers: (view) => view.state.field(blameField),
+  domEventHandlers: { mousedown: pickAuthor(false), contextmenu: pickAuthor(true) },
+});
+
+/** Left of everything else beside the text. */
+export function blameColumn(): Extension {
+  return [blameField, blameGutter];
+}
 
 export function gitMarks(): Extension {
   return [marksField, marksGutter, conflictField, noteField];

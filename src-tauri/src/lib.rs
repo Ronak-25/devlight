@@ -27,6 +27,7 @@ pub mod proc;
 pub mod resources;
 pub mod runtimes;
 pub mod selfupdate;
+pub mod share;
 pub mod shell_env;
 pub mod state;
 pub mod tasks;
@@ -47,6 +48,8 @@ macro_rules! app_handlers {
             commands::update::update_check,
             commands::update::update_get,
             commands::update::update_restart,
+            commands::update::app_place,
+            commands::update::app_move,
             commands::app::mark_ready,
             commands::app::quit_app,
             commands::app::bench_log,
@@ -116,6 +119,12 @@ macro_rules! app_handlers {
             commands::git::git_file_log,
             commands::git::git_commit_diff,
             commands::git::git_blame_line,
+            commands::git::git_blame_file,
+            commands::git::git_search_log,
+            commands::git::git_account,
+            commands::git::git_account_choose,
+            commands::git::git_identity,
+            commands::git::github_accounts,
             commands::lsp::lsp_resolve,
             commands::lsp::lsp_start,
             commands::lsp::lsp_send,
@@ -131,6 +140,10 @@ macro_rules! app_handlers {
             commands::tools::image_fetch,
             commands::tools::ports_list,
             commands::tools::port_stop,
+            commands::tools::port_shares,
+            commands::tools::port_share,
+            commands::tools::port_unshare,
+            commands::app::page_zoom,
             commands::tools::opened_files,
             commands::tools::cli_install,
             commands::export::save_text_as,
@@ -303,6 +316,7 @@ pub fn run() {
                         s.spawn(|| tauri::async_runtime::block_on(state.databases.close_all()));
                     });
                 }
+                share::stop_all();
                 commands::update::finish();
             }
             _ => {}

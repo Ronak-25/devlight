@@ -1,7 +1,7 @@
 import { terminalService } from '../../services/terminal';
 import { askChoice } from '../../stores/dialog';
 import { notifyError } from '../../stores/notify';
-import { setBottomView } from '../../stores/ui';
+import { setBottomView, useUiStore } from '../../stores/ui';
 import { useLayoutStore } from '../../stores/layout';
 import { useSettingsStore } from '../settings/settingsStore';
 import { isMacPlatform } from '../../utils/shortcuts';
@@ -36,7 +36,7 @@ function showPanel(): void {
  * Creates the xterm view first so no early output is lost, then starts the backend session.
  * `start` receives the output sink and returns the backend id.
  */
-async function open(title: string, start: (onData: (bytes: Uint8Array) => void, said: string | null) => ReturnType<Start>, beside: number | null = null): Promise<number | null> {
+async function open(title: string, start: (onData: (bytes: Uint8Array) => void, said: string | null) => ReturnType<Start>, beside: number | null = null, show = true): Promise<number | null> {
   // Goes with what the shell says is typed, so that nothing a program prints is taken for it.
   const said = useSettingsStore.getState().suggestCommands ? crypto.randomUUID().replaceAll('-', '') : null;
   const made = await create((onData) => start(onData, said));
@@ -58,7 +58,7 @@ async function open(title: string, start: (onData: (bytes: Uint8Array) => void, 
     if (useTerminalStore.getState().active !== id) setActiveTerminal(id);
   });
   addTab({ id, title: made.title ?? title }, beside);
-  showPanel();
+  if (show) showPanel();
   return id;
 }
 
@@ -130,9 +130,20 @@ export async function closeEmbedded(id: number): Promise<void> {
   await terminalService.close(id).catch(() => undefined);
 }
 
-export function newTerminal(): Promise<number | null> {
+export function newTerminal(show = true): Promise<number | null> {
   counter += 1;
-  return open(`Terminal ${counter}`, async (onData, said) => ({ id: await terminalService.create(80, 24, onData, said) }));
+  return open(`Terminal ${counter}`, async (onData, said) => ({ id: await terminalService.create(80, 24, onData, said) }), null, show);
+}
+
+let first: Promise<number | null> | null = null;
+
+/** The panel is open on Terminal with none in it: starts one. Asked twice at once, it is still
+ * one, and it does not call the reader back who has gone to another view. */
+export function ensureTerminal(): Promise<number | null> {
+  const open = useTerminalStore.getState().tabs[0]?.id;
+  if (open !== undefined) return Promise.resolve(open);
+  first ??= newTerminal(false).finally(() => (first = null));
+  return first;
 }
 
 /** Opens a terminal right of `id` (the one in front if not given), in the same folder. */
@@ -153,7 +164,7 @@ export function runTask(task: RunTask, file: string | null): Promise<number | nu
 export async function focusOrCreateTerminal(): Promise<void> {
   const { active, tabs } = useTerminalStore.getState();
   showPanel();
-  const id = active ?? tabs[0]?.id ?? (await newTerminal());
+  const id = active ?? tabs[0]?.id ?? (await ensureTerminal());
   if (id === null || id === undefined) return;
   setActiveTerminal(id);
   requestAnimationFrame(() => instances.get(id)?.term.focus());
@@ -175,6 +186,9 @@ export async function closeTerminal(id: number): Promise<void> {
   }
   dispose(id);
   removeTab(id);
+  // The last one is gone, and the panel with it, as in VS Code.
+  const { visible, toggle } = useLayoutStore.getState();
+  if (useTerminalStore.getState().tabs.length === 0 && visible.bottom && useUiStore.getState().bottom === 'terminal') toggle('bottom');
   try {
     await terminalService.close(id);
   } catch (e) {

@@ -5,10 +5,13 @@
 import { Text } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
 import { gitService } from '../../services/git';
-import { notify } from '../../stores/notify';
+import { openContextMenu } from '../../components/ContextMenu';
+import { notify, notifyError } from '../../stores/notify';
 import type { GitLineAuthor } from '../../types/ipc';
 import { isWithin } from '../../utils/path';
-import { applyBlock, openDiff } from '../git/gitActions';
+import { copyText } from '../../utils/system';
+import { openCommitOnGithub, openLineOnGithub } from '../git/account';
+import { applyBlock, openDiff, openFileHistory, openGraph } from '../git/gitActions';
 import { blockOf } from '../git/blocks';
 import { repoOf, useGitStore } from '../git/gitStore';
 import { usePreviewStore } from '../markdown/previewActions';
@@ -16,7 +19,7 @@ import { useSettingsStore } from '../settings/settingsStore';
 import { findConflicts } from './conflicts';
 import { saveDoc, updateDocPanes } from './editorActions';
 import { useEditorStore } from './editorStore';
-import { hasConflicts, isChangedLine, setChanges, setConflicts, setLineNote, setMarkActions, type LineNote } from './gitMarks';
+import { hasConflicts, isChangedLine, setBlame, setChanges, setConflicts, setLineNote, setMarkActions, type LineNote } from './gitMarks';
 import { docs, onDocEvent, shown, views } from './registry';
 
 const EDIT_PAUSE_MS = 250;
@@ -134,6 +137,101 @@ function scheduleAuthor(): void {
   authorTimer = setTimeout(() => void author().catch(() => undefined), AUTHOR_PAUSE_MS);
 }
 
+const about = (who: GitLineAuthor): string =>
+  `${who.author}, ${new Date(who.time * 1000).toLocaleString()}\n${who.summary}\n${who.hash.slice(0, 7)}: click to see what it changed in this file, right-click for more`;
+
+function showCommit(repo: string, who: GitLineAuthor): void {
+  openDiff({ repo, path: who.path, origPath: who.origPath, staged: false, conflicted: false, commit: { hash: who.hash, subject: who.summary } });
+}
+
+function commitMenu(x: number, y: number, git: { repo: string; rel: string }, who: GitLineAuthor): void {
+  openContextMenu(x, y, [
+    { heading: `${who.hash.slice(0, 7)} · ${who.author}` },
+    { label: 'What It Changed Here', run: () => showCommit(git.repo, who) },
+    { label: 'Show in Git Graph', run: () => openGraph(who.hash) },
+    { label: 'File History', run: () => openFileHistory(`${git.repo}/${git.rel}`) },
+    'separator',
+    { label: 'Open Commit on GitHub', run: () => void openCommitOnGithub(git.repo, who.hash) },
+    { label: 'Copy Commit ID', run: () => copyText(who.hash, 'the commit ID') },
+  ]);
+}
+
+// ---- who last changed every line ------------------------------------------------------------------
+
+/** Files that show their authors; a file forgets it when it closes. */
+const blamed = new Set<string>();
+const blameTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const BLAME_PAUSE_MS = 900;
+
+export const isBlamed = (path: string): boolean => blamed.has(path);
+
+export function toggleBlame(path: string): void {
+  if (blamed.delete(path)) {
+    updateDocPanes(path, () => ({ effects: setBlame.of(null) }));
+    return;
+  }
+  const rec = docs.get(path);
+  if (!rec || !relative(path)) {
+    notify('This file is not in a Git repository.');
+    return;
+  }
+  if (rec.config.large) {
+    notify('This file is too large to show its authors.');
+    return;
+  }
+  blamed.add(path);
+  void drawBlame(path, true);
+}
+
+function scheduleBlame(path: string, wait: number): void {
+  if (!blamed.has(path)) return;
+  clearTimeout(blameTimers.get(path));
+  blameTimers.set(
+    path,
+    setTimeout(() => {
+      blameTimers.delete(path);
+      void drawBlame(path, false);
+    }, wait),
+  );
+}
+
+async function drawBlame(path: string, asked: boolean): Promise<void> {
+  const rec = docs.get(path);
+  const git = relative(path);
+  if (!rec || !git || !blamed.has(path) || !inView(path)) return;
+  const { doc } = rec.latest;
+  try {
+    const authors = await gitService.blameFile(git.repo, git.rel, doc.eq(rec.saved) ? null : doc.toString());
+    if (docs.get(path) !== rec || !blamed.has(path)) return;
+    // Edited meanwhile: that edit asks again.
+    if (rec.latest.doc !== doc) return;
+    if (!authors || authors.commits.length === 0) {
+      blamed.delete(path);
+      updateDocPanes(path, () => ({ effects: setBlame.of(null) }));
+      if (asked) notify('No commit has this file yet, so its lines have no authors.');
+      return;
+    }
+    const label = (who: GitLineAuthor) => ({ text: `${who.author}, ${ago(who.time)}`, title: about(who) });
+    updateDocPanes(path, () => ({ effects: setBlame.of({ authors, label }) }));
+  } catch (e) {
+    if (!asked) return; // only a hint: the last answer stays
+    blamed.delete(path);
+    notifyError('Could not read who changed this file', e);
+  }
+}
+
+/** The line the cursor is on, in the current commit, on GitHub. */
+export async function openCursorLineOnGithub(): Promise<void> {
+  const at = focusedView();
+  const git = at ? relative(at.path) : null;
+  const rec = at ? docs.get(at.path) : undefined;
+  if (!at || !git || !rec) return;
+  const oid = useGitStore.getState().repo === git.repo ? useGitStore.getState().status?.branch.oid : null;
+  const { doc, selection } = at.view.state;
+  const line = doc.lineAt(selection.main.head).number;
+  await openLineOnGithub(git.repo, oid ?? 'HEAD', git.rel, line);
+}
+
 async function author(): Promise<void> {
   const at = focusedView();
   if (!at || !at.view.hasFocus) return;
@@ -157,12 +255,12 @@ async function author(): Promise<void> {
   const now = view.state;
   if (!who || shown.get(useEditorStore.getState().focused) !== path || now.doc !== state.doc || now.doc.lineAt(now.selection.main.head).number !== line.number) return;
   const found = who;
-  const { hash, summary } = found;
   const note: LineNote = {
     line: line.number,
-    text: `${who.author}, ${ago(who.time)} · ${summary}`,
-    title: `${who.author}, ${new Date(who.time * 1000).toLocaleString()}\n${summary}\n${hash.slice(0, 7)}: click to see what it changed in this file`,
-    onClick: () => openDiff({ repo: git.repo, path: found.path, origPath: found.origPath, staged: false, conflicted: false, commit: { hash, subject: summary } }),
+    text: `${who.author}, ${ago(who.time)} · ${who.summary}`,
+    title: about(found),
+    onClick: () => showCommit(git.repo, found),
+    onMenu: (x, y) => commitMenu(x, y, git, found),
   };
   view.dispatch({ effects: setLineNote.of(note) });
 }
@@ -171,11 +269,23 @@ async function author(): Promise<void> {
 
 /** Every file in front, after Git's state or the front tabs changed. */
 function refreshShown(wait: number): void {
-  for (const p of useEditorStore.getState().panes) if (p.active && docs.has(p.active)) schedule(p.active, wait);
+  for (const p of useEditorStore.getState().panes) {
+    if (!p.active || !docs.has(p.active)) continue;
+    schedule(p.active, wait);
+    scheduleBlame(p.active, wait);
+  }
 }
 
 export function startGitMarks(): () => void {
   setMarkActions({
+    author: (view, who, at) => {
+      const pane = [...views].find(([, v]) => v === view)?.[0];
+      const file = pane === undefined ? undefined : shown.get(pane);
+      const git = file ? relative(file) : null;
+      if (!git) return;
+      if (at) commitMenu(at.x, at.y, git, who);
+      else showCommit(git.repo, who);
+    },
     stage: (view, chunk, changes) => {
       const at = focusedView();
       const path = [...views].find(([, v]) => v === view)?.[0];
@@ -199,8 +309,14 @@ export function startGitMarks(): () => void {
         timers.delete(e.path);
         bases.delete(e.path);
         marked.delete(e.path);
+        blamed.delete(e.path);
+        clearTimeout(blameTimers.get(e.path));
+        blameTimers.delete(e.path);
         if (known?.path === e.path) known = null;
-      } else if (e.type === 'edited' || e.type === 'replaced') schedule(e.path, EDIT_PAUSE_MS);
+      } else if (e.type === 'edited' || e.type === 'replaced') {
+        schedule(e.path, EDIT_PAUSE_MS);
+        scheduleBlame(e.path, BLAME_PAUSE_MS);
+      }
     }),
     useGitStore.subscribe((s, prev) => {
       if (s.status === prev.status && s.repos === prev.repos) return;
@@ -225,7 +341,8 @@ export function startGitMarks(): () => void {
   return () => {
     for (const stop of stops) stop();
     clearTimeout(authorTimer);
-    for (const t of timers.values()) clearTimeout(t);
+    for (const t of [...timers.values(), ...blameTimers.values()]) clearTimeout(t);
     timers.clear();
+    blameTimers.clear();
   };
 }

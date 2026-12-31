@@ -209,6 +209,20 @@
     }
   }
 }
+@container bottom-panel (max-width: 1090px) {
+  // The terminal's own buttons need room too: names give way to them, not the other way round.
+  .shell__bottom > .panel__header:has(.terminal-actions) .sidebar__tab[data-view] {
+    gap: 0;
+    justify-content: center;
+    min-width: 32px;
+    padding: 0 8px;
+    font-size: 0;
+    .count {
+      margin-left: 4px;
+      font-size: 11px;
+    }
+  }
+}
 
 .explorer {
   display: flex;
@@ -1214,18 +1228,69 @@
     color: var(--accent-text);
   }
   // A long branch name is cut short (the tooltip has all of it), so messages keep their room.
-  &__branch {
-    display: block;
+  &__git {
+    display: flex;
     flex: none;
+    align-items: center;
+    gap: 2px;
+    max-width: 60vw;
+  }
+  &__branch {
+    min-width: 0;
     max-width: 38vw;
-    overflow: hidden;
-    line-height: 20px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    gap: 6px;
     &::before {
       @include icon($icon-branch, 13px);
-      margin-right: 5px;
-      vertical-align: -2px;
+    }
+  }
+  &__repo,
+  &__head {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  &__repo {
+    flex: 0 1 auto;
+    &::after {
+      content: '/';
+      margin-left: 6px;
+      color: var(--fg-subtle);
+    }
+  }
+  &__head {
+    flex: 0 1 auto;
+    color: var(--fg-strong);
+    font-weight: 500;
+  }
+  &__sync {
+    flex: none;
+    gap: 7px;
+    &::before {
+      @include icon($icon-refresh, 12px);
+    }
+    &.is-busy::before {
+      animation: dl-spin 900ms linear infinite;
+    }
+    &:disabled {
+      cursor: default;
+    }
+  }
+  &__count {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    color: var(--fg);
+    font-variant-numeric: tabular-nums;
+    &.is-down::before {
+      @include icon($icon-arrow-down, 11px);
+    }
+    &.is-up::before {
+      @include icon($icon-arrow-up, 11px);
+    }
+  }
+  &__login {
+    flex: none;
+    &::before {
+      @include icon($icon-user, 12px);
     }
   }
   &__notice {
@@ -1675,8 +1740,7 @@
 
 .terminal-actions {
   gap: 4px;
-  flex: 0 1 auto;
-  min-width: 0;
+  flex: none;
   padding-left: 8px;
   .icon-btn {
     flex: none;
@@ -2026,6 +2090,38 @@
     gap: 6px;
     min-width: 0;
     padding: 4px 10px 8px;
+  }
+  &__account {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin: -4px 10px 8px;
+    padding: 2px 8px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--fg-muted);
+    font: inherit;
+    font-size: 12px;
+    text-align: left;
+    white-space: nowrap;
+    cursor: pointer;
+    &::before {
+      @include icon($icon-user, 13px);
+    }
+    &:hover {
+      background: var(--bg-hover);
+      color: var(--fg);
+    }
+  }
+  &__account-name {
+    flex: none;
+    color: var(--fg);
+  }
+  &__account-mail {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   // Several repositories in the project: one row each, over the one shown.
   &__repos {
@@ -3646,10 +3742,25 @@
     font: 12px/1.5 $font-mono;
     white-space: pre-wrap;
   }
+  &__find {
+    width: 280px;
+    height: 26px;
+  }
   &__files {
     list-style: none;
     margin: 0;
     padding: 0;
+    li {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 26px;
+    }
+  }
+  &__changes {
+    flex: none;
+    order: 1;
+    height: 22px;
   }
   &__file {
     display: flex;
@@ -4049,6 +4160,30 @@
   }
   &.is-marker {
     font-weight: 600;
+  }
+}
+// Who last changed each line: a column left of the numbers, newer changes brighter.
+.cm-editor .cm-blame {
+  // The width is the mark's own: the column is not there while no file shows its authors.
+  .cm-gutterElement {
+    padding: 0;
+    font: 12px $font-ui;
+    line-height: inherit;
+    text-align: left;
+    cursor: pointer;
+    &:hover {
+      background: var(--bg-hover);
+    }
+    > span {
+      display: block;
+      width: 220px;
+      padding: 0 10px 0 9px;
+      overflow: hidden;
+      border-left: 3px solid color-mix(in srgb, var(--accent) var(--fresh, 0%), var(--border));
+      color: var(--fg-muted);
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
   }
 }
 .cm-lineAuthor {

@@ -10,6 +10,7 @@ import { useEditorStore } from './editorStore';
 import { baseName, parentPath } from '../../utils/path';
 import { fileIconKey } from '../explorer/fileIcon';
 import { REVEAL_LABEL, revealInFinder } from '../../utils/system';
+import { isBlamed, toggleBlame } from './gitMarksController';
 import { pendingFocus } from './registry';
 import { repoOf, useGitStore } from '../git/gitStore';
 import { closeDiff, closeFileHistory, hideDiff, openFileHistory, openLocalHistory, showDiff } from '../git/gitActions';
@@ -43,6 +44,7 @@ function openTabMenu(e: MouseEvent, pane: number, path: string, tabs: readonly s
     { label: 'Close Saved', run: () => void closeTabGroup(pane, path, 'saved') },
     'separator',
     { label: 'File History', disabled: !repoOf(useGitStore.getState().repos, path), run: () => openFileHistory(path) },
+    { label: isBlamed(path) ? 'Hide Authors of Lines' : 'Show Authors of Lines', disabled: !repoOf(useGitStore.getState().repos, path) || useEditorStore.getState().meta[path]?.image === true, run: () => toggleBlame(path) },
     { label: 'Saved Versions', disabled: !root || useEditorStore.getState().meta[path]?.image === true, run: () => openLocalHistory(path) },
     { label: REVEAL_LABEL, disabled: !root, run: () => revealInFinder(path) },
     { label: 'Copy Path', run: () => copyText(path) },

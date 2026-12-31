@@ -8,7 +8,9 @@ use serde::Serialize;
 
 use super::blocking;
 use crate::error::{AppError, AppResult};
+use crate::git::account::{self, RepoAccount};
 use crate::git::{self, Branch, CommitDetails, CommitResult, DiffContents, Git, Log, RemoteResult, Status};
+use crate::github::{self, Account};
 use crate::shell_env::login_path;
 use crate::state::{Workspace, Ws};
 
@@ -360,6 +362,71 @@ pub async fn git_blame_line(path: String, line: u32, text: Option<String>, repo:
         let c = ctx(&ws, repo.as_deref())?;
         git::checked_rel(&c.repo, &c.workspace, &path)?;
         git::lines::blame_line(&c.git, &c.repo, &path, line, text.as_deref())
+    })
+    .await
+}
+
+/// Who last changed each line of a file (read-only).
+#[tauri::command]
+pub async fn git_blame_file(path: String, text: Option<String>, repo: Option<String>, ws: Ws) -> AppResult<Option<git::lines::FileAuthors>> {
+    blocking(move || {
+        let c = ctx(&ws, repo.as_deref())?;
+        git::checked_rel(&c.repo, &c.workspace, &path)?;
+        git::lines::blame_file(&c.git, &c.repo, &path, text.as_deref())
+    })
+    .await
+}
+
+/// Commits by message, author or id (read-only).
+#[tauri::command]
+pub async fn git_search_log(words: String, limit: u32, repo: Option<String>, ws: Ws) -> AppResult<Log> {
+    blocking(move || {
+        let c = ctx(&ws, repo.as_deref())?;
+        git::search_log(&c.git, &c.repo, &words, limit)
+    })
+    .await
+}
+
+/// The GitHub account and the name this repository uses. Reads Git's settings only.
+#[tauri::command]
+pub async fn git_account(repo: Option<String>, ws: Ws) -> AppResult<RepoAccount> {
+    blocking(move || {
+        let c = ctx(&ws, repo.as_deref())?;
+        account::read(&c.git, &c.repo)
+    })
+    .await
+}
+
+/// The accounts signed in with `gh`, and whether each may push to this repository.
+#[tauri::command]
+pub async fn github_accounts(repo: Option<String>, ws: Ws) -> AppResult<Option<Vec<Account>>> {
+    blocking(move || {
+        let c = ctx(&ws, repo.as_deref())?;
+        let now = account::read(&c.git, &c.repo)?;
+        github::accounts(&c.repo, &c.git.path_env, now.github.as_deref())
+    })
+    .await
+}
+
+/// Which account this repository pushes and pulls with. None: this computer's own choice.
+#[tauri::command]
+pub async fn git_account_choose(login: Option<String>, repo: Option<String>, ws: Ws) -> AppResult<RepoAccount> {
+    blocking(move || {
+        let c = ctx(&ws, repo.as_deref())?;
+        let gh = crate::shell_env::which("gh", &c.git.path_env);
+        account::choose(&c.git, &c.repo, gh.as_deref(), login.as_deref())?;
+        account::read(&c.git, &c.repo)
+    })
+    .await
+}
+
+/// Who commits in this repository are by. Without a name: as everywhere on this computer.
+#[tauri::command]
+pub async fn git_identity(name: Option<String>, email: Option<String>, repo: Option<String>, ws: Ws) -> AppResult<RepoAccount> {
+    blocking(move || {
+        let c = ctx(&ws, repo.as_deref())?;
+        account::identify(&c.git, &c.repo, name.as_deref().zip(email.as_deref()))?;
+        account::read(&c.git, &c.repo)
     })
     .await
 }

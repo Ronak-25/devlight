@@ -237,3 +237,26 @@ pub fn blame_line(git: &Git, repo: &Path, rel: &str, line: u32, text: Option<&st
     }
     Ok(parse::blame(&String::from_utf8_lossy(&out.stdout)))
 }
+
+/// Who last changed each line of a file.
+#[derive(Debug, Default, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct FileAuthors {
+    pub commits: Vec<LineAuthor>,
+    /// For each line, its place in `commits`; -1 for a line that is not committed.
+    pub lines: Vec<i32>,
+}
+
+/// `text`: the editor's text when it is not saved yet. None: not in Git, or too large.
+pub fn blame_file(git: &Git, repo: &Path, rel: &str, text: Option<&str>) -> AppResult<Option<FileAuthors>> {
+    if text.is_some_and(|t| t.len() > MAX_DIFF_FILE_BYTES) {
+        return Ok(None);
+    }
+    let mut args = vec!["--no-optional-locks", "blame", "--porcelain"];
+    if text.is_some() {
+        args.extend(["--contents", "-"]);
+    }
+    args.extend(["--", rel]);
+    let out = git.run(repo, &args, text.map(str::as_bytes), LOCAL_TIMEOUT)?;
+    Ok((out.code == Some(0)).then(|| parse::blame_file(&String::from_utf8_lossy(&out.stdout))))
+}

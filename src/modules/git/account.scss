@@ -1,0 +1,133 @@
+.accounts {
+  width: min(500px, 92vw);
+  max-height: 86vh;
+  overflow: auto;
+  outline: none;
+  &__head {
+    display: flex;
+    justify-content: space-between;
+  }
+  &__lead {
+    margin: 0 0 14px;
+    color: var(--fg-muted);
+    line-height: 1.5;
+    strong {
+      color: var(--fg-strong);
+      font-weight: 600;
+    }
+  }
+  &__at {
+    margin-left: 4px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    &::before {
+      content: '(';
+    }
+    &::after {
+      content: ')';
+    }
+  }
+  &__empty p {
+    color: var(--fg);
+    line-height: 1.5;
+  }
+  &__list {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+  &__one {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 40px;
+    padding: 6px 12px;
+    border: 0;
+    border-bottom: 1px solid var(--border);
+    background: none;
+    color: var(--fg);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    &:last-child {
+      border-bottom: 0;
+    }
+    &:hover {
+      background: var(--bg-hover);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--accent-ring);
+      outline-offset: -2px;
+    }
+    &.is-on {
+      background: var(--bg-active);
+      color: var(--fg-strong);
+    }
+  }
+  &__dot {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    border: 1.5px solid var(--fg-subtle);
+    border-radius: 50%;
+    .is-on > & {
+      border: 4.5px solid var(--accent);
+    }
+  }
+  &__name {
+    flex: 1;
+    min-width: 0;
+    font-weight: 500;
+    small {
+      display: block;
+      color: var(--fg-muted);
+      font-size: 12px;
+      font-weight: 400;
+    }
+  }
+  &__tag {
+    font-size: 12px;
+    white-space: nowrap;
+    &.is-yes {
+      color: var(--success);
+    }
+    &.is-no {
+      color: var(--danger);
+    }
+  }
+  &__add {
+    margin-top: 10px;
+  }
+  &__who {
+    margin-top: 18px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+    h3 {
+      margin: 0 0 8px;
+      color: var(--fg-strong);
+      font-size: 13px;
+      font-weight: 600;
+    }
+    p {
+      margin: 8px 0 0;
+      font-size: 12px;
+    }
+  }
+  &__fields {
+    display: grid;
+    grid-template-columns: 2fr 3fr;
+    gap: 8px;
+    .input {
+      min-width: 0;
+      width: 100%;
+    }
+  }
+  &__actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 12px;
+  }
+}

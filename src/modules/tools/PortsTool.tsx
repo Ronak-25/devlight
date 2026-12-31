@@ -1,9 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import { toolsService } from '../../services/tools';
 import { toIpcError } from '../../services/ipc';
 import { askChoice } from '../../stores/dialog';
 import { notify, notifyError } from '../../stores/notify';
-import type { BusyPort } from '../../types/ipc';
+import { copyText } from '../../utils/system';
+import { openContextMenu } from '../../components/ContextMenu';
+import { markdownService } from '../../services/markdown';
+import { terminalService } from '../../services/terminal';
+import type { BusyPort, PortShare, PortShares } from '../../types/ipc';
+import { newTerminal } from '../terminal/terminalActions';
 
 /** Programs that listen on a port. Read when shown and on Refresh; never by itself. */
 export function PortsTool() {
@@ -11,10 +16,13 @@ export function PortsTool() {
   const [error, setError] = useState('');
   const [find, setFind] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
+  const [shared, setShared] = useState<PortShares>({ shares: [], canPublish: false });
 
   const load = useCallback(async () => {
     try {
-      setPorts(await toolsService.ports());
+      const [list, shares] = await Promise.all([toolsService.ports(), toolsService.shares()]);
+      setPorts(list);
+      setShared(shares);
       setError('');
     } catch (e) {
       setError(toIpcError(e).message);
@@ -48,6 +56,48 @@ export function PortsTool() {
     }
   };
 
+  const share = async (p: BusyPort, open: boolean): Promise<void> => {
+    if (open && !shared.canPublish) {
+      const install = await askChoice({
+        title: 'A public link needs cloudflared',
+        message: 'It is Cloudflare’s free tool, and needs no account. Homebrew installs it in a terminal here: brew install cloudflared',
+        choices: [
+          { id: 'cancel', label: 'Cancel' },
+          { id: 'install', label: 'Install in Terminal', primary: true },
+        ],
+      });
+      if (install !== 'install') return;
+      const id = await newTerminal();
+      if (id !== null) await terminalService.write(id, 'brew install cloudflared\r').catch(() => undefined);
+      return;
+    }
+    if (open) {
+      const go = await askChoice({
+        title: `Put port ${p.port} on the internet?`,
+        message: `Anyone with the link can use ${p.name} as if they sat at this Mac, until you stop sharing. The traffic goes through Cloudflare.`,
+        choices: [
+          { id: 'cancel', label: 'Cancel' },
+          { id: 'go', label: 'Make a Public Link', primary: true },
+        ],
+      });
+      if (go !== 'go') return;
+    }
+    setBusy(`share:${p.port}`);
+    try {
+      const made = await toolsService.share(p.port, open);
+      copyText(made.url, 'the link');
+    } catch (e) {
+      notifyError(`Could not share port ${p.port}`, e);
+    } finally {
+      setBusy(null);
+      void load();
+    }
+  };
+  const unshare = async (s: PortShare): Promise<void> => {
+    await toolsService.unshare(s.port, s.public).catch((e: unknown) => notifyError('Could not stop sharing', e));
+    void load();
+  };
+
   const words = find.trim().toLowerCase();
   const rows = (ports ?? []).filter((p) => !words || String(p.port).startsWith(words) || `${p.name} ${p.command} ${p.folder ?? ''}`.toLowerCase().includes(words));
   return (
@@ -73,7 +123,8 @@ export function PortsTool() {
           </thead>
           <tbody>
             {rows.map((p) => (
-              <tr key={`${p.port}:${p.pid}`}>
+              <Fragment key={`${p.port}:${p.pid}`}>
+              <tr>
                 <td className="tools__port">{p.port}</td>
                 <td title={p.command}>
                   {p.name} {p.command !== p.name ? <span className="muted">{p.command.startsWith(`${p.name} `) ? p.command.slice(p.name.length + 1) : p.command}</span> : null}
@@ -85,12 +136,54 @@ export function PortsTool() {
                       {p.name.startsWith('ControlCe') ? 'AirPlay' : 'System'}
                     </span>
                   ) : (
+                    <span className="tools__acts">
+                    <button
+                      type="button"
+                      className="btn btn--small"
+                      aria-label={`Share port ${p.port}`}
+                      disabled={busy !== null}
+                      onClick={(e) => {
+                        const r = e.currentTarget.getBoundingClientRect();
+                        openContextMenu(r.left, r.bottom + 4, [
+                          { heading: `Share port ${p.port}` },
+                          { label: 'On This Network', hint: 'phones, colleagues', run: () => void share(p, false) },
+                          { label: 'Public Link…', hint: 'anyone with it', run: () => void share(p, true) },
+                        ]);
+                      }}
+                    >
+                      {busy === `share:${p.port}` ? 'Sharing…' : 'Share'}
+                    </button>
                     <button type="button" className="btn btn--small" aria-label={`Stop ${p.name} on port ${p.port}`} disabled={busy !== null} onClick={() => void stop(p)}>
                       {busy === `${p.port}:${p.pid}` ? 'Stopping…' : 'Stop'}
                     </button>
+                    </span>
                   )}
                 </td>
               </tr>
+              {shared.shares
+                .filter((s) => s.port === p.port)
+                .map((s) => (
+                  <tr key={String(s.public)} className="tools__share">
+                    <td />
+                    <td colSpan={2}>
+                      <span className={`tools__pill ${s.public ? 'is-empty' : 'is-set'}`}>{s.public ? 'Public' : 'This network'}</span>
+                      <button type="button" className="link" title="Open in the browser" onClick={() => void markdownService.openExternal(s.url).catch((e: unknown) => notifyError('Could not open the browser', e))}>
+                        {s.url}
+                      </button>
+                    </td>
+                    <td>
+                      <span className="tools__acts">
+                        <button type="button" className="btn btn--small" aria-label={`Copy the link ${s.url}`} onClick={() => copyText(s.url, 'the link')}>
+                          Copy
+                        </button>
+                        <button type="button" className="btn btn--small" aria-label={`Stop sharing ${s.url}`} onClick={() => void unshare(s)}>
+                          End
+                        </button>
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </Fragment>
             ))}
           </tbody>
         </table>

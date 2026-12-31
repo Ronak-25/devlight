@@ -23,12 +23,13 @@ import {
   remeasureEditors,
   saveAll,
 } from '../modules/editor/editorApi';
+import { followAccount } from '../modules/git/account';
 import { loadSettings, useSettingsStore, watchSettings } from '../modules/settings/settingsStore';
 import { useWorkspaceStore } from '../stores/workspace';
 import { startRecentFiles } from '../modules/editor/recentFiles';
 import { openSettings } from '../modules/settings/openSettings';
 import { loadApiToggle } from '../stores/ui';
-import { lookForUpdate } from '../stores/update';
+import { lookAtPlace, lookForUpdate } from '../stores/update';
 import { onTerminalIdle, watchTerminals } from '../stores/away';
 import { changesMayDiffer } from '../modules/claudeCode/changes';
 
@@ -36,7 +37,7 @@ import { changesMayDiffer } from '../modules/claudeCode/changes';
 export function useAppEvents(): void {
   useEffect(() => {
     // After the settings are read: the check can be turned off there.
-    void loadSettings().then(lookForUpdate);
+    void loadSettings().then(lookForUpdate).then(lookAtPlace);
     // Back in DevLite: the backend asks GitHub again only when its last answer is hours old.
     const onFocus = (): void => void lookForUpdate();
     window.addEventListener('focus', onFocus);
@@ -46,6 +47,7 @@ export function useAppEvents(): void {
     void loadApiToggle();
     initLsp();
     const stopGit = initGit();
+    const stopAccount = followAccount();
     const unsubSettings = useSettingsStore.subscribe((s, prev) => {
       if (s.wordWrap !== prev.wordWrap) applyWordWrap(s.wordWrap);
       if (s.stickyScroll !== prev.stickyScroll) applySticky(s.stickyScroll);
@@ -103,6 +105,7 @@ export function useAppEvents(): void {
 
     return () => {
       stopGit();
+      stopAccount();
       stopSettings();
       stopRecent();
       stopWatching();

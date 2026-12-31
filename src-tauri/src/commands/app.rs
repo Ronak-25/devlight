@@ -21,6 +21,15 @@ pub fn app_info() -> AppInfo {
     }
 }
 
+/// Everything in the page larger or smaller, as a browser's zoom does.
+#[tauri::command]
+pub fn page_zoom(webview: tauri::Webview, factor: f64) -> AppResult<()> {
+    if !(0.5..=3.0).contains(&factor) {
+        return Err(AppError::Unsupported("this zoom is out of range".into()));
+    }
+    webview.set_zoom(factor).map_err(AppError::internal)
+}
+
 /// Called by the frontend after its first paint. Prints a marker parsed by `scripts/bench`.
 /// With `DEVLITE_BENCH_EXIT=1` the app exits right after, for repeatable startup measurement.
 #[tauri::command]

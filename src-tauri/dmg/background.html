@@ -1,0 +1,36 @@
+<!doctype html>
+<!-- The picture behind the install window. After a change: npm run dmg:picture -->
+<meta charset="utf-8" />
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    position: relative; width: 680px; height: 500px; overflow: hidden;
+    background: radial-gradient(90% 70% at 50% 0%, #f7f9fd, #e6ebf4);
+    color: #1b2230; font: 14px/1.5 -apple-system, 'SF Pro Text', system-ui; -webkit-font-smoothing: antialiased;
+  }
+  h1 { position: absolute; top: 24px; width: 100%; text-align: center; font-size: 23px; font-weight: 650; letter-spacing: -.015em; }
+  h1 + p { position: absolute; top: 57px; width: 100%; text-align: center; color: #5a6477; }
+  .slot { position: absolute; top: 106px; left: 424px; width: 132px; height: 128px; border-radius: 30px; border: 2px dashed #9fb0cc; background: #ffffffa0; }
+  .slot svg { position: absolute; inset: 22px; }
+  .arrow { position: absolute; top: 148px; left: 284px; }
+  /* Ends well above the edge: some people have the Finder's path and status bars there. */
+  .help { position: absolute; left: 28px; right: 28px; top: 312px; padding: 14px 18px 15px; border-radius: 14px; background: #fff; box-shadow: 0 0 0 1px #d5dce9; }
+  .help h2 { font-size: 13px; font-weight: 650; }
+  ol { display: grid; grid-template-columns: .82fr 1.35fr 1.1fr; gap: 14px; margin-top: 9px; padding: 0; list-style: none; counter-reset: n; }
+  li { position: relative; padding-left: 28px; font-size: 12px; line-height: 1.4; color: #4b5568; counter-increment: n; }
+  li::before { content: counter(n); position: absolute; left: 0; top: 0; width: 19px; height: 19px; border-radius: 50%; background: #2f6bff; color: #fff; font: 650 11px/19px system-ui; text-align: center; }
+  b { color: #1b2230; font-weight: 600; }
+</style>
+<h1>Drag DevLite to Applications</h1>
+<p>Then open it from there. After that it updates itself.</p>
+<svg class="arrow" width="112" height="44" viewBox="0 0 112 44" fill="none" stroke="#2f6bff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 22h100M88 6l16 16-16 16" /></svg>
+<!-- Some versions of macOS show no icon for the Applications link: this stands in its place. -->
+<div class="slot"><svg viewBox="0 0 88 80" fill="#6aa9f4"><path d="M6 14c0-4 3-7 7-7h19l9 9h34c4 0 7 3 7 7v43c0 4-3 7-7 7H13c-4 0-7-3-7-7z" /><path d="M44 33l-13 26M44 33l13 26M35 51h18" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" /></svg></div>
+<section class="help">
+  <h2>If macOS says “DevLite” was not opened</h2>
+  <ol>
+    <li>Click <b>Done</b> in the message.</li>
+    <li>Open <b>System Settings</b>, then <b>Privacy &amp; Security</b>.</li>
+    <li>Click <b>Open Anyway</b> next to DevLite. Only needed once.</li>
+  </ol>
+</section>

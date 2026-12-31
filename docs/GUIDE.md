@@ -57,6 +57,23 @@ DevLite runs your own `git` (found on the login-shell `PATH`), so your config, h
 - Git never waits for input inside DevLite (`GIT_TERMINAL_PROMPT=0`). If push or pull needs a password, passphrase or host-key confirmation, DevLite says so; run the command once in the terminal (or set up a credential helper / SSH agent).
 - Commit hooks run, as with the CLI. Every git command has a timeout (3 minutes for commit/push/pull) and is stopped together with its child processes.
 
+### GitHub accounts
+
+For a work and a personal account on one Mac: **Source Control → GitHub account** (or **Git: GitHub Accounts** in the command palette) chooses the account for the repository shown. It says which of your accounts may push there, and the status bar shows the one chosen.
+
+- The accounts are those signed in with GitHub's own tool, `gh`. **Add Account…** opens a terminal with the sign-in. DevLite never keeps a token: Git asks `gh` each time.
+- The choice is kept in the repository's own `.git/config`, so pushes from any terminal use it too. A `git@github.com:` address then goes over HTTPS, because with SSH the key decides the account. An SSH address with a name of your own (`git@work:…`) is left as it is.
+- **Commits here are by** sets the name and email of commits in this repository. GitHub shows a commit under the account that has the email.
+- **Not set** takes the choice away again.
+
+### Who changed what, and when
+
+- The line the cursor is on shows its author. Click it for what that commit changed in the file; right-click for the commit in the graph, on GitHub, or its ID.
+- **Show Authors of Lines** (right-click a file's tab) puts the author and age beside every line; a brighter edge is a newer change.
+- **File History** lists every commit that changed the file.
+- The **Git Graph** searches all branches by message, author or commit ID. **Changes** beside a file shows what the commit did to it.
+- **Git: Open Line on GitHub** opens the line the cursor is on.
+
 ## Databases
 
 Open **Database** in the bottom panel and add a connection with **+**. Nothing connects until you press Test, Connect or Run.
@@ -88,7 +105,7 @@ Open **Database** in the bottom panel and add a connection with **+**. Nothing c
 
 **Tools** in the bottom panel has small helpers. Nothing you type there leaves your Mac.
 
-- **Busy ports**: what listens on each port, from which folder, with **Stop**. Programs of the system and of other users cannot be stopped here. Port 5000 or 7000 is often the Mac's AirPlay Receiver, which you turn off in System Settings.
+- **Busy ports**: what listens on each port, from which folder, with **Stop**. Programs of the system and of other users cannot be stopped here. **Share** lets others open one: **On This Network** gives an address for phones and colleagues on the same network, and **Public Link…** one for anyone, through Cloudflare's free `cloudflared` (DevLite offers to install it). Sharing ends with **End**, or when you quit DevLite. Some development servers accept only `localhost` until you allow other hosts in their settings. Port 5000 or 7000 is often the Mac's AirPlay Receiver, which you turn off in System Settings.
 - **.env files**: the `.env` files of a folder side by side: which names are set, empty or missing. Values are never shown. **Add missing** puts the names in without values and leaves saving to you.
 - **JWT, Base64, URL, Time, JSON, UUID**: read, convert and make everyday values. JSON keeps long numbers exactly as they are. The signature of a JWT is not checked.
 
@@ -118,8 +135,10 @@ A project tab left in the background for 5 minutes goes to sleep: its page close
 
 ## Updates
 
+Versions 0.1.0 and 0.2.0 cannot update themselves: download the newest one once, and choose **Replace** when the Finder asks.
+
 DevLite asks GitHub for the newest release when it starts and when you come back to it (at most every 6 hours). A newer version opens a card once, with **Update Now** and **What’s New**, and shows as **Update to x.y.z** in the status bar until it is installed.
 
-**Update Now** downloads the release from GitHub, checks that it is the published file, and gets it ready while you go on working. **Restart to Update** asks about unsaved files, then opens the new version. If anything goes wrong, the version you have stays. When DevLite cannot replace itself (it is not in a folder you may change, say), the button is **Download** instead: get the `.dmg` in your browser, quit DevLite, open the file and drag DevLite to Applications.
+**Update Now** downloads the release from GitHub, checks that it is the published file, and gets it ready while you go on working. **Restart to Update** asks about unsaved files, then opens the new version. If anything goes wrong, the version you have stays. DevLite opened from the disk image or your downloads offers to move to Applications, and its updates go there. Only when you may not change the Applications folder is the button **Download** instead: get the `.dmg` in your browser, quit DevLite, open the file and drag DevLite to Applications.
 
  Turn the check off in Settings → Updates; **Check for Updates** in the command palette (⌘⇧P) always works.

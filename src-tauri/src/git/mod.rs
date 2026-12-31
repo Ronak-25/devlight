@@ -3,6 +3,7 @@
 //! names are never pathspec magic, `GIT_TERMINAL_PROMPT=0` so it can never wait for input, a
 //! timeout, and its own process group so a timeout also stops ssh / credential helpers.
 
+pub mod account;
 pub mod lines;
 pub mod message;
 pub mod parse;
@@ -798,6 +799,34 @@ pub fn log(git: &Git, repo: &Path, skip: u32, limit: u32) -> AppResult<Log> {
     let mut commits = parse::log(&String::from_utf8_lossy(&out.stdout));
     let has_more = commits.len() > limit as usize;
     commits.truncate(limit as usize);
+    Ok(Log { commits, has_more })
+}
+
+/// Commits found by what their message or author says, or by the start of their id; newest first.
+pub fn search_log(git: &Git, repo: &Path, words: &str, limit: u32) -> AppResult<Log> {
+    let words = words.trim();
+    if words.is_empty() || words.len() > 200 || words.contains(['\0', '\n']) {
+        return Ok(Log { commits: Vec::new(), has_more: false });
+    }
+    let limit = limit.clamp(1, MAX_LOG_PAGE) as usize;
+    let max = format!("--max-count={}", limit + 1);
+    let find = |extra: &[&str]| -> AppResult<Vec<LogCommit>> {
+        let mut args = vec!["-c", "log.showSignature=false", "log", "--decorate=full", "--no-color", parse::LOG_FORMAT, &max];
+        args.extend(extra);
+        let out = git.run(repo, &args, None, LOCAL_TIMEOUT)?;
+        Ok(if out.code == Some(0) { parse::log(&String::from_utf8_lossy(&out.stdout)) } else { Vec::new() })
+    };
+    let everywhere = ["--branches", "--remotes", "--tags", "--fixed-strings", "--regexp-ignore-case"];
+    let with = |flag: String| find(&[&everywhere[..], &[flag.as_str()]].concat());
+    let mut commits = with(format!("--grep={words}"))?;
+    commits.extend(with(format!("--author={words}"))?);
+    if (4..=40).contains(&words.len()) && words.bytes().all(|b| b.is_ascii_hexdigit()) {
+        commits.extend(find(&["--no-walk", words, "--"])?);
+    }
+    commits.sort_by(|a, b| b.time.cmp(&a.time).then_with(|| a.hash.cmp(&b.hash)));
+    commits.dedup_by(|a, b| a.hash == b.hash);
+    let has_more = commits.len() > limit;
+    commits.truncate(limit);
     Ok(Log { commits, has_more })
 }
 

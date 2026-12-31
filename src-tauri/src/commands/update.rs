@@ -96,7 +96,7 @@ fn read(status: u16, body: &str, current: &str) -> AppResult<UpdateInfo> {
         newer: new > now,
         // Only ever this project's own release page.
         url: Some(json["html_url"].as_str().filter(|u| u.starts_with(PAGES)).unwrap_or(PAGES).into()),
-        installs: sha256.is_some() && selfupdate::installed_app().is_some(),
+        installs: sha256.is_some() && selfupdate::target_app().is_some(),
         download,
         sha256,
         ..none
@@ -149,7 +149,7 @@ pub async fn update_get(on_progress: Channel<u8>) -> AppResult<()> {
         let (Some(url), Some(sum), Some(version)) = (found.download, found.sha256, found.latest) else {
             return Err(missing());
         };
-        let app = selfupdate::installed_app().ok_or_else(|| AppError::Unsupported("This copy of DevLite cannot replace itself. Move it to Applications first.".into()))?;
+        let app = selfupdate::target_app().ok_or_else(|| AppError::Unsupported("This copy of DevLite cannot replace itself. Move it to Applications first.".into()))?;
         let dir = std::env::temp_dir().join(format!("devlite-update-{}", std::process::id()));
         std::fs::create_dir_all(&dir)?;
         let dmg = dir.join("DevLite.dmg");
@@ -176,6 +176,25 @@ pub async fn update_restart(app: tauri::AppHandle, webview: tauri::Webview) -> A
     Ok(())
 }
 
+/// True: DevLite runs from the disk image or the downloads, and can move itself to Applications.
+#[tauri::command]
+pub async fn app_place() -> AppResult<bool> {
+    blocking(|| Ok(selfupdate::out_of_place())).await
+}
+
+/// Copies DevLite to Applications, then quits and opens it there.
+#[tauri::command]
+pub async fn app_move(app: tauri::AppHandle, webview: tauri::Webview) -> AppResult<()> {
+    blocking(|| {
+        let mut next = NEXT.lock().unwrap_or_else(|e| e.into_inner());
+        let target = selfupdate::target_app().ok_or_else(|| AppError::Unsupported("DevLite cannot be moved from here. Drag it to Applications.".into()))?;
+        *next = Some(selfupdate::stage_self(&target)?);
+        Ok(())
+    })
+    .await?;
+    update_restart(app, webview).await
+}
+
 /// The user stays, or quits for good.
 pub fn keep_running() {
     RESTART.store(false, Ordering::Relaxed);
@@ -188,7 +207,7 @@ pub fn finish() {
         return;
     }
     let next = NEXT.lock().unwrap_or_else(|e| e.into_inner()).take();
-    if let (Some(next), Some(app)) = (next, selfupdate::installed_app()) {
+    if let (Some(next), Some(app)) = (next, selfupdate::target_app()) {
         if let Err(e) = selfupdate::exchange(&next, &app) {
             log::error!("could not install the update: {e}");
         }

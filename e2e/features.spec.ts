@@ -184,3 +184,82 @@ test('DevLite updates itself', async ({ page }) => {
   await card.getByRole('button', { name: 'Restart to Update' }).click();
   expect(await opened(page, 'update_restart')).toHaveLength(1);
 });
+
+test('a port is shared on the network, and in public only after a question', async ({ page }) => {
+  await page.goto('./?tunnel');
+  await expect(page.getByRole('button', { name: 'Open Folder…' })).toBeVisible();
+  await run(page, 'Tools: Busy ports');
+  await page.getByRole('button', { name: 'Share port 3000' }).click();
+  await page.getByRole('menuitem', { name: /On This Network/ }).click();
+  await expect(page.getByRole('button', { name: 'http://192.168.1.20:53000', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Share port 3000' }).click();
+  await page.getByRole('menuitem', { name: /Public Link/ }).click();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  expect((await opened(page, 'port_share')).length).toBe(0);
+  await expect(page.getByText('trycloudflare')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Share port 3000' }).click();
+  await page.getByRole('menuitem', { name: /Public Link/ }).click();
+  await page.getByRole('button', { name: 'Make a Public Link' }).click();
+  await expect(page.getByRole('button', { name: 'https://two-words.trycloudflare.com', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Stop sharing https://two-words.trycloudflare.com' }).click();
+  await expect(page.getByText('trycloudflare')).toHaveCount(0);
+});
+
+test('the terminal starts by itself, once, each time the panel opens on it', async ({ page }) => {
+  await openFolder(page);
+  await page.keyboard.press('ControlOrMeta+j');
+  await expect(page.locator('.xterm')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Kill Terminal' }).click();
+  await expect(page.locator('.xterm')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Kill Terminal' })).toHaveCount(0);
+  await page.keyboard.press('Control+`');
+  await expect(page.locator('.xterm')).toHaveCount(1);
+  await expect(page.locator('.terminal-panel__tabs')).toHaveCount(0);
+});
+
+test('zoom is for the whole window', async ({ page }) => {
+  await openFolder(page);
+  await page.keyboard.press('ControlOrMeta+=');
+  await page.keyboard.press('ControlOrMeta+=');
+  await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--zoom'))).toBe('1.25');
+  await page.keyboard.press('ControlOrMeta+0');
+  await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--zoom'))).toBe('1');
+});
+
+test('this repository gets a GitHub account and a name of its own', async ({ page }) => {
+  await page.goto('./?git=1');
+  await openFolder(page);
+  await run(page, 'Git: GitHub Accounts');
+  const dialog = page.getByRole('dialog', { name: 'GitHub accounts' });
+  await expect(dialog.getByRole('radio', { name: /ann-home/ })).toContainText('No push access');
+  await dialog.getByRole('radio', { name: /ann-work/ }).click();
+  await expect(dialog.getByRole('radio', { name: /ann-work/ })).toBeChecked();
+  await dialog.getByRole('textbox', { name: 'Email' }).fill('ann@work.example');
+  await dialog.getByRole('button', { name: 'Save for This Repository' }).click();
+  await expect(dialog.getByRole('button', { name: /Use This Mac/ })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'GitHub account ann-work' })).toBeVisible();
+  expect((await opened(page, 'git_account_choose')).map((o) => o['login'])).toEqual(['ann-work']);
+  expect((await opened(page, 'git_identity')).map((o) => o['email'])).toEqual(['ann@work.example']);
+});
+
+test('authors stand beside the lines, and lead to the commit', async ({ page }) => {
+  await page.goto('./?git=1');
+  await openFolder(page);
+  await page.getByRole('treeitem', { name: 'src' }).click();
+  await page.getByRole('treeitem', { name: 'app.ts' }).click();
+  await expect(page.locator('.cm-content')).toBeVisible();
+  await run(page, 'Git: Show or Hide Authors of Lines');
+  const column = page.locator('.cm-blame');
+  await expect(column.getByText(/Ravi Kumar/).first()).toBeVisible();
+  await column.getByText(/Ravi Kumar/).first().click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Show in Git Graph' }).click();
+  await expect(page.getByRole('region', { name: 'Commit details' })).toBeVisible();
+  await expect(page.getByRole('option')).toHaveCount(1);
+  await page.getByRole('searchbox', { name: 'Search commits' }).fill('');
+  await expect.poll(() => page.getByRole('option').count()).toBeGreaterThan(1);
+  await page.keyboard.press('Escape');
+  await run(page, 'Git: Show or Hide Authors of Lines');
+  await expect(page.getByText(/Ravi Kumar/)).toHaveCount(0);
+});

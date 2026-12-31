@@ -11,7 +11,8 @@ export const SHORTCUTS: ReadonlyArray<readonly [group: string, list: readonly Sh
     ['New window', 'Mod+Shift+N'],
     ['Next or previous project', 'Mod+Alt+ArrowRight', 'Mod+Alt+ArrowLeft'],
     ['Close project', 'Mod+Shift+W'],
-    ['Larger or smaller text', 'Mod+=', 'Mod+-'],
+    ['Zoom in or out', 'Mod+=', 'Mod+-'],
+    ['Back to 100%', 'Mod+0'],
   ]],
   ['Panels', [
     ['Show or hide the sidebar', 'Mod+B'],

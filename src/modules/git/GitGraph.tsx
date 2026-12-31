@@ -6,7 +6,9 @@ import type { GitCommitDetails, GitLogCommit } from '../../types/ipc';
 import { openFile } from '../editor/editorApi';
 import { fileIconKey } from '../explorer/fileIcon';
 import { baseName } from '../../utils/path';
-import { closeGraph } from './gitActions';
+import { copyText } from '../../utils/system';
+import { openCommitOnGithub, useAccount } from './account';
+import { closeGraph, openDiff } from './gitActions';
 import { useGitStore } from './gitStore';
 import { groupRefs, layoutGraph, linksBelow, parseRefs, type GraphLink, type GraphRow } from './graphLayout';
 
@@ -89,7 +91,13 @@ export default function GitGraph() {
   const status = useGitStore((s) => s.status);
   const at = useGitStore((s) => s.repo);
   const name = useGitStore((s) => (s.repos.length > 1 ? s.repos.find((r) => r.root === s.repo)?.name : undefined));
-  const [commits, setCommits] = useState<GitLogCommit[]>([]);
+  const [all, setCommits] = useState<GitLogCommit[]>([]);
+  const wanted = useGitStore((s) => s.graphFind);
+  const [words, setWords] = useState(wanted);
+  /** What the search found; null: nothing is looked for. */
+  const [found, setFound] = useState<{ commits: GitLogCommit[]; hasMore: boolean } | null>(null);
+  const commits = found?.commits ?? all;
+  const onGithub = useAccount((s) => s.repo === at && Boolean(s.now?.github));
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -116,6 +124,38 @@ export default function GitGraph() {
     }
   }, [at]);
 
+  // Asked for from an author of a line, with this view open or not.
+  useEffect(() => setWords(wanted), [wanted]);
+
+  useEffect(() => {
+    const q = words.trim();
+    if (!q) {
+      setFound(null);
+      return;
+    }
+    let alive = true;
+    const timer = setTimeout(() => {
+      gitService.searchLog(at, q, PAGE).then(
+        (r) => {
+          if (!alive) return;
+          setFound(r);
+          // The one commit that was asked for: its details at once.
+          setSelected(r.commits.length === 1 ? 0 : null);
+          setError(null);
+        },
+        (e: unknown) => alive && setError(toIpcError(e).message),
+      );
+    }, 200);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [at, words]);
+  const search = (text: string): void => {
+    setSelected(null);
+    setWords(text);
+  };
+
   // Another repository: nothing of the last one stays.
   useEffect(() => {
     loaded.current = 0;
@@ -133,7 +173,8 @@ export default function GitGraph() {
     void load(0, Math.min(MAX_RELOAD, Math.max(PAGE, loaded.current)), false);
   }, [headKey, load]);
 
-  const rows = useMemo(() => layoutGraph(commits), [commits]);
+  // Commits picked out of the history have no lines between them.
+  const rows = useMemo(() => (found ? [] : layoutGraph(all)), [found, all]);
   const lanes = useMemo(() => Math.min(MAX_LANES, rows.reduce((m, r) => Math.max(m, r.width), 1)), [rows]);
   const graphWidth = PAD * 2 + (lanes - 1) * LANE;
   const headOid = status?.branch.oid ?? null;
@@ -157,7 +198,7 @@ export default function GitGraph() {
 
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent): void => {
-      if (e.key !== 'Escape' || useGitStore.getState().diff) return;
+      if (e.key !== 'Escape' || e.defaultPrevented || useGitStore.getState().diffShown) return;
       if (selected !== null) setSelected(null);
       else closeGraph();
     };
@@ -175,6 +216,7 @@ export default function GitGraph() {
   const selectHash = (hash: string): void => {
     const i = commits.findIndex((c) => c.hash === hash);
     if (i >= 0) setSelected(i);
+    else search(hash);
   };
 
   const repo = status?.repoRoot ?? null;
@@ -184,10 +226,24 @@ export default function GitGraph() {
       <header className="diff-view__header git-graph__header">
         <strong>Git Graph{name ? `: ${name}` : ''}</strong>
         <span className="muted">
-          {commits.length} commit{commits.length === 1 ? '' : 's'}
-          {hasMore ? '+' : ''} · all branches
+          {commits.length}
+          {(found ? found.hasMore : hasMore) ? '+' : ''} {found ? 'found' : `commit${commits.length === 1 ? '' : 's'}`} · all branches
         </span>
         <span className="scm__spacer" />
+        <input
+          type="search"
+          className="input git-graph__find"
+          placeholder="Search message, author or commit ID"
+          aria-label="Search commits"
+          spellCheck={false}
+          value={words}
+          onChange={(e) => search(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== 'Escape' || !words) return;
+            e.stopPropagation();
+            search('');
+          }}
+        />
         <button
           type="button"
           className="btn btn--small"
@@ -209,7 +265,7 @@ export default function GitGraph() {
         <span className="git-graph__hash">Commit</span>
       </div>
       <div className="git-graph__body">
-        {!loading && commits.length === 0 && !error ? <p className="pad muted">No commits yet.</p> : null}
+        {!loading && commits.length === 0 && !error ? <p className="pad muted">{found ? `No commit has “${words.trim()}” in its message, author or ID.` : 'No commits yet.'}</p> : null}
         <VirtualList
           items={commits}
           rowHeight={ROW}
@@ -272,9 +328,9 @@ export default function GitGraph() {
             );
           }}
         />
-        {hasMore ? (
+        {hasMore && !found ? (
           <div className="git-graph__more">
-            <button type="button" className="btn btn--small" disabled={loading} onClick={() => void load(commits.length, PAGE, true)}>
+            <button type="button" className="btn btn--small" disabled={loading} onClick={() => void load(all.length, PAGE, true)}>
               {loading ? 'Loading…' : 'Load more commits'}
             </button>
           </div>
@@ -285,6 +341,14 @@ export default function GitGraph() {
           <header>
             <strong>{current.subject}</strong>
             <span className="scm__spacer" />
+            {onGithub ? (
+              <button type="button" className="btn btn--small" onClick={() => void openCommitOnGithub(at, current.hash)}>
+                Open on GitHub
+              </button>
+            ) : null}
+            <button type="button" className="btn btn--small" onClick={() => copyText(current.hash, 'the commit ID')}>
+              Copy ID
+            </button>
             <button type="button" className="icon-btn" title="Close details" onClick={() => setSelected(null)}>
               ✕
             </button>
@@ -325,6 +389,14 @@ export default function GitGraph() {
               <ul className="git-graph__files">
                 {details.files.map((f) => (
                   <li key={`${f.status}:${f.path}`}>
+                    <button
+                      type="button"
+                      className="btn btn--small git-graph__changes"
+                      title={`What changed in ${f.path}`}
+                      onClick={() => openDiff({ repo: at, path: f.path, origPath: f.origPath, staged: false, conflicted: false, commit: { hash: details.hash, subject: current.subject } })}
+                    >
+                      Changes
+                    </button>
                     <button
                       type="button"
                       className="git-graph__file"

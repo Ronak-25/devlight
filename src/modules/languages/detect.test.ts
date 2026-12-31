@@ -39,8 +39,8 @@ describe('detectLanguageId', () => {
     ['/p/build.ps1', 'powershell'],
     ['/p/Cargo.toml', 'toml'],
     ['/p/schema.graphql', 'graphql'],
-    ['/p/.env', 'properties'],
-    ['/p/.env.local', 'properties'],
+    ['/p/.env', 'dotenv'],
+    ['/p/.env.local', 'dotenv'],
     ['/p/notes', 'plaintext'],
     ['C:\\p\\main.go', 'go'],
   ])('%s → %s', (path, id) => {

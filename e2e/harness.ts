@@ -533,6 +533,45 @@ function handle(cmd: string, a: Record<string, unknown>): unknown {
     }
     case 'cli_install':
       return '/usr/local/bin/devlite';
+    case 'port_shares':
+      return { shares, canPublish: new URLSearchParams(location.search).has('tunnel') };
+    case 'port_share': {
+      const made = { port: a.port as number, public: a.public as boolean, url: a.public ? 'https://two-words.trycloudflare.com' : `http://192.168.1.20:5${a.port}` };
+      shares.push(made);
+      return made;
+    }
+    case 'port_unshare':
+      shares = shares.filter((s) => s.port !== a.port || s.public !== a.public);
+      return null;
+    case 'page_zoom':
+      opened.push({ cmd, ...a });
+      return null;
+    case 'app_place':
+      return new URLSearchParams(location.search).has('fromdmg');
+    case 'app_move':
+      opened.push({ cmd });
+      return null;
+    case 'git_account':
+      return { ...account };
+    case 'git_account_choose':
+      opened.push({ cmd, ...a });
+      account.login = a.login as string | null;
+      return { ...account };
+    case 'git_identity':
+      opened.push({ cmd, ...a });
+      Object.assign(account, a.name ? { name: a.name, email: a.email, ownIdentity: true } : { name: 'Ann', email: 'ann@home.example', ownIdentity: false });
+      return { ...account };
+    case 'github_accounts':
+      return [{ login: 'ann-home', active: true, canPush: false }, { login: 'ann-work', active: false, canPush: true }];
+    case 'git_blame_file':
+      return {
+        commits: [3, 5].map((n, i) => ({ hash: h(n), author: ['Asha Patel', 'Ravi Kumar'][i], time: Math.floor(Date.now() / 1000) - 86_400 * (i * 90 + 3), summary: ['Load the list in pages', 'First version'][i], path: a.path, origPath: a.path })),
+        lines: (files.get(`${ROOT}/${String(a.path)}`) ?? '').split('\n').map((_, i) => (i % 5 < 2 ? 1 : 0)),
+      };
+    case 'git_search_log': {
+      const w = String(a.words).toLowerCase();
+      return { commits: gitLog.filter((c) => c.subject.toLowerCase().includes(w) || c.author.toLowerCase().includes(w) || c.hash.startsWith(w)), hasMore: false };
+    }
     case 'ports_list':
       return ports;
     case 'port_stop':
@@ -881,6 +920,8 @@ function handle(cmd: string, a: Record<string, unknown>): unknown {
   }
 }
 
+let shares: { port: number; public: boolean; url: string }[] = [];
+const account: { github: string | null; login: string | null; name: string; email: string; ownIdentity: boolean } = { github: 'acme/shop', login: null, name: 'Ann', email: 'ann@home.example', ownIdentity: false };
 let ports = [
   { port: 3000, pid: 411, name: 'node', command: 'node server.js', folder: '/Users/me/code/shop', system: false },
   { port: 5000, pid: 90, name: 'ControlCenter', command: 'ControlCenter', folder: null, system: true },

@@ -18,7 +18,7 @@ For Macs with Apple silicon (M1 or newer), macOS 12 or later
 |:--:|:--:|:--:|
 | [**DevLite.dmg**](https://github.com/Ronak-25/devlight/releases/latest/download/DevLite.dmg)<br>about 9 MB | Open the file and drag **DevLite**<br>to **Applications** | Open **DevLite** from<br>Applications |
 
-**If macOS blocks it:** close the message, go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
+**If macOS blocks it:** click **Done**, go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
 
 <sub>DevLite has no Apple Developer ID yet, so macOS asks. The download is <a href="https://github.com/Ronak-25/devlight/actions/workflows/release.yml">built by GitHub</a> from this code.</sub>
 

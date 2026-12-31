@@ -36,6 +36,9 @@ export function EnvTool() {
   }, [folder]);
 
   const rows = useMemo(() => compareEnv(files), [files]);
+  const [gapsOnly, setGapsOnly] = useState(false);
+  const gaps = rows.filter((r) => r.states.includes('missing')).length;
+  const shown = gapsOnly && gaps > 0 ? rows.filter((r) => r.states.includes('missing')) : rows;
   const missing = (i: number): string[] => rows.filter((r) => r.states[i] === 'missing').map((r) => r.name);
 
   const add = async (file: EnvFile, names: string[]): Promise<void> => {
@@ -62,7 +65,16 @@ export function EnvTool() {
             ))}
           </select>
         ) : null}
-        <span className="muted">{files.length < 2 ? 'Only one .env file here: nothing to compare it with.' : 'Names only. Values are never shown here.'}</span>
+        <span className="tools__sum">
+          <strong>{rows.length === 1 ? '1 name' : `${rows.length} names`}</strong>
+          {files.length < 2 ? <span className="muted">Only one .env file here: nothing to compare it with</span> : gaps > 0 ? <span className="tools__pill is-missing">{gaps} not everywhere</span> : <span className="tools__pill is-set">All files agree</span>}
+          {files.length > 1 ? <span className="muted">Values are never shown</span> : null}
+        </span>
+        {gaps > 0 ? (
+          <button type="button" className={`btn btn--small ${gapsOnly ? 'is-on' : ''}`} aria-pressed={gapsOnly} onClick={() => setGapsOnly(!gapsOnly)}>
+            Only missing
+          </button>
+        ) : null}
         <button type="button" className="btn btn--small" onClick={() => void load()}>
           Refresh
         </button>
@@ -75,7 +87,7 @@ export function EnvTool() {
               const names = missing(i);
               return (
                 <th key={f.path}>
-                  <button type="button" className="link" title="Open" onClick={() => void openFile(f.path)}>
+                  <button type="button" className="tools__env-file" title={`Open ${f.name}`} onClick={() => void openFile(f.path)}>
                     {f.name}
                   </button>
                   {names.length > 0 ? (
@@ -89,12 +101,14 @@ export function EnvTool() {
           </tr>
         </thead>
         <tbody>
-          {rows.map((r) => (
-            <tr key={r.name}>
-              <td className="tools__port">{r.name}</td>
+          {shown.map((r) => (
+            <tr key={r.name} className={r.states.includes('missing') ? 'has-gap' : ''}>
+              <td className="tools__env-name" title={r.name}>
+                {r.name}
+              </td>
               {r.states.map((s, i) => (
-                <td key={i} className={`is-${s}`}>
-                  {SAY[s]}
+                <td key={i}>
+                  <span className={`tools__pill is-${s}`}>{SAY[s]}</span>
                 </td>
               ))}
             </tr>

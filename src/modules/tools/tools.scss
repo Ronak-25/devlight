@@ -147,7 +147,7 @@
         width: 30%;
       }
       th:last-child {
-        width: 92px;
+        width: 136px;
       }
       td:last-child {
         text-align: right;
@@ -158,19 +158,102 @@
     font-family: var(--font-mono);
     user-select: text;
   }
-  &__env {
-    th .btn {
-      margin-left: 8px;
-    }
-    .is-missing {
-      color: var(--danger);
+  &__acts {
+    display: inline-flex;
+    gap: 6px;
+  }
+  &__sum {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    strong {
+      color: var(--fg-strong);
       font-weight: 600;
     }
-    .is-empty {
-      color: var(--warning);
+  }
+  // State as a word on its colour: read by the word, found by the colour.
+  &__pill {
+    --tone: var(--fg-muted);
+    display: inline-flex;
+    align-items: center;
+    height: 20px;
+    padding: 0 8px;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--tone) 14%, transparent);
+    color: var(--tone);
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    &.is-missing {
+      --tone: var(--danger);
     }
-    .is-set {
-      color: var(--success);
+    &.is-empty {
+      --tone: var(--warning);
+    }
+    &.is-set {
+      --tone: var(--success);
+    }
+  }
+  &__share td {
+    padding-top: 2px;
+    border-bottom: 1px solid var(--border);
+    .link {
+      margin-left: 8px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      user-select: text;
+    }
+  }
+  &__env {
+    border: 1px solid var(--border);
+    border-collapse: separate;
+    border-radius: 8px;
+    border-spacing: 0;
+    overflow: hidden;
+    th,
+    td {
+      padding: 7px 12px;
+    }
+    thead th {
+      background: var(--bg-elev);
+    }
+    tbody tr:last-child td {
+      border-bottom: 0;
+    }
+    tbody tr:hover td {
+      background: var(--bg-hover);
+    }
+    th:first-child {
+      width: 34%;
+    }
+    .has-gap td {
+      background: color-mix(in srgb, var(--danger) 5%, transparent);
+    }
+    th .btn {
+      margin-left: 10px;
+    }
+  }
+  &__env-name {
+    color: var(--syn-property);
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    font-weight: 500;
+    user-select: text;
+  }
+  &__env-file {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--fg-strong);
+    font: inherit;
+    font-family: var(--font-mono);
+    font-weight: 600;
+    cursor: pointer;
+    &:hover {
+      color: var(--link);
+      text-decoration: underline;
     }
   }
 }

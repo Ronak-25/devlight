@@ -26,7 +26,7 @@ npx playwright install webkit     # once, for the e2e tests
 npm run test:e2e                  # end-to-end smoke tests (WebKit)
 (cd src-tauri && cargo clippy --all-targets -- -D warnings)
 npx tauri build --bundles app     # release .app
-CI=true npx tauri build           # release .app + .dmg (unsigned locally; CI=true skips Finder styling)
+scripts/make-dmg.sh src-tauri/target/release/bundle/macos/DevLite.app DevLite.dmg   # its installer (design: src-tauri/dmg, npm run dmg:picture)
 python3 scripts/bench/measure.py startup   # benchmarks (see docs/perf/METHOD.md)
 python3 scripts/bench/measure.py idle
 python3 scripts/bench/make_fixture.py /tmp/devlite-50k     # large-workspace fixture
@@ -49,7 +49,7 @@ git tag v0.2.0
 git push origin HEAD v0.2.0
 ```
 
-The tag starts [release.yml](../.github/workflows/release.yml), which builds the Apple silicon `.dmg` and publishes it on the releases page. Without the Apple Developer ID secrets the `.dmg` is only ad-hoc signed, so macOS blocks each download until it is allowed in System Settings → Privacy & Security.
+The tag starts [release.yml](../.github/workflows/release.yml), which builds the Apple silicon app, puts it in the `.dmg` with `scripts/make-dmg.sh`, and publishes it on the releases page. Without the Apple Developer ID secrets the `.dmg` is only ad-hoc signed, so macOS blocks each download until it is allowed in System Settings → Privacy & Security.
 
 ## What was built in each phase
 

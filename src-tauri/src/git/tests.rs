@@ -955,3 +955,32 @@ fn a_line_names_its_last_author() {
     assert!(blame_line(&g, &repo, "a.txt", 3, Some(unsaved)).unwrap().is_some());
     assert_eq!(blame_line(&g, &repo, "a.txt", 99, None).unwrap(), None);
 }
+
+#[test]
+fn authors_of_every_line_agree_with_those_of_one_line() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = new_repo(&tmp.path().join("r"));
+    write(&repo, "a.txt", "one\ntwo\n\tthree\n");
+    sh(&repo, &["add", "-A"]);
+    sh(&repo, &["commit", "-qm", "First: the start"]);
+    write(&repo, "a.txt", "one\nTWO\n\tthree\n");
+    sh(&repo, &["commit", "-qam", "Second"]);
+    let g = git();
+    let all = lines::blame_file(&g, &repo, "a.txt", None).unwrap().unwrap();
+    assert_eq!(all.lines.len(), 3);
+    assert_eq!(all.lines[0], all.lines[2]);
+    for (i, at) in all.lines.iter().enumerate() {
+        let one = lines::blame_line(&g, &repo, "a.txt", u32::try_from(i).unwrap() + 1, None).unwrap().unwrap();
+        assert_eq!(all.commits[usize::try_from(*at).unwrap()], one);
+    }
+    let typed = lines::blame_file(&g, &repo, "a.txt", Some("one\nnew\nTWO\n\tthree\n")).unwrap().unwrap();
+    assert_eq!((typed.lines.len(), typed.lines[1]), (4, -1));
+    assert_eq!(lines::blame_file(&g, &repo, "gone.txt", None).unwrap(), None);
+
+    let subjects = |words: &str| search_log(&g, &repo, words, 10).unwrap().commits.into_iter().map(|c| c.subject).collect::<Vec<_>>();
+    assert_eq!(subjects("SECOND"), ["Second"]);
+    assert_eq!(subjects("first: the"), ["First: the start"]);
+    assert_eq!(subjects(sh(&repo, &["rev-parse", "--short", "HEAD"]).trim()), ["Second"]);
+    assert_eq!(subjects("--all").len(), 0);
+    assert_eq!(subjects(sh(&repo, &["log", "-1", "--format=%an"]).trim()).len(), 2, "by author");
+}
